@@ -18,16 +18,35 @@ const DEFAULT_SETTINGS = {
   payoff_aps: "Compagnia Teatrale & APS",
   email_contatto: "info@cervelliinaffitto-aps.it",
   dominio_ufficiale: "cervelliinaffitto-aps.it",
+  telefono_aps: "",
   logo_url: "https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO",
   logo_negativo_url: "https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO",
-  logo_size: "75",
-  logo_zoom: "100",
+  logo_size: "80",
   colore_primario: "#D98295",
+
+  nome_area_1: "Vita Associativa & Soci",
+  nome_area_2: "Corsi & Laboratori",
+  nome_area_3: "Teatro, Eventi & Casse",
+  nome_area_4: "Builder & Contenuti",
+  nome_area_5: "Amministrazione & Sistema",
+
   colore_area_1: "#1E40AF",
   colore_area_2: "#15803D",
   colore_area_3: "#881337",
   colore_area_4: "#6B21A8",
-  colore_area_5: "#334155"
+  colore_area_5: "#334155",
+
+  icona_area_1: "users",
+  icona_area_2: "calendar",
+  icona_area_3: "masks",
+  icona_area_4: "palette",
+  icona_area_5: "settings",
+
+  social_facebook: "",
+  social_instagram: "",
+  social_youtube: "",
+  social_whatsapp: "",
+  note_legali_footer: "Cervelli in Affitto APS — C.F. 92055650529 — Affiliata UILT"
 };
 
 // Funzioni crittografiche PBKDF2
@@ -186,14 +205,14 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
       <main class="main-content">
         <header class="topbar">
           <div class="topbar-title">
-            <span>Cervelli in Affitto APS</span>
+            <span>${settings.nome_aps}</span>
             <span style="color: #71717a;">/</span>
             <span style="color: ${primaryColor}; font-weight: 600;">Pannello di Amministrazione</span>
           </div>
           <div class="topbar-right">
             <div class="user-pill">
               <span style="width: 8px; height: 8px; border-radius: 50%; background: #22c55e;"></span>
-              <span>${user ? user.nome || user.email : 'Operatore'}</span>
+              <span>${user ? user.nome || user.email : 'Super Admin'}</span>
             </div>
             <a href="/admin/logout" class="logout-btn">Esci</a>
           </div>
@@ -208,33 +227,53 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
 }
 
 export function renderDashboardView(domandeCount = 0, settings = {}) {
+  const c1 = settings.colore_area_1 || '#1E40AF';
+  const c2 = settings.colore_area_2 || '#15803D';
+  const c3 = settings.colore_area_3 || '#881337';
+  const c4 = settings.colore_area_4 || '#6B21A8';
+  const c5 = settings.colore_area_5 || '#334155';
+
   return `
   <div style="max-width: 1200px; margin: 0 auto;">
     <div style="margin-bottom: 2rem;">
       <h1 style="font-size: 1.6rem; margin: 0 0 0.5rem 0; color: #fff;">Dashboard Generale</h1>
-      <p style="color: #a1a1aa; margin: 0; font-size: 0.95rem;">Benvenuto nel cruscotto esecutivo di Cervelli in Affitto APS (Bibbia v2.4).</p>
+      <p style="color: #a1a1aa; margin: 0; font-size: 0.95rem;">Benvenuto nel cruscotto esecutivo di ${settings.nome_aps} (Bibbia v2.4).</p>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin-bottom: 2rem;">
-      <div style="background: #18181c; border: 1px solid #27272a; border-radius: 10px; padding: 1.4rem;">
-        <span style="font-size: 0.75rem; font-weight: 700; color: #3b82f6; text-transform: uppercase;">Area 1 • Soci</span>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.25rem; margin-bottom: 2rem;">
+      <div style="background: #18181c; border: 1px solid #27272a; border-radius: 10px; padding: 1.4rem; border-top: 3px solid ${c1};">
+        <span style="font-size: 0.75rem; font-weight: 700; color: ${c1}; text-transform: uppercase;">1. ${settings.nome_area_1 || 'Soci & Quote'}</span>
         <h3 style="font-size: 1.8rem; margin: 0.4rem 0 0.2rem 0; color: #fff;">${domandeCount}</h3>
         <p style="color: #94a3b8; font-size: 0.85rem; margin: 0 0 1rem 0;">Domande ammissione in attesa</p>
-        <a href="/admin?view=1-1" style="display: inline-block; font-size: 0.82rem; color: #3b82f6; text-decoration: none; font-weight: 600;">Esamina Domande &rarr;</a>
+        <a href="/admin?view=1-1" style="display: inline-block; font-size: 0.82rem; color: ${c1}; text-decoration: none; font-weight: 600;">Esamina Domande &rarr;</a>
       </div>
 
-      <div style="background: #18181c; border: 1px solid #27272a; border-radius: 10px; padding: 1.4rem;">
-        <span style="font-size: 0.75rem; font-weight: 700; color: #22c55e; text-transform: uppercase;">Area 2 • Corsi</span>
+      <div style="background: #18181c; border: 1px solid #27272a; border-radius: 10px; padding: 1.4rem; border-top: 3px solid ${c2};">
+        <span style="font-size: 0.75rem; font-weight: 700; color: ${c2}; text-transform: uppercase;">2. ${settings.nome_area_2 || 'Corsi & Laboratori'}</span>
         <h3 style="font-size: 1.8rem; margin: 0.4rem 0 0.2rem 0; color: #fff;">1</h3>
         <p style="color: #94a3b8; font-size: 0.85rem; margin: 0 0 1rem 0;">Laboratori teatrali attivi</p>
-        <a href="/admin?view=2-1" style="display: inline-block; font-size: 0.82rem; color: #22c55e; text-decoration: none; font-weight: 600;">Gestione Corsi &rarr;</a>
+        <a href="/admin?view=2-1" style="display: inline-block; font-size: 0.82rem; color: ${c2}; text-decoration: none; font-weight: 600;">Gestione Corsi &rarr;</a>
       </div>
 
-      <div style="background: #18181c; border: 1px solid #27272a; border-radius: 10px; padding: 1.4rem;">
-        <span style="font-size: 0.75rem; font-weight: 700; color: #a855f7; text-transform: uppercase;">Area 5 • Brand</span>
+      <div style="background: #18181c; border: 1px solid #27272a; border-radius: 10px; padding: 1.4rem; border-top: 3px solid ${c3};">
+        <span style="font-size: 0.75rem; font-weight: 700; color: ${c3}; text-transform: uppercase;">3. ${settings.nome_area_3 || 'Teatro & Casse'}</span>
+        <h3 style="font-size: 1.8rem; margin: 0.4rem 0 0.2rem 0; color: #fff;">HUB</h3>
+        <p style="color: #94a3b8; font-size: 0.85rem; margin: 0 0 1rem 0;">Spettacoli, piantine e botteghino</p>
+        <a href="/admin?view=hub-3" style="display: inline-block; font-size: 0.82rem; color: ${c3}; text-decoration: none; font-weight: 600;">Apri Cartellone &rarr;</a>
+      </div>
+
+      <div style="background: #18181c; border: 1px solid #27272a; border-radius: 10px; padding: 1.4rem; border-top: 3px solid ${c4};">
+        <span style="font-size: 0.75rem; font-weight: 700; color: ${c4}; text-transform: uppercase;">4. ${settings.nome_area_4 || 'Builder'}</span>
+        <h3 style="font-size: 1.8rem; margin: 0.4rem 0 0.2rem 0; color: #fff;">HUB</h3>
+        <p style="color: #94a3b8; font-size: 0.85rem; margin: 0 0 1rem 0;">Form builder e template email</p>
+        <a href="/admin?view=hub-4" style="display: inline-block; font-size: 0.82rem; color: ${c4}; text-decoration: none; font-weight: 600;">Apri Builder &rarr;</a>
+      </div>
+
+      <div style="background: #18181c; border: 1px solid #27272a; border-radius: 10px; padding: 1.4rem; border-top: 3px solid ${c5};">
+        <span style="font-size: 0.75rem; font-weight: 700; color: ${c5}; text-transform: uppercase;">5. ${settings.nome_area_5 || 'Sistema'}</span>
         <h3 style="font-size: 1.8rem; margin: 0.4rem 0 0.2rem 0; color: #fff;">5.2</h3>
-        <p style="color: #94a3b8; font-size: 0.85rem; margin: 0 0 1rem 0;">Colori, loghi e branding</p>
-        <a href="/admin?view=5-2" style="display: inline-block; font-size: 0.82rem; color: #a855f7; text-decoration: none; font-weight: 600;">Apri Aspetto & Brand &rarr;</a>
+        <p style="color: #94a3b8; font-size: 0.85rem; margin: 0 0 1rem 0;">Aspetto, colori macro-aree e brand</p>
+        <a href="/admin?view=5-2" style="display: inline-block; font-size: 0.82rem; color: ${c5}; text-decoration: none; font-weight: 600;">Personalizza Brand &rarr;</a>
       </div>
     </div>
   </div>`;
@@ -333,7 +372,7 @@ export default {
       });
     }
 
-    // 5. Salvataggio impostazioni brand (5.2)
+    // 5. Salvataggio impostazioni brand & Macro-Aree (5.2)
     if (url.pathname === "/admin/salva-brand" && request.method === "POST") {
       const user = await getSessionUser(request, env);
       if (!user) return new Response(null, { status: 302, headers: { "Location": "/admin/login" } });
@@ -341,15 +380,32 @@ export default {
       const stmts = [];
       const keys = [
         'nome_aps', 'payoff_aps', 'email_contatto', 'dominio_ufficiale', 'telefono_aps',
-        'logo_url', 'logo_negativo_url', 'logo_size', 'logo_zoom',
+        'logo_url', 'logo_negativo_url', 'logo_size',
+        'nome_area_1', 'nome_area_2', 'nome_area_3', 'nome_area_4', 'nome_area_5',
         'colore_area_1', 'colore_area_2', 'colore_area_3', 'colore_area_4', 'colore_area_5',
+        'icona_area_1', 'icona_area_2', 'icona_area_3', 'icona_area_4', 'icona_area_5',
         'social_facebook', 'social_instagram', 'social_youtube', 'social_whatsapp',
         'note_legali_footer'
       ];
+
+      function resolveDriveUrl(url) {
+        if (!url) return '';
+        url = url.trim();
+        const match = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/) || url.match(/googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
+        if (match && match[1]) {
+          return 'https://lh3.googleusercontent.com/d/' + match[1];
+        }
+        return url;
+      }
+
       for (const k of keys) {
-        const val = form.get(k);
+        let val = form.get(k);
         if (val !== null) {
-          stmts.push(env.DB.prepare("INSERT OR REPLACE INTO impostazioni_gestionale (chiave, valore) VALUES (?, ?);").bind(k, val.toString().trim()));
+          val = val.toString().trim();
+          if (k === 'logo_url' || k === 'logo_negativo_url') {
+            val = resolveDriveUrl(val);
+          }
+          stmts.push(env.DB.prepare("INSERT OR REPLACE INTO impostazioni_gestionale (chiave, valore) VALUES (?, ?);").bind(k, val));
         }
       }
       if (stmts.length > 0) {
