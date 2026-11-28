@@ -6,7 +6,7 @@
 import { renderSidebar } from './sidebar.js';
 import { renderPlaceholder } from './placeholder.js';
 import { renderDomandeView } from './area1-soci/1-1-domande.js';
-import { renderThemeBuilderView } from './area4-builder/4-3-theme-builder.js';
+import { renderAspettoBrandView } from './area5-sistema/5-2-aspetto-brand.js';
 import { renderWizardIscrizione, handleIscrizionePost } from './public-forms/wizard-iscrizione.js';
 
 const SESSION_COOKIE = "cervelli_admin_session";
@@ -18,6 +18,8 @@ const DEFAULT_SETTINGS = {
   email_contatto: "info@cervelliinaffitto-aps.it",
   dominio_ufficiale: "cervelliinaffitto-aps.it",
   logo_url: "https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO",
+  logo_size: "48",
+  logo_zoom: "140",
   colore_primario: "#D98295",
   colore_secondario: "#E8E7E9",
   colore_sidebar: "#121214",
@@ -25,7 +27,12 @@ const DEFAULT_SETTINGS = {
   colore_area2: "#15803D",
   colore_area3: "#881337",
   colore_area4: "#6B21A8",
-  colore_area5: "#334155"
+  colore_area5: "#334155",
+  icona_area1: "users",
+  icona_area2: "calendar",
+  icona_area3: "masks",
+  icona_area4: "palette",
+  icona_area5: "settings"
 };
 
 /* --- Funzioni di supporto e sicurezza --- */
@@ -119,8 +126,8 @@ function renderAdminShell(contentHtml, view, settings, user) {
     .btn-logout { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 0.35rem 0.75rem; border-radius: 6px; text-decoration: none; font-size: 0.85rem; }
     .btn-logout:hover { color: #ef4444; border-color: #ef4444; }
     .content-area { padding: 2rem; flex: 1; }
-    
-    /* Tabelle, bottoni e modali */
+
+    /* Tabelle e pulsanti */
     .data-table { width: 100%; border-collapse: collapse; background: var(--card-bg); border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
     .data-table th, .data-table td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
     .data-table th { background: #202025; color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.5px; }
@@ -130,17 +137,6 @@ function renderAdminShell(contentHtml, view, settings, user) {
     .btn-action-primary { background: var(--primary); color: #fff; border: none; padding: 6px 12px; border-radius: 6px; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
     .btn-primary { background: var(--primary); color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 600; cursor: pointer; }
     .btn-secondary { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 8px 16px; border-radius: 6px; cursor: pointer; }
-    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; z-index: 999; }
-    .modal-card { background: #1a1a1e; border: 1px solid var(--border); border-radius: 12px; padding: 2rem; max-width: 520px; width: 90%; }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
-    .modal-title { font-size: 1.25rem; font-weight: 700; color: #fff; }
-    .btn-close-modal { background: none; border: none; font-size: 1.5rem; color: var(--muted); cursor: pointer; }
-    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
-    .form-field { display: flex; flex-direction: column; gap: 0.35rem; }
-    .form-field label { font-size: 0.85rem; color: var(--muted); }
-    .form-field input { background: #121214; border: 1px solid var(--border); color: #fff; padding: 8px 12px; border-radius: 6px; }
-    .modal-footer-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem; }
-    .modal-info-text { font-size: 0.9rem; color: var(--muted); margin-bottom: 1rem; line-height: 1.4; }
   </style>
 </head>
 <body>
@@ -203,17 +199,17 @@ function renderDashboardView(domandeCount, settings) {
       <div style="background: #1a1a1e; border: 1px solid #27272a; padding: 1.5rem; border-radius: 12px; border-left: 4px solid #1E40AF;">
         <div style="font-size: 0.85rem; color: #a1a1aa; text-transform: uppercase;">Area 1 - Domande in attesa</div>
         <div style="font-size: 2.2rem; font-weight: 700; color: #60a5fa; margin: 0.5rem 0;">${domandeCount}</div>
-        <a href="/admin?view=domande" style="color: #D98295; font-size: 0.85rem; text-decoration: none;">Esamina richieste &rarr;</a>
+        <a href="/admin?view=1-1" style="color: #D98295; font-size: 0.85rem; text-decoration: none;">Esamina richieste &rarr;</a>
       </div>
       <div style="background: #1a1a1e; border: 1px solid #27272a; padding: 1.5rem; border-radius: 12px; border-left: 4px solid #15803D;">
         <div style="font-size: 0.85rem; color: #a1a1aa; text-transform: uppercase;">Area 2 - Attività e Corsi</div>
         <div style="font-size: 1.1rem; font-weight: 600; color: #4ade80; margin: 0.8rem 0 0.5rem;">Laboratorio Bambini 2026/27</div>
-        <a href="/admin?view=corsi" style="color: #D98295; font-size: 0.85rem; text-decoration: none;">Gestione corsi &rarr;</a>
+        <a href="/admin?view=2-1" style="color: #D98295; font-size: 0.85rem; text-decoration: none;">Gestione corsi &rarr;</a>
       </div>
       <div style="background: #1a1a1e; border: 1px solid #27272a; padding: 1.5rem; border-radius: 12px; border-left: 4px solid #881337;">
         <div style="font-size: 0.85rem; color: #a1a1aa; text-transform: uppercase;">Area 3 - Spettacoli & Eventi</div>
         <div style="font-size: 1.1rem; font-weight: 600; color: #fda4af; margin: 0.8rem 0 0.5rem;">Cena con Delitto & Biglietteria</div>
-        <a href="/admin?view=spettacoli" style="color: #D98295; font-size: 0.85rem; text-decoration: none;">Palinsesto & Piantine &rarr;</a>
+        <a href="/admin?view=3-1" style="color: #D98295; font-size: 0.85rem; text-decoration: none;">Palinsesto & Piantine &rarr;</a>
       </div>
     </div>
   `;
@@ -297,7 +293,30 @@ export default {
 
       const settings = await getSettings(env);
 
-      // Azione di Delibera Ammissione Socio dal Consiglio Direttivo
+      // Salvataggio Impostazioni Brand, Colori & Logo (Sezione 5.2)
+      if (url.pathname === "/admin/salva-impostazioni" && request.method === "POST") {
+        const data = await request.formData();
+        const chiavi = [
+          'nome_aps', 'dominio_ufficiale', 'email_contatto', 'logo_url', 'logo_size', 'logo_zoom',
+          'colore_primario', 'colore_area1', 'colore_area2', 'colore_area3', 'colore_area4', 'colore_area5',
+          'icona_area1', 'icona_area2', 'icona_area3', 'icona_area4', 'icona_area5'
+        ];
+
+        for (const k of chiavi) {
+          const val = (data.get(k) || '').toString().trim();
+          if (val) {
+            await env.DB.prepare(`
+              INSERT INTO impostazioni_gestionale (chiave, valore) 
+              VALUES (?, ?) 
+              ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore
+            `).bind(k, val).run().catch(() => {});
+          }
+        }
+
+        return new Response(null, { status: 302, headers: { Location: "/admin?view=5-2&msg=salvato" } });
+      }
+
+      // Azione Delibera Consiglio Direttivo
       if (url.pathname === "/admin/approva-socio" && request.method === "POST") {
         const data = await request.formData();
         const socioId = data.get("socio_id");
@@ -313,15 +332,15 @@ export default {
               numero_tessera_aps = ?
           WHERE id = ?
         `).bind(verbale, dataDelibera, tessera, socioId).run().catch(async () => {
-          // Fallback con colonne minime se alcune colonne differiscono
           await env.DB.prepare("UPDATE soci SET stato_ammissione = 'approvata' WHERE id = ?").bind(socioId).run();
         });
 
-        return new Response(null, { status: 302, headers: { Location: "/admin?view=domande" } });
+        return new Response(null, { status: 302, headers: { Location: "/admin?view=1-1" } });
       }
 
       // Smistamento viste (Routing)
       const view = url.searchParams.get("view") || "dashboard";
+      const msg = url.searchParams.get("msg") || "";
       let contentHtml = "";
 
       if (view === "dashboard") {
@@ -344,8 +363,8 @@ export default {
           domande = results || [];
         } catch (e) {}
         contentHtml = renderDomandeView(domande, settings);
-      } else if (view === "4-3" || view === "theme-builder" || view === "5-2") {
-        contentHtml = renderThemeBuilderView(settings);
+      } else if (view === "5-2" || view === "theme-builder" || view === "4-3") {
+        contentHtml = renderAspettoBrandView(settings, { success: msg === "salvato" });
       } else {
         contentHtml = renderPlaceholder(view, settings);
       }
