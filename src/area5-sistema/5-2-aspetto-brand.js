@@ -6,7 +6,7 @@
 
 import { ARCHIVIO_ICONE, CATEGORIE_ICONE, getIconSvg } from "../shared/archivio-icone.js";
 
-export function renderAspettoBrandView(settings, messaggi = {}) {
+export function renderAspettoBrandView(settings = {}, messaggi = {}) {
   const s = settings || {};
 
   const macroAree = [
@@ -19,6 +19,11 @@ export function renderAspettoBrandView(settings, messaggi = {}) {
 
   const currentSize = s.logo_size || "80";
   const currentZoom = s.logo_zoom || "100";
+
+  // Gestione rigorosa del messaggio di successo (evita di mostrare la scritta booleana "true")
+  const testoSuccesso = (typeof messaggi.successo === "string")
+    ? messaggi.successo
+    : (messaggi.successo ? "Impostazioni grafiche e brand salvate con successo su Cloudflare D1!" : "");
 
   const categorieHtml = CATEGORIE_ICONE.map(c => `
     <button type="button" class="icon-cat-btn ${c.id === "tutte" ? "active" : ""}" onclick="filterByCategory('${c.id}', this)">
@@ -74,7 +79,6 @@ export function renderAspettoBrandView(settings, messaggi = {}) {
     }
     .form-input:focus { outline: none; border-color: ${s.colore_primario || "#D98295"}; }
 
-    /* Selettori colore */
     .color-picker-row { display: flex; align-items: center; gap: 0.75rem; }
     .color-swatch-input {
       -webkit-appearance: none;
@@ -92,7 +96,6 @@ export function renderAspettoBrandView(settings, messaggi = {}) {
     .color-swatch-input::-webkit-color-swatch { border: 1px solid #3f3f46; border-radius: 8px; }
     .color-hex-text { width: 120px; text-transform: uppercase; font-family: monospace; }
 
-    /* Box anteprima logo */
     .logo-previews-container {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -125,7 +128,6 @@ export function renderAspettoBrandView(settings, messaggi = {}) {
       transition: transform 0.1s ease, max-height 0.1s ease;
     }
 
-    /* Box anteprima colori testi */
     .typography-preview-box {
       background: #0b0c10;
       border: 1px solid #272a37;
@@ -134,7 +136,6 @@ export function renderAspettoBrandView(settings, messaggi = {}) {
       margin-top: 1.25rem;
     }
 
-    /* Card macro-area */
     .area-config-card {
       background: #0e0f15;
       border: 1px solid #222533;
@@ -162,7 +163,6 @@ export function renderAspettoBrandView(settings, messaggi = {}) {
       color: #ffffff;
     }
 
-    /* Modale icone */
     .icon-modal-backdrop {
       display: none;
       position: fixed;
@@ -247,6 +247,13 @@ export function renderAspettoBrandView(settings, messaggi = {}) {
       overflow-y: auto;
       padding-right: 4px;
     }
+    .icon-empty-notice {
+      grid-column: 1 / -1;
+      text-align: center;
+      color: #71717a;
+      padding: 2.5rem;
+      font-size: 0.9rem;
+    }
     .icon-choice-card {
       background: #0e0f15;
       border: 1px solid #222533;
@@ -282,6 +289,17 @@ export function renderAspettoBrandView(settings, messaggi = {}) {
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
     }
+    .emoji-preview-lg {
+      font-size: 24px;
+      line-height: 1;
+    }
+    .emoji-badge-span {
+      font-size: 20px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
 
     .save-bar {
       position: sticky;
@@ -316,10 +334,10 @@ export function renderAspettoBrandView(settings, messaggi = {}) {
       <p>Personalizzazione dell'identità visiva per il gestionale e per il portale pubblico (Bibbia v2.4, sez. 5.2).</p>
     </div>
 
-    ${messaggi.successo ? `
+    ${testoSuccesso ? `
       <div style="background: rgba(34, 197, 94, 0.12); border: 1px solid #22c55e; color: #4ade80; padding: 1rem 1.25rem; border-radius: 10px; margin-bottom: 2rem; display: flex; align-items: center; gap: 0.75rem;">
         <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
-        <span>${messaggi.successo}</span>
+        <span>${testoSuccesso}</span>
       </div>
     ` : ""}
 
@@ -535,9 +553,13 @@ export function renderAspettoBrandView(settings, messaggi = {}) {
     function resolveDriveUrl(url) {
       if (!url) return "";
       url = url.trim();
-      var m = url.match(/\\/file\\/d\\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/) || url.match(/googleusercontent\\.com\\/d\\/([a-zA-Z0-9_-]+)/);
-      if (m && m[1]) {
-        return "https://lh3.googleusercontent.com/d/" + m[1];
+      if (url.indexOf("/file/d/") !== -1) {
+        var parts = url.split("/file/d/")[1].split("/")[0].split("?")[0];
+        return "https://lh3.googleusercontent.com/d/" + parts;
+      }
+      if (url.indexOf("id=") !== -1) {
+        var idPart = url.split("id=")[1].split("&")[0];
+        return "https://lh3.googleusercontent.com/d/" + idPart;
       }
       return url;
     }
@@ -662,7 +684,7 @@ export function renderAspettoBrandView(settings, messaggi = {}) {
       if (!container) return;
       container.innerHTML = "";
       if (!list || list.length === 0) {
-        container.innerHTML = "<div style=\"grid-column: 1/-1; text-align: center; color: #71717a; padding: 2.5rem;\">Nessuna icona trovata per questa ricerca o categoria.</div>";
+        container.innerHTML = "<div class='icon-empty-notice'>Nessuna icona trovata per questa ricerca o categoria.</div>";
         return;
       }
 
@@ -672,7 +694,7 @@ export function renderAspettoBrandView(settings, messaggi = {}) {
 
         var visualHtml = "";
         if (item.isEmoji && item.char) {
-          visualHtml = "<span style=\"font-size: 24px; line-height: 1;\">" + item.char + "</span>";
+          visualHtml = "<span class='emoji-preview-lg'>" + item.char + "</span>";
         } else if (item.svg) {
           visualHtml = item.svg;
         }
@@ -710,9 +732,9 @@ export function renderAspettoBrandView(settings, messaggi = {}) {
       var badgeIcon = document.getElementById("badge_icon_" + currentTargetAreaKey);
       if (badgeIcon) {
         if (item.isEmoji && item.char) {
-          badgeIcon.innerHTML = "<span style=\"font-size: 20px; line-height: 1; display: inline-flex; align-items: center; justify-content: center;\">" + item.char + "</span>";
+          badgeIcon.innerHTML = "<span class='emoji-badge-span'>" + item.char + "</span>";
         } else if (item.svg) {
-          badgeIcon.innerHTML = item.svg.replace("<svg ", "<svg width=\"20\" height=\"20\" style=\"color: #ffffff;\" ");
+          badgeIcon.innerHTML = item.svg.replace("<svg ", "<svg width='20' height='20' style='color: #ffffff;' ");
         }
       }
 
