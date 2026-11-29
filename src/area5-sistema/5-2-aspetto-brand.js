@@ -1,14 +1,21 @@
 // src/area5-sistema/5-2-aspetto-brand.js
-// Sezione 5.2: Aspetto, Colori Macro-Aree, Icone & Regolazione Logo (Bibbia v2.4)
+// Sezione 5.2: Aspetto, Colori Macro-Aree, Icone Dedicate & Regolazione Logo con Zoom (Bibbia v2.4)
 
 export function renderAspettoBrandView(settings = {}, messaggi = {}) {
-  // Convertitore di sicurezza per link Google Drive in URL CDN diretti
-  function resolveDriveUrl(url) {
+  function cleanDriveUrl(url) {
     if (!url) return '';
     url = url.trim();
-    var match = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/) || url.match(/googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
-    if (match && match[1]) {
-      return 'https://lh3.googleusercontent.com/d/' + match[1];
+    if (url.indexOf('/file/d/') !== -1) {
+      var parts = url.split('/file/d/')[1].split('/')[0].split('?')[0];
+      if (parts) return 'https://lh3.googleusercontent.com/d/' + parts;
+    }
+    if (url.indexOf('id=') !== -1) {
+      var idp = url.split('id=')[1].split('&')[0];
+      if (idp) return 'https://lh3.googleusercontent.com/d/' + idp;
+    }
+    if (url.indexOf('googleusercontent.com/d/') !== -1) {
+      var gp = url.split('googleusercontent.com/d/')[1].split('/')[0].split('?')[0];
+      if (gp) return 'https://lh3.googleusercontent.com/d/' + gp;
     }
     return url;
   }
@@ -19,9 +26,10 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
     email_contatto: settings.email_contatto || "info@cervelliinaffitto-aps.it",
     dominio_ufficiale: settings.dominio_ufficiale || "cervelliinaffitto-aps.it",
     telefono_aps: settings.telefono_aps || "",
-    logo_url: resolveDriveUrl(settings.logo_url || "https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO"),
-    logo_negativo_url: resolveDriveUrl(settings.logo_negativo_url || settings.logo_url || "https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO"),
+    logo_url: cleanDriveUrl(settings.logo_url || "https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO"),
+    logo_negativo_url: cleanDriveUrl(settings.logo_negativo_url || settings.logo_url || "https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO"),
     logo_size: settings.logo_size || "80",
+    logo_zoom: settings.logo_zoom || "115",
 
     // Nomi personalizzati delle 5 Macro-Aree
     nome_area_1: settings.nome_area_1 || "Vita Associativa & Soci",
@@ -79,35 +87,34 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       margin: 0.35rem 0 0.35rem 0;
       font-size: 1.45rem;
       color: #ffffff;
-      display: flex;
-      align-items: center;
-      gap: 10px;
+      font-weight: 700;
     }
     .brand-header p {
       margin: 0;
-      font-size: 0.88rem;
       color: #a1a1aa;
-      line-height: 1.5;
+      font-size: 0.88rem;
+      line-height: 1.4;
     }
     .brand-card {
-      background: #18181c;
+      background: #18181b;
       border: 1px solid #27272a;
       border-radius: 12px;
-      padding: 1.75rem;
+      padding: 1.5rem 1.75rem;
       margin-bottom: 1.75rem;
     }
     .brand-card-title {
-      margin: 0 0 0.25rem 0;
       font-size: 1.15rem;
+      font-weight: 700;
       color: #ffffff;
+      margin: 0 0 0.5rem 0;
       display: flex;
       align-items: center;
       gap: 10px;
     }
     .brand-card-subtitle {
+      font-size: 0.82rem;
+      color: #a1a1aa;
       margin: 0 0 1.25rem 0;
-      font-size: 0.83rem;
-      color: #71717a;
     }
     .form-grid-2 {
       display: grid;
@@ -120,7 +127,7 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
     .form-group {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 0.4rem;
     }
     .form-label {
       font-size: 0.82rem;
@@ -128,24 +135,22 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       color: #e4e4e7;
     }
     .form-hint {
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       color: #71717a;
     }
     .form-input {
-      padding: 9px 12px;
-      border-radius: 6px;
-      background: #202025;
+      background: #09090b;
       border: 1px solid #3f3f46;
+      border-radius: 6px;
       color: #ffffff;
+      padding: 0.6rem 0.8rem;
       font-size: 0.88rem;
+      outline: none;
       transition: border-color 0.15s ease;
     }
     .form-input:focus {
-      outline: none;
       border-color: #D98295;
     }
-
-    /* Logo Anteprime Pulite */
     .logo-previews-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -156,52 +161,55 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       .logo-previews-grid { grid-template-columns: 1fr; }
     }
     .logo-preview-box {
-      border-radius: 10px;
+      border-radius: 8px;
       padding: 1.5rem;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      min-height: 180px;
       text-align: center;
-      border: 1px solid #3f3f46;
+      min-height: 180px;
       position: relative;
     }
     .logo-box-dark {
-      background: #141417;
-      color: #f4f4f5;
+      background: #09090b;
+      border: 1px solid #27272a;
     }
     .logo-box-light {
-      background: #ffffff;
-      color: #18181b;
+      background: #f4f4f5;
       border: 1px solid #e4e4e7;
     }
-    .logo-preview-img {
-      max-width: 100%;
-      height: ${s.logo_size}px;
-      object-fit: contain;
-      transition: height 0.2s ease;
-    }
     .logo-box-label {
-      font-size: 0.72rem;
-      font-weight: 700;
-      letter-spacing: 0.5px;
+      position: absolute;
+      top: 8px;
+      left: 10px;
+      font-size: 0.68rem;
+      font-weight: 600;
       text-transform: uppercase;
-      margin-top: 1rem;
-      opacity: 0.75;
+      letter-spacing: 0.05em;
+      color: #71717a;
     }
-
-    /* Macro-Aree Cards */
+    .logo-img-wrapper {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      margin: 10px auto 0 auto;
+      border-radius: 4px;
+    }
+    .logo-preview-img {
+      max-height: 100%;
+      width: auto;
+      object-fit: contain;
+      transform-origin: center center;
+      transition: transform 0.15s ease, height 0.15s ease;
+    }
     .macro-area-config-card {
-      background: #202025;
-      border: 1px solid #2e2e36;
-      border-radius: 10px;
+      background: #09090b;
+      border: 1px solid #27272a;
+      border-radius: 8px;
       padding: 1.25rem;
-      margin-bottom: 1.25rem;
-      transition: border-color 0.2s ease;
-    }
-    .macro-area-config-card:hover {
-      border-color: #3f3f46;
+      margin-bottom: 1rem;
     }
     .macro-card-top {
       display: flex;
@@ -209,19 +217,22 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       justify-content: space-between;
       margin-bottom: 1rem;
       padding-bottom: 0.75rem;
-      border-bottom: 1px solid #2e2e36;
+      border-bottom: 1px solid #1f1f23;
     }
     .macro-card-badge {
-      font-size: 0.75rem;
-      font-weight: 700;
-      letter-spacing: 0.6px;
+      display: inline-flex;
+      align-items: center;
       padding: 4px 10px;
-      border-radius: 4px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
       color: #ffffff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+      transition: background 0.15s ease;
     }
     .macro-fields-row {
       display: grid;
-      grid-template-columns: 2fr 1fr 1.5fr;
+      grid-template-columns: 2fr 1fr 1fr;
       gap: 1rem;
       align-items: flex-end;
     }
@@ -234,69 +245,97 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       gap: 8px;
     }
     .color-swatch-input {
-      width: 44px;
-      height: 38px;
+      -webkit-appearance: none;
       border: none;
+      width: 38px;
+      height: 38px;
       border-radius: 6px;
       cursor: pointer;
-      background: transparent;
+      background: none;
       padding: 0;
     }
-    .hex-text-input {
-      flex: 1;
-      font-family: monospace;
-      text-transform: uppercase;
-      font-size: 0.85rem;
-      padding: 8px;
-      border-radius: 6px;
-      background: #18181c;
+    .color-swatch-input::-webkit-color-swatch-wrapper { padding: 0; }
+    .color-swatch-input::-webkit-color-swatch {
       border: 1px solid #3f3f46;
+      border-radius: 6px;
+    }
+    .hex-text-input {
+      background: #18181b;
+      border: 1px solid #3f3f46;
+      border-radius: 6px;
       color: #ffffff;
+      padding: 0.55rem 0.6rem;
+      font-size: 0.82rem;
+      font-family: monospace;
+      width: 85px;
+      text-transform: uppercase;
+      text-align: center;
     }
     .icon-selector-btn {
+      background: #18181b;
+      border: 1px solid #3f3f46;
+      border-radius: 6px;
+      color: #ffffff;
+      padding: 0.55rem 0.75rem;
+      font-size: 0.82rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      width: 100%;
-      padding: 8px 12px;
-      border-radius: 6px;
-      background: #18181c;
-      border: 1px solid #3f3f46;
-      color: #ffffff;
+      gap: 8px;
       cursor: pointer;
-      font-size: 0.85rem;
       transition: all 0.15s ease;
+      width: 100%;
     }
     .icon-selector-btn:hover {
       border-color: #D98295;
-      background: #25252c;
+      background: #27272a;
     }
-
-    /* Modal Selettore Icone */
+    .live-palette-preview {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-top: 1.5rem;
+      border-radius: 8px;
+      overflow: hidden;
+      padding: 4px;
+      background: #09090b;
+      border: 1px solid #27272a;
+    }
+    @media (max-width: 768px) {
+      .live-palette-preview { grid-template-columns: 1fr; }
+    }
+    .palette-stripe {
+      padding: 10px 8px;
+      text-align: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: #ffffff;
+      border-radius: 6px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+      transition: background 0.15s ease;
+    }
     .icon-modal-backdrop {
       display: none;
       position: fixed;
-      top: 0;
-      left: 0;
-      width: 100vw;
-      height: 100vh;
-      background: rgba(0, 0, 0, 0.75);
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.8);
       backdrop-filter: blur(4px);
-      z-index: 1000;
+      z-index: 9999;
       align-items: center;
       justify-content: center;
+      padding: 1rem;
     }
     .icon-modal-box {
-      background: #18181c;
+      background: #18181b;
       border: 1px solid #3f3f46;
       border-radius: 12px;
-      width: 90%;
-      max-width: 720px;
+      width: 100%;
+      max-width: 650px;
       max-height: 85vh;
       display: flex;
       flex-direction: column;
-      box-shadow: 0 20px 40px rgba(0,0,0,0.8);
       overflow: hidden;
+      box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);
     }
     .icon-modal-header {
       padding: 1.25rem 1.5rem;
@@ -308,192 +347,164 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
     .icon-modal-body {
       padding: 1.25rem 1.5rem;
       overflow-y: auto;
-      flex: 1;
     }
     .icon-modal-search {
       width: 100%;
-      padding: 10px 14px;
-      border-radius: 8px;
-      background: #202025;
+      background: #09090b;
       border: 1px solid #3f3f46;
+      border-radius: 6px;
+      padding: 0.65rem 0.85rem;
       color: #ffffff;
-      font-size: 0.9rem;
-      margin-bottom: 1rem;
-      box-sizing: border-box;
+      font-size: 0.88rem;
+      margin-bottom: 1.25rem;
+      outline: none;
+    }
+    .icon-modal-search:focus {
+      border-color: #D98295;
     }
     .icon-modal-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
       gap: 10px;
     }
     .icon-picker-card {
-      background: #202025;
-      border: 1px solid #2e2e36;
+      background: #09090b;
+      border: 1px solid #27272a;
       border-radius: 8px;
-      padding: 12px 6px;
+      padding: 12px 8px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 6px;
+      justify-content: center;
+      text-align: center;
+      gap: 8px;
       cursor: pointer;
       transition: all 0.15s ease;
-      text-align: center;
     }
     .icon-picker-card:hover {
-      background: #2a2a32;
       border-color: #D98295;
+      background: #27272a;
       transform: translateY(-2px);
     }
     .icon-card-name {
       font-size: 0.72rem;
-      color: #a1a1aa;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 100%;
-    }
-
-    /* Live Palette Strip */
-    .live-palette-preview {
-      display: flex;
-      gap: 8px;
-      margin-top: 1.25rem;
-      padding: 1rem;
-      background: #131316;
-      border-radius: 8px;
-      border: 1px solid #27272a;
-    }
-    .palette-stripe {
-      flex: 1;
-      height: 38px;
-      border-radius: 6px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.72rem;
-      font-weight: 700;
-      color: #ffffff;
-      text-shadow: 0 1px 2px rgba(0,0,0,0.6);
-      transition: background-color 0.2s ease;
-    }
-
-    .save-bar {
-      position: sticky;
-      bottom: 1rem;
-      background: #18181ce6;
-      backdrop-filter: blur(8px);
-      border: 1px solid #3f3f46;
-      border-radius: 10px;
-      padding: 1rem 1.5rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-      z-index: 40;
+      color: #e4e4e7;
+      font-weight: 500;
     }
   </style>
 
   <div class="brand-container">
     <div class="brand-header">
-      <span style="font-size: 0.72rem; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; background: ${s.colore_area_5}; color: #fff; padding: 3px 8px; border-radius: 4px;">Sezione 5.2 • Bibbia v2.4</span>
-      <h1>
-        <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 011.668-1.668h1.996c3.051 0 5.563-2.512 5.563-5.563C22 6.5 17.5 2 12 2z"/></svg>
-        Aspetto, Colori Macro-Aree & Branding
-      </h1>
-      <p>Personalizzazione centralizzata dell'identità visiva: nomi, colori ed icone delle 5 macro-aree, loghi e riferimenti ufficiali.</p>
+      <span style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; color: #a1a1aa;">
+        Sezione 5.2 • Amministrazione & Sistema
+      </span>
+      <h1>Aspetto, Colori Macro-Aree & Brand</h1>
+      <p>Configura l'identità istituzionale di Cervelli in Affitto APS, personalizza i loghi, imposta i colori esadecimali delle 5 Macro-Aree e assegna le icone dedicate con anteprima in tempo reale.</p>
     </div>
 
     ${messaggi.successo ? `
-      <div style="background: rgba(34, 197, 94, 0.15); border: 1px solid #22c55e; border-radius: 8px; padding: 1rem 1.25rem; color: #86efac; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 10px;">
+      <div style="background: rgba(22, 101, 52, 0.25); border: 1px solid #16a34a; border-radius: 8px; padding: 12px 16px; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 10px; color: #86efac; font-size: 0.88rem;">
         <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-        <span>Impostazioni e personalizzazioni salvate con successo in Cloudflare D1! Tutti i moduli sono aggiornati.</span>
-      </div>
-    ` : ''}
+        <strong>Impostazioni salvate con successo nel database D1!</strong> Le modifiche ai colori, ai nomi e al logo sono immediatamente attive nella sidebar e nel gestionale.
+      </div>` : ''}
 
-    <form method="POST" action="/admin/salva-brand" id="brandForm">
+    <form method="POST" action="/admin/config/aspetto">
 
       <!-- BLOCCO 1: IDENTITÀ ISTITUZIONALE -->
       <div class="brand-card">
         <h2 class="brand-card-title">
-          <svg width="20" height="20" fill="none" stroke="${s.colore_area_5}" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>
-          1. Dati Istituzionali & Denominazione APS
+          <svg width="20" height="20" fill="none" stroke="${s.colore_area_5}" stroke-width="2" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          1. Dati Istituzionali dell'Associazione
         </h2>
-        <p class="brand-card-subtitle">Intestazione ufficiale utilizzata nella sidebar, nelle ricevute e nei moduli pubblici.</p>
+        <p class="brand-card-subtitle">Intestazioni usate nei verbali, nelle email inviate ai soci e nel portale pubblico.</p>
 
         <div class="form-grid-2">
           <div class="form-group">
-            <label class="form-label" for="nome_aps">Nome Ufficiale APS *</label>
+            <label class="form-label" for="nome_aps">Nome Ufficiale APS</label>
             <input type="text" id="nome_aps" name="nome_aps" class="form-input" value="${s.nome_aps}" oninput="updateLiveText()" required />
-            <span class="form-hint">Denominazione registrata al RUNTS e nello Statuto.</span>
           </div>
 
           <div class="form-group">
             <label class="form-label" for="payoff_aps">Payoff / Sottotitolo Istituzionale</label>
             <input type="text" id="payoff_aps" name="payoff_aps" class="form-input" value="${s.payoff_aps}" oninput="updateLiveText()" />
-            <span class="form-hint">Mostrato sotto al logo nella sidebar estesa e nel portale.</span>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="email_contatto">Email Istituzionale di Contatto</label>
-            <input type="email" id="email_contatto" name="email_contatto" class="form-input" value="${s.email_contatto}" />
-            <span class="form-hint">Mittente predefinito per notifiche e comunicazioni soci.</span>
+            <label class="form-label" for="email_contatto">Email di Contatto Ufficiale</label>
+            <input type="email" id="email_contatto" name="email_contatto" class="form-input" value="${s.email_contatto}" required />
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="dominio_ufficiale">Dominio Web Ufficiale</label>
-            <input type="text" id="dominio_ufficiale" name="dominio_ufficiale" class="form-input" value="${s.dominio_ufficiale}" />
-            <span class="form-hint">Dominio principale associato (es. cervelliinaffitto-aps.it).</span>
+            <label class="form-label" for="dominio_ufficiale">Dominio Ufficiale (Web & Email)</label>
+            <input type="text" id="dominio_ufficiale" name="dominio_ufficiale" class="form-input" value="${s.dominio_ufficiale}" required />
           </div>
         </div>
       </div>
 
-      <!-- BLOCCO 2: LOGHI APS -->
+      <!-- BLOCCO 2: LOGHI & CONTROLLI DIMENSIONE E ZOOM -->
       <div class="brand-card">
         <h2 class="brand-card-title">
           <svg width="20" height="20" fill="none" stroke="${s.colore_area_5}" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-          2. Loghi Ufficiali & Dimensioni (Bibbia v2.4)
+          2. Loghi Ufficiali, Altezza & Zoom Ingrandimento
         </h2>
-        <p class="brand-card-subtitle">Supporto per versione standard e versione negativa ad alto contrasto per sfondi scuri.</p>
+        <p class="brand-card-subtitle">Incolla direttamente i link alle immagini (anche link di condivisione Google Drive: il sistema li converte in automatico).</p>
 
         <div class="form-grid-2">
           <div class="form-group">
-            <label class="form-label" for="logo_url">URL Logo Standard (Sfondi Chiari / Documenti)</label>
-            <input type="url" id="logo_url" name="logo_url" class="form-input" value="${s.logo_url}" oninput="onLogoUrlInput('light', this.value)" />
-            <span class="form-hint">PNG o SVG con sfondo trasparente per stampe, ricevute e moduli chiari.</span>
+            <label class="form-label" for="logo_negativo_url">Logo per Sfondi Scuri (Sidebar & Topbar)</label>
+            <input type="text" id="logo_negativo_url" name="logo_negativo_url" class="form-input" value="${s.logo_negativo_url}" oninput="onLogoUrlInput('dark', this.value)" placeholder="https://..." />
+            <span class="form-hint">Ideale per la barra laterale nera del gestionale.</span>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="logo_negativo_url">URL Logo Negativo (Sfondi Scuri / Sidebar)</label>
-            <input type="url" id="logo_negativo_url" name="logo_negativo_url" class="form-input" value="${s.logo_negativo_url}" oninput="onLogoUrlInput('dark', this.value)" />
-            <span class="form-hint">Utilizzato nella barra laterale scura del gestionale e nella topbar.</span>
+            <label class="form-label" for="logo_url">Logo Standard per Sfondi Chiari (Moduli & Ricevute)</label>
+            <input type="text" id="logo_url" name="logo_url" class="form-input" value="${s.logo_url}" oninput="onLogoUrlInput('light', this.value)" placeholder="https://..." />
+            <span class="form-hint">Usato nei PDF stampabili, libro soci e ricevute.</span>
           </div>
         </div>
 
+        <!-- Slider 1: Altezza Box -->
         <div class="form-group" style="margin-top: 1.25rem;">
-          <label class="form-label">
-            Altezza Logo nella Sidebar: <span id="val_logo_size" style="color: #D98295; font-weight: 700;">${s.logo_size}px</span>
+          <label class="form-label" style="display: flex; justify-content: space-between;">
+            <span>Altezza Spazio Logo nella Barra</span>
+            <span id="val_logo_size" style="color: #D98295; font-weight: 700;">${s.logo_size}px</span>
           </label>
           <input type="range" id="logo_size" name="logo_size" min="40" max="140" step="5" value="${s.logo_size}" oninput="onHeightChange(this.value)" />
           <span class="form-hint">Regola l'altezza in pixel occupata dal logo nella barra laterale.</span>
         </div>
 
+        <!-- Slider 2: Zoom / Scala Immagine -->
+        <div class="form-group" style="margin-top: 1rem;">
+          <label class="form-label" style="display: flex; justify-content: space-between;">
+            <span>Zoom Ingrandimento Immagine (elimina lo spazio vuoto trasparente)</span>
+            <span id="val_logo_zoom" style="color: #D98295; font-weight: 700;">${s.logo_zoom}%</span>
+          </label>
+          <input type="range" id="logo_zoom" name="logo_zoom" min="80" max="220" step="5" value="${s.logo_zoom}" oninput="onZoomChange(this.value)" />
+          <span class="form-hint">Se il logo ha margini vuoti trasparenti attorno, aumenta questo zoom per ingrandire il cervello al centro.</span>
+        </div>
+
+        <!-- Anteprime Live dei due loghi -->
         <div class="logo-previews-grid">
           <div class="logo-preview-box logo-box-dark">
-            <img src="${s.logo_negativo_url}" alt="Anteprima Logo Scuro" class="logo-preview-img" id="imgPreviewDark" />
-            <div id="liveSidebarName" style="font-size: 0.88rem; font-weight: 700; color: #fff; margin-top: 10px;">${s.nome_aps}</div>
+            <div class="logo-img-wrapper" id="wrapperDark" style="height: ${s.logo_size}px;">
+              <img src="${s.logo_negativo_url}" alt="Anteprima Logo Scuro" class="logo-preview-img" id="imgPreviewDark" style="transform: scale(${parseInt(s.logo_zoom, 10)/100});" />
+            </div>
+            <div id="liveSidebarName" style="font-size: 0.88rem; font-weight: 700; color: #fff; margin-top: 12px;">${s.nome_aps}</div>
             <div id="liveSidebarPayoff" style="font-size: 0.72rem; color: #94a3b8;">${s.payoff_aps}</div>
             <span class="logo-box-label">Anteprima Reale Barra Laterale (Sfondo Scuro)</span>
           </div>
 
           <div class="logo-preview-box logo-box-light">
-            <img src="${s.logo_url}" alt="Anteprima Logo Chiaro" class="logo-preview-img" id="imgPreviewLight" />
-            <div id="liveDocName" style="font-size: 0.88rem; font-weight: 700; color: #18181b; margin-top: 10px;">${s.nome_aps}</div>
+            <div class="logo-img-wrapper" id="wrapperLight" style="height: ${s.logo_size}px;">
+              <img src="${s.logo_url}" alt="Anteprima Logo Chiaro" class="logo-preview-img" id="imgPreviewLight" style="transform: scale(${parseInt(s.logo_zoom, 10)/100});" />
+            </div>
+            <div id="liveDocName" style="font-size: 0.88rem; font-weight: 700; color: #18181b; margin-top: 12px;">${s.nome_aps}</div>
             <span class="logo-box-label" style="color: #52525b;">Anteprima Moduli & Ricevute (Sfondo Chiaro)</span>
           </div>
         </div>
       </div>
 
-      <!-- BLOCCO 3: PERSONALIZZAZIONE 5 MACRO-AREE: NOMI, COLORI & ICONE -->
+      <!-- BLOCCO 3: PERSONALIZZAZIONE DELLE 5 MACRO-AREE -->
       <div class="brand-card">
         <h2 class="brand-card-title">
           <svg width="20" height="20" fill="none" stroke="${s.colore_area_5}" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
@@ -524,8 +535,8 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
               <div class="form-group">
                 <label class="form-label">Colore Tematico</label>
                 <div class="color-picker-box">
-                  <input type="color" class="color-swatch-input" id="cp_${a.key}" value="${areaColor}" oninput="syncColor('${a.num}', this.value)" />
-                  <input type="text" class="hex-text-input" name="colore_${a.key}" id="hex_${a.key}" value="${areaColor}" maxlength="7" oninput="syncColor('${a.num}', this.value)" />
+                  <input type="color" class="color-swatch-input" id="cp_area_${a.num}" value="${areaColor}" oninput="syncColor('${a.num}', this.value)" />
+                  <input type="text" class="hex-text-input" name="colore_${a.key}" id="hex_area_${a.num}" value="${areaColor}" maxlength="7" oninput="syncColor('${a.num}', this.value)" />
                 </div>
               </div>
 
@@ -586,15 +597,16 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
         <div class="form-group" style="margin-top: 1.25rem;">
           <label class="form-label" for="note_legali_footer">Note Legali & Fiscali nel Footer</label>
           <input type="text" id="note_legali_footer" name="note_legali_footer" class="form-input" value="${s.note_legali_footer}" />
-          <span class="form-hint">Dicitura standard con Codice Fiscale, affiliazione UILT e riferimenti RUNTS.</span>
         </div>
       </div>
 
-      <div class="save-bar">
-        <span style="font-size: 0.86rem; color: #a1a1aa;">
-          Tutte le modifiche vengono salvate in tempo reale nel database <strong>Cloudflare D1</strong>.
-        </span>
-        <button type="submit" style="background: #D98295; color: #121214; font-weight: 700; border: none; padding: 10px 24px; border-radius: 6px; font-size: 0.9rem; cursor: pointer; display: flex; align-items: center; gap: 8px;">
+      <!-- PULSANTE SALVATAGGIO FISSO -->
+      <div style="position: sticky; bottom: 20px; background: rgba(24,24,27,0.95); backdrop-filter: blur(8px); border: 1px solid #3f3f46; border-radius: 10px; padding: 1rem 1.5rem; display: flex; align-items: center; justify-content: space-between; z-index: 50; box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
+        <div>
+          <span style="font-size: 0.88rem; color: #ffffff; font-weight: 600;">Salvataggio Configurazione</span>
+          <p style="margin: 0; font-size: 0.75rem; color: #a1a1aa;">Applica i nuovi colori, icone, nomi e regolazioni del logo.</p>
+        </div>
+        <button type="submit" style="background: #D98295; color: #18181b; font-weight: 700; border: none; padding: 10px 24px; border-radius: 6px; font-size: 0.9rem; cursor: pointer; display: flex; align-items: center; gap: 8px;">
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
           Salva Impostazioni Brand & Macro-Aree
         </button>
@@ -639,7 +651,7 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       { id: 'credit-card', tags: 'pos carta credito bonifico satispay pagamento', name: 'POS & Carte', svg: '<svg width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" viewBox=\"0 0 24 24\"><rect x=\"1\" y=\"4\" width=\"22\" height=\"16\" rx=\"2\"/><line x1=\"1\" y1=\"10\" x2=\"23\" y2=\"10\"/></svg>' },
       { id: 'id-card', tags: 'tessera uilt socio qr codice badge', name: 'Tessera APS / UILT', svg: '<svg width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"/><circle cx=\"8\" cy=\"11\" r=\"3\"/><path d=\"M14 9h4M14 13h4M5 18a4 4 0 016 0\"/></svg>' },
       { id: 'mail', tags: 'email resend notifica messaggio template', name: 'Template Email', svg: '<svg width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" viewBox=\"0 0 24 24\"><path d=\"M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z\"/><polyline points=\"22,6 12,13 2,6\"/></svg>' },
-      { id: 'receipt', tags: 'ricevuta quietanza fiscale cassa contabilità', name: 'Ricevuta Fiscale', svg: '<svg width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" viewBox=\"0 0 24 24\"><path d=\"M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z\"/><line x1=\"8\" y1=\"6\" x2=\"16\" y2=\"6\"/><line x1=\"8\" y1=\"10\" x2=\"16\" y2=\"10\"/></svg>' },
+      { id: 'receipt', tags: 'ricevuta quietanza fiscale cassa contabilità', name: 'Ricevuta Fiscale', svg: '<svg width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" viewBox=\"0 0 24 24\"><path d=\"M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z\"/><line x1=\"8\" y1=\"6\" x2=\"16\" y2=\"6\"/><line x1=\"8\" y1=\"10\" x2=\"16\" y2=\"10\"/></svg>' },
       { id: 'lock', tags: 'privacy gdpr sicurezza lucchetto consensi tutela', name: 'Privacy GDPR', svg: '<svg width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"11\" width=\"18\" height=\"11\" rx=\"2\"/><path d=\"M7 11V7a5 5 0 0110 0v4\"/></svg>' },
       { id: 'heart', tags: 'volontari aps promozione sociale solidarietà cuore', name: 'Volontari & Cuore', svg: '<svg width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" viewBox=\"0 0 24 24\"><path d=\"M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z\"/></svg>' },
       { id: 'star', tags: 'evidenza preferito recensione primo piano stella', name: 'Stella & Evidenza', svg: '<svg width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" viewBox=\"0 0 24 24\"><polygon points=\"12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2\"/></svg>' }
@@ -649,23 +661,33 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       for (var i = 0; i < ICONS_CATALOG.length; i++) {
         if (ICONS_CATALOG[i].id === id) return ICONS_CATALOG[i];
       }
-      return ICONS_CATALOG[10]; // settings fallback
+      return ICONS_CATALOG[10];
     }
 
     // Inizializza i badge delle icone
     ['area_1', 'area_2', 'area_3', 'area_4', 'area_5'].forEach(function(key) {
-      var iconId = document.getElementById('input_icon_' + key).value;
-      var obj = getIconObj(iconId);
-      var badge = document.getElementById('preview_icon_badge_' + key);
-      if (badge && obj) badge.innerHTML = obj.svg;
+      var inputEl = document.getElementById('input_icon_' + key);
+      if (inputEl) {
+        var obj = getIconObj(inputEl.value);
+        var badge = document.getElementById('preview_icon_badge_' + key);
+        if (badge && obj) badge.innerHTML = obj.svg;
+      }
     });
 
     function cleanDriveUrl(url) {
       if (!url) return '';
       url = url.trim();
-      var match = url.match(/\\/file\\/d\\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/) || url.match(/googleusercontent\\.com\\/d\\/([a-zA-Z0-9_-]+)/);
-      if (match && match[1]) {
-        return 'https://lh3.googleusercontent.com/d/' + match[1];
+      if (url.indexOf('/file/d/') !== -1) {
+        var parts = url.split('/file/d/')[1].split('/')[0].split('?')[0];
+        if (parts) return 'https://lh3.googleusercontent.com/d/' + parts;
+      }
+      if (url.indexOf('id=') !== -1) {
+        var idp = url.split('id=')[1].split('&')[0];
+        if (idp) return 'https://lh3.googleusercontent.com/d/' + idp;
+      }
+      if (url.indexOf('googleusercontent.com/d/') !== -1) {
+        var gp = url.split('googleusercontent.com/d/')[1].split('/')[0].split('?')[0];
+        if (gp) return 'https://lh3.googleusercontent.com/d/' + gp;
       }
       return url;
     }
@@ -681,20 +703,36 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       }
     }
 
+    // Slider 1: Altezza dello spazio box
     function onHeightChange(val) {
-      document.getElementById('val_logo_size').innerText = val + 'px';
-      var imgs = document.querySelectorAll('.logo-preview-img');
-      for (var i = 0; i < imgs.length; i++) {
-        imgs[i].style.height = val + 'px';
-      }
+      var label = document.getElementById('val_logo_size');
+      if (label) label.innerText = val + 'px';
+      var wDark = document.getElementById('wrapperDark');
+      if (wDark) wDark.style.height = val + 'px';
+      var wLight = document.getElementById('wrapperLight');
+      if (wLight) wLight.style.height = val + 'px';
+    }
+
+    // Slider 2: Zoom ingrandimento scala
+    function onZoomChange(val) {
+      var label = document.getElementById('val_logo_zoom');
+      if (label) label.innerText = val + '%';
+      var scaleVal = 'scale(' + (parseInt(val, 10) / 100) + ')';
+      var imgDark = document.getElementById('imgPreviewDark');
+      if (imgDark) imgDark.style.transform = scaleVal;
+      var imgLight = document.getElementById('imgPreviewLight');
+      if (imgLight) imgLight.style.transform = scaleVal;
     }
 
     function updateLiveText() {
       var nome = document.getElementById('nome_aps').value || 'Cervelli in Affitto APS';
       var payoff = document.getElementById('payoff_aps').value || '';
-      document.getElementById('liveSidebarName').innerText = nome;
-      document.getElementById('liveSidebarPayoff').innerText = payoff;
-      document.getElementById('liveDocName').innerText = nome;
+      var el1 = document.getElementById('liveSidebarName');
+      if (el1) el1.innerText = nome;
+      var el2 = document.getElementById('liveSidebarPayoff');
+      if (el2) el2.innerText = payoff;
+      var el3 = document.getElementById('liveDocName');
+      if (el3) el3.innerText = nome;
     }
 
     function updateStripeName(num, name) {
@@ -724,7 +762,8 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
 
     function openIconPicker(num, key) {
       currentTargetKey = key;
-      var areaName = document.getElementById('nome_' + key).value;
+      var nameInput = document.getElementById('nome_' + key);
+      var areaName = nameInput ? nameInput.value : '';
       document.getElementById('modalTargetTitle').innerText = 'Seleziona Icona per Macro-Area ' + num + ' (' + areaName + ')';
       document.getElementById('modalSearchInput').value = '';
       renderModalIcons(ICONS_CATALOG);
@@ -736,17 +775,22 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       currentTargetKey = null;
     }
 
+    // Costruzione nodi DOM pulita e sicura: nessun errore di apici
     function renderModalIcons(list) {
       var grid = document.getElementById('modalIconGrid');
-      var html = '';
+      if (!grid) return;
+      grid.innerHTML = '';
       for (var i = 0; i < list.length; i++) {
-        var it = list[i];
-        html += '<div class="icon-picker-card" onclick="assignIconToTarget(\'' + it.id + '\', \'' + it.name + '\')">';
-        html += '<div style="color: #D98295;">' + it.svg + '</div>';
-        html += '<span class="icon-card-name">' + it.name + '</span>';
-        html += '</div>';
+        (function(it) {
+          var card = document.createElement('div');
+          card.className = 'icon-picker-card';
+          card.onclick = function() {
+            assignIconToTarget(it.id, it.name);
+          };
+          card.innerHTML = '<div style="color: #D98295;">' + it.svg + '</div><span class="icon-card-name">' + it.name + '</span>';
+          grid.appendChild(card);
+        })(list[i]);
       }
-      grid.innerHTML = html;
     }
 
     function filterModalIcons(query) {
@@ -767,8 +811,10 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
 
     function assignIconToTarget(iconId, iconName) {
       if (!currentTargetKey) return;
-      document.getElementById('input_icon_' + currentTargetKey).value = iconId;
-      document.getElementById('label_icon_' + currentTargetKey).innerText = iconName;
+      var input = document.getElementById('input_icon_' + currentTargetKey);
+      if (input) input.value = iconId;
+      var label = document.getElementById('label_icon_' + currentTargetKey);
+      if (label) label.innerText = iconName;
       var obj = getIconObj(iconId);
       var badge = document.getElementById('preview_icon_badge_' + currentTargetKey);
       if (badge && obj) badge.innerHTML = obj.svg;
