@@ -334,12 +334,12 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       <p>Personalizzazione dell'identità visiva per il gestionale e per il portale pubblico (Bibbia v2.4, sez. 5.2).</p>
     </div>
 
-    ${testoSuccesso ? `
-      <div style="background: rgba(34, 197, 94, 0.12); border: 1px solid #22c55e; color: #4ade80; padding: 1rem 1.25rem; border-radius: 10px; margin-bottom: 2rem; display: flex; align-items: center; gap: 0.75rem;">
-        <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
-        <span>${testoSuccesso}</span>
-      </div>
-    ` : ""}
+       <!-- Toast Fluttuante in Sovraimpressione (sempre visibile ovunque ti trovi) -->
+    <div id="toastSuccesso" style="display: ${testoSuccesso ? 'flex' : 'none'}; position: fixed; top: 25px; right: 25px; z-index: 99999; background: #064e3b; color: #ecfdf5; border: 1px solid #10b981; padding: 14px 24px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); font-family: 'Outfit', sans-serif; font-size: 0.95rem; font-weight: 600; align-items: center; gap: 12px; backdrop-filter: blur(10px); transition: all 0.3s ease;">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+      <span id="toastSuccessoTesto">${testoSuccesso || 'Impostazioni grafiche e brand salvate su Cloudflare D1!'}</span>
+    </div>
+
 
     <form method="POST" action="/admin/config/aspetto" id="formBrand">
 
@@ -654,6 +654,49 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       if (btnEl) btnEl.classList.add("active");
       filterModalIcons();
     }
+  // Salvataggio asincrono: mantiene la posizione di scroll e mostra il toast in sovraimpressione
+  document.addEventListener('DOMContentLoaded', function() {
+    const form = document.querySelector('form[action="/admin/config/aspetto"]') || document.querySelector('form');
+    if (!form) return;
+
+    form.addEventListener('submit', async function(e) {
+      e.preventDefault(); // Blocca il ricaricamento della pagina e il salto in cima
+
+      const submitBtn = form.querySelector('button[type="submit"]');
+      const testoOriginale = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.innerHTML = 'Salvataggio su D1...';
+        submitBtn.disabled = true;
+      }
+
+      try {
+        const formData = new FormData(form);
+        const response = await fetch(form.action || '/admin/config/aspetto', {
+          method: 'POST',
+          body: formData
+        });
+
+        if (response.ok) {
+          const toast = document.getElementById('toastSuccesso');
+          if (toast) {
+            toast.style.display = 'flex';
+            setTimeout(() => {
+              toast.style.display = 'none';
+            }, 4000);
+          }
+        } else {
+          alert('Errore durante il salvataggio su Cloudflare D1.');
+        }
+      } catch (err) {
+        alert('Errore di connessione durante il salvataggio.');
+      } finally {
+        if (submitBtn) {
+          submitBtn.innerHTML = testoOriginale;
+          submitBtn.disabled = false;
+        }
+      }
+    });
+  });
 
     function openIconPicker(areaKey) {
       currentTargetAreaKey = areaKey;
