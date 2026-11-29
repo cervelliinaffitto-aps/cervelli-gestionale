@@ -513,14 +513,18 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
         }).join("")}
       </div>
 
-      <!-- BARRA FISSA DI SALVATAGGIO -->
-      <div class="save-bar">
-        <div>
-          <div style="font-weight: 700; color: #f4f4f5; font-size: 0.95rem;">Salva Modifiche Aspetto & Brand</div>
-          <div style="font-size: 0.8rem; color: #71717a;">Aggiorna istantaneamente la tabella impostazioni su Cloudflare D1.</div>
+            <!-- Barra Salva Flottante Sempre Visibile in Basso -->
+      <div style="position: fixed; bottom: 20px; right: 30px; left: calc(260px + 30px); background: #1a1a1f; border: 1px solid #33333a; border-radius: 12px; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 10px 30px rgba(0,0,0,0.6); z-index: 9999; backdrop-filter: blur(8px);">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #D98295; box-shadow: 0 0 10px #D98295;"></span>
+          <span style="font-size: 0.9rem; color: #f0f0f2; font-weight: 500;">Modifiche pronte per l'applicazione su database D1</span>
         </div>
-        <button type="submit" class="btn-save">Salva Impostazioni Brand</button>
+        <button type="submit" style="background: #D98295; color: #121214; font-weight: 700; border: none; padding: 10px 24px; border-radius: 8px; cursor: pointer; font-size: 0.95rem; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 12px rgba(217,130,149,0.35); transition: transform 0.15s ease;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+          Salva Impostazioni Brand
+        </button>
       </div>
+
 
     </form>
   </div>
