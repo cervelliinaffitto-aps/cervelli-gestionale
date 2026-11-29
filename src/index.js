@@ -129,7 +129,6 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
         scrollbar-width: thin;
         scrollbar-color: #3f3f46 #0b0c10;
       }
-      /* Scrollbar scura teatrale per tutto il gestionale (eliminazione barre bianche) */
       ::-webkit-scrollbar {
         width: 7px;
         height: 7px;
@@ -340,219 +339,316 @@ function renderLoginView(errorMsg = '') {
 
 export default {
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
+    try {
+      const url = new URL(request.url);
 
-    // Gestione Logout
-    if (url.pathname === '/admin/logout') {
-      return new Response(null, {
-        status: 302,
-        headers: {
-          'Location': '/admin/login',
-          'Set-Cookie': `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
-        }
-      });
-    }
-
-    // Gestione Login POST
-    if (url.pathname === '/admin/login' && request.method === 'POST') {
-      try {
-        const formData = await request.formData();
-        const email = (formData.get('email') || '').trim().toLowerCase();
-        const password = formData.get('password') || '';
-
-        const user = await env.DB.prepare(
-          "SELECT * FROM utenti_gestionale WHERE LOWER(email) = ? AND attivo = 1"
-        ).bind(email).first();
-
-        if (!user) {
-          return new Response(renderLoginView('Credenziali non valide o utente disabilitato.'), {
-            headers: { 'Content-Type': 'text/html; charset=utf-8' }
-          });
-        }
-
-        const inputHashPBKDF2 = await hashPassword(password, PBKDF2_SALT);
-        const inputHashLegacy = await hashPassword(password, LEGACY_SALT);
-        const isValid = (inputHashPBKDF2 === user.password_hash) || (inputHashLegacy === user.password_hash);
-
-        if (!isValid) {
-          return new Response(renderLoginView('Credenziali non valide.'), {
-            headers: { 'Content-Type': 'text/html; charset=utf-8' }
-          });
-        }
-
-        const sessionToken = crypto.randomUUID();
-        await env.DB.prepare(
-          "INSERT INTO sessioni_admin (id, utente_id, token, scadenza) VALUES (?, ?, ?, datetime('now', '+7 days'))"
-        ).bind(crypto.randomUUID(), user.id, sessionToken).run();
-
+      // Gestione Logout
+      if (url.pathname === '/admin/logout') {
         return new Response(null, {
           status: 302,
           headers: {
-            'Location': '/admin?view=dashboard',
-            'Set-Cookie': `${SESSION_COOKIE}=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`
+            'Location': '/admin/login',
+            'Set-Cookie': `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
           }
         });
-      } catch (err) {
-        console.error("Errore login POST:", err);
-        return new Response(renderLoginView('Errore server durante il login: ' + err.message), {
+      }
+
+      // Gestione Login POST
+      if (url.pathname === '/admin/login' && request.method === 'POST') {
+        try {
+          const formData = await request.formData();
+          const email = (formData.get('email') || '').trim().toLowerCase();
+          const password = formData.get('password') || '';
+
+          const user = await env.DB.prepare(
+            "SELECT * FROM utenti_gestionale WHERE LOWER(email) = ? AND attivo = 1"
+          ).bind(email).first();
+
+          if (!user) {
+            return new Response(renderLoginView('Credenziali non valide o utente disabilitato.'), {
+              headers: { 'Content-Type': 'text/html; charset=utf-8' }
+            });
+          }
+
+          const inputHashPBKDF2 = await hashPassword(password, PBKDF2_SALT);
+          const inputHashLegacy = await hashPassword(password, LEGACY_SALT);
+          const isValid = (inputHashPBKDF2 === user.password_hash) || (inputHashLegacy === user.password_hash);
+
+          if (!isValid) {
+            return new Response(renderLoginView('Credenziali non valide.'), {
+              headers: { 'Content-Type': 'text/html; charset=utf-8' }
+            });
+          }
+
+          const sessionToken = crypto.randomUUID();
+          await env.DB.prepare(
+            "INSERT INTO sessioni_admin (id, utente_id, token, scadenza) VALUES (?, ?, ?, datetime('now', '+7 days'))"
+          ).bind(crypto.randomUUID(), user.id, sessionToken).run();
+
+          return new Response(null, {
+            status: 302,
+            headers: {
+              'Location': '/admin?view=dashboard',
+              'Set-Cookie': `${SESSION_COOKIE}=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`
+            }
+          });
+        } catch (err) {
+          console.error("Errore login POST:", err);
+          return new Response(renderLoginView('Errore server durante il login: ' + err.message), {
+            headers: { 'Content-Type': 'text/html; charset=utf-8' }
+          });
+        }
+      }
+
+      // Gestione Login GET
+      if (url.pathname === '/admin/login') {
+        const user = await getAdminUserFromSession(request, env);
+        if (user) {
+          return Response.redirect(`${url.origin}/admin?view=dashboard`, 302);
+        }
+        return new Response(renderLoginView(), {
           headers: { 'Content-Type': 'text/html; charset=utf-8' }
         });
       }
-    }
 
-    // Gestione Login GET
-    if (url.pathname === '/admin/login') {
-      const user = await getAdminUserFromSession(request, env);
-      if (user) {
-        return Response.redirect(`${url.origin}/admin?view=dashboard`, 302);
-      }
-      return new Response(renderLoginView(), {
-        headers: { 'Content-Type': 'text/html; charset=utf-8' }
-      });
-    }
+      // Gestione Salvataggio Aspetto & Brand POST (da pagina 5.2)
+      if ((url.pathname === '/admin/salva-brand' || url.pathname === '/admin/config/aspetto') && request.method === 'POST') {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) {
+          return Response.redirect(`${url.origin}/admin/login`, 302);
+        }
 
-    // Gestione Salvataggio Aspetto & Brand POST (da pagina 5.2)
-    if ((url.pathname === '/admin/salva-brand' || url.pathname === '/admin/config/aspetto') && request.method === 'POST') {
-      const user = await getAdminUserFromSession(request, env);
-      if (!user) {
-        return Response.redirect(`${url.origin}/admin/login`, 302);
-      }
+        try {
+          const formData = await request.formData();
+          const chiaviSalvate = [
+            'nome_aps', 'payoff_aps', 'email_contatto', 'dominio_ufficiale', 'telefono_aps',
+            'logo_url', 'logo_negativo_url', 'logo_size', 'logo_zoom',
+            'colore_primario', 'colore_testo_primario', 'colore_testo_secondario',
+            'colore_area_1', 'colore_area_2', 'colore_area_3', 'colore_area_4', 'colore_area_5',
+            'nome_area_1', 'nome_area_2', 'nome_area_3', 'nome_area_4', 'nome_area_5',
+            'desc_area_1', 'desc_area_2', 'desc_area_3', 'desc_area_4', 'desc_area_5',
+            'descrizione_area_1', 'descrizione_area_2', 'descrizione_area_3', 'descrizione_area_4', 'descrizione_area_5',
+            'icona_area_1', 'icona_area_2', 'icona_area_3', 'icona_area_4', 'icona_area_5',
+            'social_facebook', 'social_instagram', 'social_youtube', 'social_whatsapp', 'note_legali_footer'
+          ];
 
-      try {
-        const formData = await request.formData();
-                const chiaviSalvate = [
-          'nome_aps', 'payoff_aps', 'email_contatto', 'dominio_ufficiale', 'telefono_aps',
-          'logo_url', 'logo_negativo_url', 'logo_size', 'logo_zoom',
-          'colore_primario', 'colore_testo_primario', 'colore_testo_secondario',
-          'colore_area_1', 'colore_area_2', 'colore_area_3', 'colore_area_4', 'colore_area_5',
-          'nome_area_1', 'nome_area_2', 'nome_area_3', 'nome_area_4', 'nome_area_5',
-          'desc_area_1', 'desc_area_2', 'desc_area_3', 'desc_area_4', 'desc_area_5',
-          'descrizione_area_1', 'descrizione_area_2', 'descrizione_area_3', 'descrizione_area_4', 'descrizione_area_5',
-          'icona_area_1', 'icona_area_2', 'icona_area_3', 'icona_area_4', 'icona_area_5',
-          'social_facebook', 'social_instagram', 'social_youtube', 'social_whatsapp', 'note_legali_footer'
-        ];
-
-
-        const stmts = [];
-        for (const k of chiaviSalvate) {
-          if (formData.has(k)) {
-            const v = formData.get(k).toString();
-            stmts.push(
-              env.DB.prepare(
-                "INSERT INTO impostazioni_gestionale (chiave, valore) VALUES (?, ?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore"
-              ).bind(k, v)
-            );
+          const stmts = [];
+          for (const k of chiaviSalvate) {
+            if (formData.has(k)) {
+              const v = formData.get(k).toString();
+              stmts.push(
+                env.DB.prepare(
+                  "INSERT INTO impostazioni_gestionale (chiave, valore) VALUES (?, ?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore"
+                ).bind(k, v)
+              );
+            }
           }
+
+          if (stmts.length > 0) {
+            await env.DB.batch(stmts);
+          }
+
+          return Response.redirect(`${url.origin}/admin?view=5-2&success=1`, 302);
+        } catch (err) {
+          console.error("Errore salvataggio impostazioni brand:", err);
+          return Response.redirect(`${url.origin}/admin?view=5-2&error=` + encodeURIComponent(err.message), 302);
         }
-
-        if (stmts.length > 0) {
-          await env.DB.batch(stmts);
-        }
-
-        return Response.redirect(`${url.origin}/admin?view=5-2&success=1`, 302);
-      } catch (err) {
-        console.error("Errore salvataggio impostazioni brand:", err);
-        return Response.redirect(`${url.origin}/admin?view=5-2&error=` + encodeURIComponent(err.message), 302);
-      }
-    }
-
-    // Gestione Pagine Amministrative /admin
-    if (url.pathname.startsWith('/admin')) {
-      const user = await getAdminUserFromSession(request, env);
-      if (!user) {
-        return Response.redirect(`${url.origin}/admin/login`, 302);
       }
 
-      const settings = await caricaImpostazioni(env);
-      const view = url.searchParams.get('view') || 'dashboard';
+      // Gestione Delibera e Approvazione Socio POST (Sezione 1.1)
+      if (url.pathname === '/admin/approva-socio' && request.method === 'POST') {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) {
+          return Response.redirect(`${url.origin}/admin/login`, 302);
+        }
 
-      let contentHtml = '';
+        try {
+          const formData = await request.formData();
+          const socioId = (formData.get('socio_id') || '').toString().trim();
+          const dataDelibera = (formData.get('data_delibera') || '').toString().trim();
+          const numeroVerbale = (formData.get('numero_verbale') || '').toString().trim();
+          let numeroTessera = (formData.get('numero_tessera') || '').toString().trim();
 
-      if (view === 'dashboard') {
-        contentHtml = `
-          <div style="max-width: 1000px; margin: 0 auto;">
-            <h2 style="font-family: 'Outfit', sans-serif; font-size: 1.5rem; margin-bottom: 0.5rem; color: #ffffff;">Dashboard Gestionale</h2>
-            <p style="color: #a1a1aa; font-size: 0.9rem; margin-bottom: 2rem;">Benvenuto nel pannello di controllo ufficiale di ${settings.nome_aps}.</p>
-            
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin-bottom: 2.5rem;">
-              <div style="background: #111218; border: 1px solid #1e2029; border-radius: 10px; padding: 1.5rem;">
-                <div style="font-size: 0.8rem; color: #71717a; text-transform: uppercase; font-weight: 600;">Soci Registrati</div>
-                <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">—</div>
-                <div style="font-size: 0.8rem; color: #10b981;">Libro Soci Attivo</div>
+          if (!socioId || !dataDelibera || !numeroVerbale) {
+            return Response.redirect(`${url.origin}/admin?view=1-1&error=` + encodeURIComponent('Dati delibera incompleti: Verbale e Data sono obbligatori.'), 302);
+          }
+
+          if (!numeroTessera) {
+            const anno = new Date(dataDelibera).getFullYear() || new Date().getFullYear();
+            numeroTessera = `APS-${anno}-${String(socioId).slice(-4).padStart(4, '0')}`;
+          }
+
+          await env.DB.prepare(`
+            UPDATE soci 
+            SET 
+              stato_richiesta = 'approvato',
+              data_delibera = ?,
+              numero_verbale = ?,
+              numero_tessera_aps = ?,
+              updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+          `).bind(dataDelibera, numeroVerbale, numeroTessera, socioId).run();
+
+          return Response.redirect(`${url.origin}/admin?view=1-1&msg=approvazione_ok`, 302);
+        } catch (err) {
+          console.error("Errore approvazione delibera socio:", err);
+          return Response.redirect(`${url.origin}/admin?view=1-1&error=` + encodeURIComponent('Errore delibera: ' + err.message), 302);
+        }
+      }
+
+      // Gestione Pagine Amministrative /admin
+      if (url.pathname.startsWith('/admin')) {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) {
+          return Response.redirect(`${url.origin}/admin/login`, 302);
+        }
+
+        const settings = await caricaImpostazioni(env);
+        const view = url.searchParams.get('view') || 'dashboard';
+
+        let contentHtml = '';
+
+        if (view === 'dashboard') {
+          contentHtml = `
+            <div style="max-width: 1000px; margin: 0 auto;">
+              <h2 style="font-family: 'Outfit', sans-serif; font-size: 1.5rem; margin-bottom: 0.5rem; color: #ffffff;">Dashboard Gestionale</h2>
+              <p style="color: #a1a1aa; font-size: 0.9rem; margin-bottom: 2rem;">Benvenuto nel pannello di controllo ufficiale di ${settings.nome_aps}.</p>
+              
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin-bottom: 2.5rem;">
+                <div style="background: #111218; border: 1px solid #1e2029; border-radius: 10px; padding: 1.5rem;">
+                  <div style="font-size: 0.8rem; color: #71717a; text-transform: uppercase; font-weight: 600;">Soci Registrati</div>
+                  <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">—</div>
+                  <div style="font-size: 0.8rem; color: #10b981;">Libro Soci Attivo</div>
+                </div>
+                <div style="background: #111218; border: 1px solid #1e2029; border-radius: 10px; padding: 1.5rem;">
+                  <div style="font-size: 0.8rem; color: #71717a; text-transform: uppercase; font-weight: 600;">Laboratori & Corsi</div>
+                  <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">—</div>
+                  <div style="font-size: 0.8rem; color: #3b82f6;">Anno Accademico 2026/27</div>
+                </div>
+                <div style="background: #111218; border: 1px solid #1e2029; border-radius: 10px; padding: 1.5rem;">
+                  <div style="font-size: 0.8rem; color: #71717a; text-transform: uppercase; font-weight: 600;">Spettacoli & Repliche</div>
+                  <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">—</div>
+                  <div style="font-size: 0.8rem; color: #D98295;">Cartellone Attivo</div>
+                </div>
               </div>
-              <div style="background: #111218; border: 1px solid #1e2029; border-radius: 10px; padding: 1.5rem;">
-                <div style="font-size: 0.8rem; color: #71717a; text-transform: uppercase; font-weight: 600;">Laboratori & Corsi</div>
-                <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">—</div>
-                <div style="font-size: 0.8rem; color: #3b82f6;">Anno Accademico 2026/27</div>
-              </div>
-              <div style="background: #111218; border: 1px solid #1e2029; border-radius: 10px; padding: 1.5rem;">
-                <div style="font-size: 0.8rem; color: #71717a; text-transform: uppercase; font-weight: 600;">Spettacoli & Repliche</div>
-                <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">—</div>
-                <div style="font-size: 0.8rem; color: #D98295;">Cartellone Attivo</div>
+
+              <h3 style="font-size: 1.1rem; color: #e4e4e7; margin-bottom: 1rem;">Accesso Rapido Macro-Aree</h3>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
+                <a href="/admin?view=hub-1" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_1}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
+                  <div style="font-weight: 600; font-size: 0.95rem;">1. ${settings.nome_area_1}</div>
+                  <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Domande, libro soci e UILT</div>
+                </a>
+                <a href="/admin?view=hub-2" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_2}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
+                  <div style="font-weight: 600; font-size: 0.95rem;">2. ${settings.nome_area_2}</div>
+                  <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Iscritti, registri presenze e saggi</div>
+                </a>
+                <a href="/admin?view=hub-3" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_3}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
+                  <div style="font-weight: 600; font-size: 0.95rem;">3. ${settings.nome_area_3}</div>
+                  <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Biglietteria, piantine e cassa</div>
+                </a>
+                <a href="/admin?view=hub-4" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_4}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
+                  <div style="font-weight: 600; font-size: 0.95rem;">4. ${settings.nome_area_4}</div>
+                  <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Form builder, tessere e email</div>
+                </a>
+                <a href="/admin?view=hub-5" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_5}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
+                  <div style="font-weight: 600; font-size: 0.95rem;">5. ${settings.nome_area_5}</div>
+                  <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Utenti, brand e sistema</div>
+                </a>
               </div>
             </div>
+          `;
+        } else if (view === 'domande' || view === '1-1') {
+          let listaDomande = [];
+          try {
+            const res = await env.DB.prepare(`
+              SELECT s.*, 
+                     t.nome as tutore_nome, 
+                     t.cognome as tutore_cognome, 
+                     t.telefono as tutore_telefono,
+                     t.email as tutore_email,
+                     t.codice_fiscale as tutore_codice_fiscale
+              FROM soci s 
+              LEFT JOIN tutori t ON s.tutore_id = t.id 
+              WHERE s.stato_richiesta = 'in_attesa' OR s.stato_richiesta IS NULL
+              ORDER BY s.id DESC
+            `).all();
+            listaDomande = res.results || [];
+          } catch (errQuery) {
+            console.warn("Query con JOIN tutori non riuscita, fallback a query semplice:", errQuery);
+            try {
+              const resSemplice = await env.DB.prepare("SELECT * FROM soci ORDER BY id DESC").all();
+              listaDomande = (resSemplice.results || []).filter(s => s.stato_richiesta !== 'approvato');
+            } catch (errFallback) {
+              console.error("Errore lettura soci da D1:", errFallback);
+              listaDomande = [];
+            }
+          }
+          const msg = url.searchParams.get('msg') || '';
+          contentHtml = renderDomandeView(listaDomande, settings, msg);
+        } else if (view === 'aspetto' || view === '5-2') {
+          const messaggi = {};
+          if (url.searchParams.get('success')) {
+            messaggi.successo = "Impostazioni grafiche e brand salvate con successo su Cloudflare D1!";
+          }
+          if (url.searchParams.get('error')) {
+            messaggi.errore = url.searchParams.get('error');
+          }
+          contentHtml = renderAspettoBrandView(settings, messaggi);
+        } else if (view.startsWith('hub-')) {
+          const num = view.replace('hub-', '');
+          contentHtml = renderMacroAreaHub(num, settings);
+        } else {
+          contentHtml = renderPlaceholder(view, settings);
+        }
 
-            <h3 style="font-size: 1.1rem; color: #e4e4e7; margin-bottom: 1rem;">Accesso Rapido Macro-Aree</h3>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
-              <a href="/admin?view=hub-1" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_1}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
-                <div style="font-weight: 600; font-size: 0.95rem;">1. ${settings.nome_area_1}</div>
-                <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Domande, libro soci e UILT</div>
-              </a>
-              <a href="/admin?view=hub-2" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_2}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
-                <div style="font-weight: 600; font-size: 0.95rem;">2. ${settings.nome_area_2}</div>
-                <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Iscritti, registri presenze e saggi</div>
-              </a>
-              <a href="/admin?view=hub-3" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_3}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
-                <div style="font-weight: 600; font-size: 0.95rem;">3. ${settings.nome_area_3}</div>
-                <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Biglietteria, piantine e cassa</div>
-              </a>
-              <a href="/admin?view=hub-4" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_4}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
-                <div style="font-weight: 600; font-size: 0.95rem;">4. ${settings.nome_area_4}</div>
-                <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Form builder, tessere e email</div>
-              </a>
-              <a href="/admin?view=hub-5" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_5}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
-                <div style="font-weight: 600; font-size: 0.95rem;">5. ${settings.nome_area_5}</div>
-                <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Utenti, brand e sistema</div>
-              </a>
-            </div>
-          </div>
-        `;
-      } else if (view === 'domande' || view === '1-1') {
-        const domande = await env.DB.prepare(
-          "SELECT s.*, t.nome as tutore_nome, t.cognome as tutore_cognome, t.telefono as tutore_telefono FROM soci s LEFT JOIN tutori t ON s.tutore_id = t.id WHERE s.stato_ammissione = 'in_attesa' ORDER BY s.data_richiesta DESC"
-        ).all();
-        contentHtml = renderDomandeView(domande.results || [], settings);
-      } else if (view === 'aspetto' || view === '5-2') {
-        const messaggi = {};
-        if (url.searchParams.get('success')) {
-          messaggi.successo = "Impostazioni grafiche e brand salvate con successo su Cloudflare D1!";
-        }
-        if (url.searchParams.get('error')) {
-          messaggi.errore = url.searchParams.get('error');
-        }
-        contentHtml = renderAspettoBrandView(settings, messaggi);
-      } else if (view.startsWith('hub-')) {
-        const num = view.replace('hub-', '');
-        contentHtml = renderMacroAreaHub(num, settings);
-      } else {
-        contentHtml = renderPlaceholder(view, settings);
+        return new Response(renderAdminShell(contentHtml, view, settings, user), {
+          headers: { 'Content-Type': 'text/html; charset=utf-8' }
+        });
       }
 
-      return new Response(renderAdminShell(contentHtml, view, settings, user), {
+      // Modulo Pubblico di Iscrizione
+      if (url.pathname === '/iscrizione' && request.method === 'POST') {
+        return handleIscrizionePost(request, env);
+      }
+      if (url.pathname === '/iscrizione' || url.pathname === '/') {
+        return new Response(renderWizardIscrizione({ nome: "Laboratorio Teatrale Ragazzi" }), {
+          headers: { 'Content-Type': 'text/html; charset=utf-8' }
+        });
+      }
+
+      return new Response("Pagina non trovata", { status: 404 });
+    } catch (fatalErr) {
+      console.error("FATAL WORKER ERROR:", fatalErr);
+      return new Response(`<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <title>Avviso Sistema - Cervelli in Affitto APS</title>
+  <style>
+    body { background: #0b0c10; color: #f4f4f5; font-family: -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 1rem; }
+    .box { background: #181920; border: 1px solid #ef4444; border-radius: 12px; padding: 2rem; max-width: 580px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
+    h2 { color: #f87171; font-size: 1.3rem; margin-top: 0; margin-bottom: 0.5rem; }
+    p { color: #a1a1aa; font-size: 0.9rem; line-height: 1.5; margin-bottom: 1rem; }
+    pre { background: #111218; padding: 1rem; border-radius: 8px; color: #fca5a5; font-size: 0.82rem; overflow-x: auto; border: 1px solid #272a37; }
+    .btn-bar { margin-top: 1.5rem; display: flex; gap: 0.75rem; }
+    a { background: #D98295; color: #fff; padding: 0.65rem 1.25rem; border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 0.88rem; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>Avviso di Sistema Cloudflare D1</h2>
+    <p>Si è verificata un'anomalia temporanea durante l'esecuzione della richiesta. I dettagli tecnici dell'eccezione:</p>
+    <pre>${fatalErr.stack || fatalErr.message || fatalErr.toString()}</pre>
+    <div class="btn-bar">
+      <a href="/admin?view=dashboard">Torna alla Dashboard</a>
+      <a href="/admin?view=1-1" style="background: #272a37;">Riprova Sezione 1.1</a>
+    </div>
+  </div>
+</body>
+</html>`, {
+        status: 500,
         headers: { 'Content-Type': 'text/html; charset=utf-8' }
       });
     }
-
-    // Modulo Pubblico di Iscrizione
-    if (url.pathname === '/iscrizione' && request.method === 'POST') {
-      return handleIscrizionePost(request, env);
-    }
-    if (url.pathname === '/iscrizione' || url.pathname === '/') {
-      return new Response(renderWizardIscrizione({ nome: "Laboratorio Teatrale Ragazzi" }), {
-        headers: { 'Content-Type': 'text/html; charset=utf-8' }
-      });
-    }
-
-    return new Response("Pagina non trovata", { status: 404 });
   }
 };
