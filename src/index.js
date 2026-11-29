@@ -412,7 +412,7 @@ export default {
     }
 
     // Gestione Salvataggio Aspetto & Brand POST (da pagina 5.2)
-    if (url.pathname === '/admin/salva-brand' && request.method === 'POST') {
+    if ((url.pathname === '/admin/salva-brand' || url.pathname === '/admin/config/aspetto') && request.method === 'POST') {
       const user = await getAdminUserFromSession(request, env);
       if (!user) {
         return Response.redirect(`${url.origin}/admin/login`, 302);
@@ -420,16 +420,18 @@ export default {
 
       try {
         const formData = await request.formData();
-        const chiaviSalvate = [
+                const chiaviSalvate = [
           'nome_aps', 'payoff_aps', 'email_contatto', 'dominio_ufficiale', 'telefono_aps',
           'logo_url', 'logo_negativo_url', 'logo_size', 'logo_zoom',
-          'colore_primario', 'colore_testo_primario',
+          'colore_primario', 'colore_testo_primario', 'colore_testo_secondario',
           'colore_area_1', 'colore_area_2', 'colore_area_3', 'colore_area_4', 'colore_area_5',
           'nome_area_1', 'nome_area_2', 'nome_area_3', 'nome_area_4', 'nome_area_5',
           'desc_area_1', 'desc_area_2', 'desc_area_3', 'desc_area_4', 'desc_area_5',
+          'descrizione_area_1', 'descrizione_area_2', 'descrizione_area_3', 'descrizione_area_4', 'descrizione_area_5',
           'icona_area_1', 'icona_area_2', 'icona_area_3', 'icona_area_4', 'icona_area_5',
           'social_facebook', 'social_instagram', 'social_youtube', 'social_whatsapp', 'note_legali_footer'
         ];
+
 
         const stmts = [];
         for (const k of chiaviSalvate) {
