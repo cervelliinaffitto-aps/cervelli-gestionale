@@ -38,7 +38,13 @@ const DEFAULT_SETTINGS = {
   icona_area_2: "calendar",
   icona_area_3: "masks",
   icona_area_4: "tool",
-  icona_area_5: "settings"
+  icona_area_5: "settings",
+  tessera_prefisso: "2026-",
+  tessera_cifre: "4",
+  tessera_prossimo_num: "1",
+  quota_ordinaria: "10.00",
+  quota_ridotta: "5.00",
+  quota_sostenitore: "25.00"
 };
 
 async function hashPassword(password, salt) {
@@ -488,11 +494,93 @@ export default {
               updated_at = CURRENT_TIMESTAMP
             WHERE id = ?
           `).bind(dataDelibera, numeroVerbale, numeroTessera, socioId).run();
+          // Incremento automatico del prossimo numero tessera salvato in D1
+          try {
+            const sCurr = await caricaImpostazioni(env);
+            const pNum = parseInt(sCurr.tessera_prossimo_num || "1", 10);
+            await env.DB.prepare(
+              "INSERT INTO impostazioni_gestionale (chiave, valore) VALUES ('tessera_prossimo_num', ?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore"
+            ).bind(String(pNum + 1)).run();
+          } catch (eInc) {
+            console.warn("Avviso incremento progressivo tessera:", eInc);
+          }
 
           return Response.redirect(`${url.origin}/admin?view=1-1&msg=approvazione_ok`, 302);
         } catch (err) {
           console.error("Errore approvazione delibera socio:", err);
           return Response.redirect(`${url.origin}/admin?view=1-1&error=` + encodeURIComponent('Errore delibera: ' + err.message), 302);
+        }
+      }
+      // Gestione Regole Tessere e Quote POST (Sezione 1.1)
+      if (url.pathname === '/admin/salva-regole-soci' && request.method === 'POST') {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+
+        try {
+          const formData = await request.formData();
+          const chiavi = ['tessera_prefisso', 'tessera_cifre', 'tessera_prossimo_num', 'quota_ordinaria', 'quota_ridotta', 'quota_sostenitore'];
+          for (const k of chiavi) {
+            if (formData.has(k)) {
+              const val = formData.get(k).toString().trim();
+              await env.DB.prepare(
+                "INSERT INTO impostazioni_gestionale (chiave, valore) VALUES (?, ?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore"
+              ).bind(k, val).run();
+            }
+          }
+          return Response.redirect(`${url.origin}/admin?view=1-1&msg=regole_ok`, 302);
+        } catch (err) {
+          console.error("Errore salvataggio regole tessere e quote:", err);
+          return Response.redirect(`${url.origin}/admin?view=1-1&error=` + encodeURIComponent(err.message), 302);
+        }
+      }
+
+      // Gestione Modifica Dati Candidato Socio POST (Sezione 1.1)
+      if (url.pathname === '/admin/modifica-candidato' && request.method === 'POST') {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+
+        try {
+          const formData = await request.formData();
+          const socioId = (formData.get('socio_id') || '').toString().trim();
+          if (!socioId) return Response.redirect(`${url.origin}/admin?view=1-1&error=` + encodeURIComponent('ID socio mancante'), 302);
+
+          const nome = (formData.get('nome') || '').toString().trim();
+          const cognome = (formData.get('cognome') || '').toString().trim();
+          const codiceFiscale = (formData.get('codice_fiscale') || '').toString().trim().toUpperCase();
+          const dataNascita = (formData.get('data_nascita') || '').toString().trim();
+          const luogoNascita = (formData.get('luogo_nascita') || '').toString().trim();
+          const residenzaIndirizzo = (formData.get('residenza_indirizzo') || '').toString().trim();
+          const email = (formData.get('email') || '').toString().trim();
+          const telefono = (formData.get('telefono') || '').toString().trim();
+
+          await env.DB.prepare(`
+            UPDATE soci 
+            SET nome = ?, cognome = ?, codice_fiscale = ?, data_nascita = ?, 
+                luogo_nascita = ?, residenza_indirizzo = ?, email = ?, telefono = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+          `).bind(nome, cognome, codiceFiscale, dataNascita, luogoNascita, residenzaIndirizzo, email, telefono, socioId).run();
+
+          const tutoreId = (formData.get('tutore_id') || '').toString().trim();
+          if (tutoreId) {
+            const tNome = (formData.get('tutore_nome') || '').toString().trim();
+            const tCognome = (formData.get('tutore_cognome') || '').toString().trim();
+            const tCf = (formData.get('tutore_codice_fiscale') || '').toString().trim().toUpperCase();
+            const tTel = (formData.get('tutore_telefono') || '').toString().trim();
+            const tEmail = (formData.get('tutore_email') || '').toString().trim();
+            const tParentela = (formData.get('tutore_grado_parentela') || '').toString().trim();
+
+            await env.DB.prepare(`
+              UPDATE tutori 
+              SET nome = ?, cognome = ?, codice_fiscale = ?, telefono = ?, email = ?, grado_parentela = ?
+              WHERE id = ?
+            `).bind(tNome, tCognome, tCf, tTel, tEmail, tParentela, tutoreId).run();
+          }
+
+          return Response.redirect(`${url.origin}/admin?view=1-1&msg=modifica_ok`, 302);
+        } catch (err) {
+          console.error("Errore modifica dati candidato:", err);
+          return Response.redirect(`${url.origin}/admin?view=1-1&error=` + encodeURIComponent('Errore aggiornamento dati: ' + err.message), 302);
         }
       }
 
