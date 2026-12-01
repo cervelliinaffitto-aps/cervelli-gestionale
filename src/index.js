@@ -518,7 +518,7 @@ export default {
 
         try {
           const formData = await request.formData();
-          const chiavi = ['tessera_prefisso', 'tessera_cifre', 'tessera_prossimo_num', 'quota_ordinaria', 'quota_ridotta', 'quota_sostenitore'];
+          const chiavi = ['tessera_prefisso', 'tessera_cifre', 'tessera_prossimo_num', 'quota_ordinaria', 'quota_ridotta', 'quota_sostenitore', 'quote_predefinite_json'];
           for (const k of chiavi) {
             if (formData.has(k)) {
               const val = formData.get(k).toString().trim();
