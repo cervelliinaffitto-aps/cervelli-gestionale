@@ -5,15 +5,33 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
   const primaryColor = settings.colore_primario || '#D98295';
   const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
 
-  // Configurazione default tessere e quote salvata in D1
+  // Configurazione default tessere salvata in D1
   const tesseraPrefisso = settings.tessera_prefisso !== undefined ? settings.tessera_prefisso : '2026-';
   const tesseraCifre = parseInt(settings.tessera_cifre || '3', 10);
   const tesseraProssimoNum = parseInt(settings.tessera_prossimo_num || '1', 10);
-  const quotaOrdinaria = settings.quota_ordinaria || '10.00';
-  const quotaRidotta = settings.quota_ridotta || '5.00';
-  const quotaSostenitore = settings.quota_sostenitore || '20.00';
-
   const numeroTesseraDefault = tesseraPrefisso + String(tesseraProssimoNum).padStart(tesseraCifre, '0');
+
+  // Configurazione dinamica Quote Sociali (array JSON salvato in D1 o fallback retrocompatibile)
+  let quoteList = [
+    { nome: "Ordinaria", importo: settings.quota_ordinaria || "10.00" },
+    { nome: "Minori / Lab", importo: settings.quota_ridotta || "5.00" },
+    { nome: "Sostenitore", importo: settings.quota_sostenitore || "25.00" }
+  ];
+
+  if (settings.quote_predefinite_json) {
+    try {
+      const parsed = typeof settings.quote_predefinite_json === 'string'
+        ? JSON.parse(settings.quote_predefinite_json)
+        : settings.quote_predefinite_json;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        quoteList = parsed;
+      }
+    } catch (e) {
+      console.warn("Parsing quote_predefinite_json fallito:", e);
+    }
+  }
+
+  const quoteListJsonStr = JSON.stringify(quoteList);
 
   const totali = (domande || []).length;
   const minori = (domande || []).filter(d => !!d.tutore_id || d.tipo_socio === 'minore' || !!d.tutore_nome).length;
@@ -94,6 +112,17 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
     .form-group input, .form-group select, .form-group textarea { background: #181920; border: 1px solid #333645; color: #ffffff; padding: 0.65rem 0.85rem; border-radius: 6px; font-size: 0.88rem; outline: none; }
     .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: ${primaryColor}; }
     
+    /* Disattiva frecce native standard dei campi numerici */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+      appearance: textfield;
+    }
+
     /* CHIP RAPIDI QUOTA */
     .chips-group { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem; }
     .chip-quota { background: #1f212a; border: 1px solid #383c4e; color: #e4e4e7; padding: 0.45rem 0.85rem; border-radius: 20px; font-size: 0.82rem; font-weight: 600; cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 0.35rem; }
@@ -106,7 +135,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
   <div class="domande-container">
     ${msg === 'approvazione_ok' ? `
       <div class="toast-banner">
-        <span>✅ <strong>Delibera registrata con successo!</strong> Il socio è stato formalmente approvato, inserito a Libro Soci e il progressivo tessera è stato aggiornato.</span>
+        <span>✅ <strong>Delibera registrata con successo!</strong> Il socio &egrave; stato formalmente approvato, inserito a Libro Soci e il progressivo tessera &egrave; stato aggiornato.</span>
         <button onclick="this.parentElement.remove()" style="background:none; border:none; color:#10b981; font-weight:bold; cursor:pointer;">✕</button>
       </div>
     ` : ''}
@@ -127,12 +156,12 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
 
     <div class="domande-header">
       <div>
-        <h2 class="domande-title">1.1 Domande di Ammissione & Delibera CD</h2>
+        <h2 class="domande-title">1.1 Domande di Ammissione &amp; Delibera CD</h2>
         <p class="domande-subtitle">${nomeAps} &bull; Registro e delibera delle candidature a socio ex art. 23 D.Lgs 117/2017</p>
       </div>
       <div class="header-actions">
         <button type="button" class="btn-regole" onclick="apriRegoleModal()">
-          <span>⚙️ Regole Tessere & Quote</span>
+          <span>⚙️ Regole Tessere &amp; Quote</span>
         </button>
       </div>
     </div>
@@ -143,11 +172,11 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
         <span class="stat-card-val">${totali}</span>
       </div>
       <div class="stat-card blue">
-        <span class="stat-card-label">Soci Ordinari / Maggiorenni</span>
+        <span class="stat-card-label">Candidati Ordinari</span>
         <span class="stat-card-val">${ordinari}</span>
       </div>
       <div class="stat-card amber">
-        <span class="stat-card-label">Minori con Tutore Legale</span>
+        <span class="stat-card-label">Candidati Minori / Allievi</span>
         <span class="stat-card-val">${minori}</span>
       </div>
     </div>
@@ -155,65 +184,90 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
     <div class="toolbar-wrap">
       <div class="search-input-wrap">
         <span class="search-icon">🔍</span>
-        <input type="text" id="domandeSearch" placeholder="Cerca candidato per nome, cognome, codice fiscale..." onkeyup="filtraDomande()">
+        <input type="text" id="domandeSearch" placeholder="Cerca per cognome, nome, CF, email o tutore..." oninput="filtraDomande()">
       </div>
       <div class="filter-tabs">
         <button class="filter-btn active" onclick="impostaFiltro('tutti', this)">Tutti (${totali})</button>
-        <button class="filter-btn" onclick="impostaFiltro('ordinari', this)">Maggiorenni (${ordinari})</button>
-        <button class="filter-btn" onclick="impostaFiltro('minori', this)">Minori (${minori})</button>
+        <button class="filter-btn" onclick="impostaFiltro('ordinario', this)">Ordinari (${ordinari})</button>
+        <button class="filter-btn" onclick="impostaFiltro('minore', this)">Minori (${minori})</button>
       </div>
     </div>
 
     <div class="domande-table-card">
       <div class="table-responsive">
-        <table class="domande-table" id="tabellaDomande">
+        <table class="domande-table">
           <thead>
             <tr>
               <th>Candidato Socio</th>
-              <th>Codice Fiscale</th>
-              <th>Tipologia / Tutore</th>
-              <th>Data Ricezione</th>
-              <th>Contatti</th>
-              <th style="text-align: right;">Azioni CD</th>
+              <th>Tipologia</th>
+              <th>Contatti &amp; Residenza</th>
+              <th>Tutore / Genitore (Minori)</th>
+              <th>Data Domanda</th>
+              <th style="text-align: right;">Azioni</th>
             </tr>
           </thead>
-          <tbody>
-            ${domande && domande.length > 0 ? domande.map(d => {
-              const isMin = !!d.tutore_id || d.tipo_socio === 'minore' || !!d.tutore_nome;
-              const jsonDati = JSON.stringify(d).replace(/"/g, '&quot;');
+          <tbody id="domandeTbody">
+            ${domande && domande.length > 0 ? domande.map(socio => {
+              const isMinore = !!socio.tutore_id || socio.tipo_socio === 'minore' || !!socio.tutore_nome;
+              const dataFmt = socio.data_domanda ? socio.data_domanda.split('T')[0] : (socio.created_at ? socio.created_at.split('T')[0] : '—');
+              const testoRicerca = [
+                socio.nome,
+                socio.cognome,
+                socio.codice_fiscale,
+                socio.email,
+                socio.telefono,
+                socio.tutore_nome,
+                socio.tutore_cognome,
+                socio.tutore_codice_fiscale
+              ].filter(Boolean).join(' ').toLowerCase();
+
               return `
-              <tr class="riga-domanda" data-tipo="${isMin ? 'minori' : 'ordinari'}" data-testo="${(d.nome + ' ' + d.cognome + ' ' + (d.codice_fiscale || '') + ' ' + (d.email || '')).toLowerCase()}">
-                <td>
-                  <div style="font-weight: 700; color: #ffffff;">${d.cognome || ''} ${d.nome || ''}</div>
-                  <div style="font-size: 0.78rem; color: #71717a;">Nato il ${d.data_nascita || '—'} a ${d.luogo_nascita || '—'}</div>
-                </td>
-                <td>
-                  <code style="background: #111218; padding: 0.2rem 0.45rem; border-radius: 4px; font-size: 0.82rem; color: #e4e4e7; border: 1px solid #272a37;">${d.codice_fiscale || '—'}</code>
-                </td>
-                <td>
-                  ${isMin ? `
-                    <span class="badge badge-minore">Minore</span>
-                    <div style="font-size: 0.78rem; color: #fbbf24; margin-top: 0.2rem;">Tutore: ${d.tutore_cognome || ''} ${d.tutore_nome || ''}</div>
-                  ` : `
-                    <span class="badge badge-ordinario">Ordinario</span>
-                  `}
-                </td>
-                <td>${d.created_at ? d.created_at.substring(0, 10) : (d.data_domanda || '—')}</td>
-                <td>
-                  <div style="color: #ffffff;">${d.telefono || '—'}</div>
-                  <div style="font-size: 0.78rem; color: #71717a;">${d.email || '—'}</div>
-                </td>
-                <td style="text-align: right;">
-                  <div style="display: inline-flex; gap: 0.4rem; justify-content: flex-end;">
-                    <button type="button" class="btn-action btn-modifica-mini" onclick="apriModificaModal(${jsonDati})" title="Modifica dati candidato se errati">
-                      ✏️ Modifica
-                    </button>
-                    <button type="button" class="btn-action btn-dossier" onclick="apriDossier(${jsonDati})">
-                      📖 Fascicolo & Delibera
-                    </button>
-                  </div>
-                </td>
-              </tr>
+                <tr class="riga-domanda" data-tipo="${isMinore ? 'minore' : 'ordinario'}" data-testo="${testoRicerca}">
+                  <td>
+                    <div style="font-weight: 700; color: #ffffff; font-size: 0.95rem;">
+                      ${socio.cognome || ''} ${socio.nome || ''}
+                    </div>
+                    <div style="font-size: 0.75rem; color: #a1a1aa; font-family: monospace; margin-top: 2px;">
+                      ${socio.codice_fiscale || 'CF non presente'}
+                    </div>
+                  </td>
+                  <td>
+                    ${isMinore ? `
+                      <span class="badge badge-minore">Minore</span>
+                    ` : `
+                      <span class="badge badge-ordinario">Ordinario</span>
+                    `}
+                  </td>
+                  <td>
+                    <div style="font-size: 0.85rem; color: #e4e4e7;">${socio.email || '—'}</div>
+                    <div style="font-size: 0.78rem; color: #a1a1aa; margin-top: 2px;">${socio.telefono || '—'}</div>
+                  </td>
+                  <td>
+                    ${isMinore ? `
+                      <div style="font-weight: 600; color: #fbbf24; font-size: 0.85rem;">
+                        ${socio.tutore_cognome || ''} ${socio.tutore_nome || ''}
+                      </div>
+                      <div style="font-size: 0.75rem; color: #a1a1aa;">
+                        ${socio.tutore_grado_parentela || 'Tutore legale'}
+                      </div>
+                    ` : `
+                      <span style="color: #52525b; font-size: 0.8rem;">—</span>
+                    `}
+                  </td>
+                  <td>
+                    <span style="font-size: 0.85rem; color: #a1a1aa;">${dataFmt}</span>
+                  </td>
+                  <td style="text-align: right;">
+                    <div style="display: flex; gap: 0.4rem; justify-content: flex-end;">
+                      <button type="button" class="btn-action btn-modifica-mini" onclick='apriModificaModal(${JSON.stringify(socio).replace(/'/g, "&#39;")})' title="Modifica dati se presenti errori o refusi">
+                        ✏️ Modifica
+                      </button>
+                      <button type="button" class="btn-action btn-dossier" onclick='apriDossier(${JSON.stringify(socio).replace(/'/g, "&#39;")})'>
+                        📖 Fascicolo &amp; Delibera
+                      </button>
+                    </div>
+                  </td>
+                </tr>
               `;
             }).join('') : `
               <tr>
@@ -230,17 +284,17 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
     </div>
   </div>
 
-  <!-- MODALE: ⚙️ REGOLE TESSERE & QUOTE -->
+  <!-- MODALE: ⚙️ REGOLE TESSERE & QUOTE PREDEFINITE -->
   <div class="modal-overlay" id="modalRegole">
-    <div class="modal-box" style="max-width: 580px;">
+    <div class="modal-box" style="max-width: 620px;">
       <div class="modal-header">
-        <h3>⚙️ Regole Tessere & Quote Predefinite</h3>
+        <h3>⚙️ Regole Tessere &amp; Quote Predefinite</h3>
         <button class="modal-close" onclick="chiudiRegoleModal()">&times;</button>
       </div>
-      <form action="/admin/salva-regole-soci" method="POST" style="margin: 0; display: flex; flex-direction: column; flex: 1; overflow: hidden;">
+      <form action="/admin/salva-regole-soci" method="POST" onsubmit="preparaSalvataggioRegole()" style="margin: 0; display: flex; flex-direction: column; flex: 1; overflow: hidden;">
         <div class="modal-body">
           <div class="normativa-box">
-            Imposta il prefisso e il progressivo automatico delle tessere per l'anno sociale ${annoCorrente}. Ogni delibera approvata incrementerà automaticamente il numero progressivo nel database D1.
+            Imposta il prefisso e il progressivo automatico delle tessere per l&apos;anno sociale ${annoCorrente}. Gestisci liberamente i tipi di quota e tesseramento (es. Ordinaria, Minori, Laboratori, Sostenitore): appariranno come chip cliccabili nel fascicolo di delibera.
           </div>
 
           <h4 style="margin: 0 0 0.75rem 0; color: #ffffff; font-size: 0.95rem; border-bottom: 1px solid #272a37; padding-bottom: 0.4rem;">Numerazione Tessere</h4>
@@ -262,21 +316,34 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
             Anteprima Prossima Tessera Generata: <strong id="anteprimaTesseraCfg" style="color: ${primaryColor}; font-family: monospace; font-size: 1rem;">${numeroTesseraDefault}</strong>
           </div>
 
-          <h4 style="margin: 0 0 0.75rem 0; color: #ffffff; font-size: 0.95rem; border-bottom: 1px solid #272a37; padding-bottom: 0.4rem;">Quote Sociali Predefinite (€)</h4>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="cfg_q_ord">Quota Ordinaria (€)</label>
-              <input type="number" step="0.50" id="cfg_q_ord" name="quota_ordinaria" value="${quotaOrdinaria}" required>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; border-bottom: 1px solid #272a37; padding-bottom: 0.4rem;">
+            <h4 style="margin: 0; color: #ffffff; font-size: 0.95rem;">Quote Sociali &amp; Tipi Tesseramento</h4>
+            <button type="button" class="btn-action btn-modifica-mini" onclick="aggiungiRigaQuota()" style="font-size: 0.8rem; padding: 0.35rem 0.75rem; background: #1e293b; border-color: #475569; color: #f8fafc;">
+              + Aggiungi Quota
+            </button>
+          </div>
+
+          <!-- Elenco dinamico quote configurabili -->
+          <div id="listaQuoteContainer" style="display: flex; flex-direction: column; gap: 0.65rem; margin-bottom: 1rem; max-height: 220px; overflow-y: auto; padding-right: 4px;">
+            <!-- Righe inserite via JS da LISTA_QUOTE -->
+          </div>
+
+          <!-- Campi nascosti per submit al server D1 -->
+          <input type="hidden" name="quote_predefinite_json" id="cfg_quote_json">
+          <input type="hidden" name="quota_ordinaria" id="cfg_quota_ordinaria_legacy">
+          <input type="hidden" name="quota_ridotta" id="cfg_quota_ridotta_legacy">
+          <input type="hidden" name="quota_sostenitore" id="cfg_quota_sostenitore_legacy">
+
+          <!-- Anteprima chip dal vivo -->
+          <div style="background: #111218; border: 1px solid #272a37; border-radius: 8px; padding: 0.75rem 0.9rem; margin-bottom: 0.5rem;">
+            <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: #71717a; margin-bottom: 0.4rem; font-weight: 600;">
+              Anteprima Chip nel Fascicolo Delibera:
             </div>
-            <div class="form-group">
-              <label for="cfg_q_rid">Minori / Laboratorio (€)</label>
-              <input type="number" step="0.50" id="cfg_q_rid" name="quota_ridotta" value="${quotaRidotta}" required>
-            </div>
-            <div class="form-group">
-              <label for="cfg_q_sos">Sostenitore (€)</label>
-              <input type="number" step="0.50" id="cfg_q_sos" name="quota_sostenitore" value="${quotaSostenitore}" required>
+            <div id="anteprimaChipsLive" class="chips-group" style="margin-bottom: 0;">
+              <!-- Generato dinamicamente -->
             </div>
           </div>
+
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-action btn-modifica-mini" onclick="chiudiRegoleModal()">Annulla</button>
@@ -314,7 +381,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
             </div>
             <div class="form-group">
               <label for="mod_cf">Codice Fiscale</label>
-              <input type="text" name="codice_fiscale" id="mod_cf" style="text-transform: uppercase;" maxlength="16">
+              <input type="text" name="codice_fiscale" id="mod_cf" style="text-transform: uppercase;">
             </div>
           </div>
 
@@ -328,7 +395,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
               <input type="text" name="luogo_nascita" id="mod_luogo_nascita">
             </div>
             <div class="form-group">
-              <label for="mod_residenza">Indirizzo Residenza & Città</label>
+              <label for="mod_residenza">Indirizzo di Residenza</label>
               <input type="text" name="residenza_indirizzo" id="mod_residenza">
             </div>
           </div>
@@ -339,13 +406,13 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
               <input type="email" name="email" id="mod_email">
             </div>
             <div class="form-group">
-              <label for="mod_telefono">Telefono / Cellulare</label>
+              <label for="mod_telefono">Telefono</label>
               <input type="text" name="telefono" id="mod_telefono">
             </div>
           </div>
 
-          <div id="mod_sezione_tutore" style="display: none; margin-top: 1rem;">
-            <h4 style="margin: 0 0 0.75rem 0; color: #fbbf24; font-size: 0.95rem; border-bottom: 1px solid #272a37; padding-bottom: 0.4rem;">Dati Tutore Legale (Minore)</h4>
+          <div id="mod_sezione_tutore" style="display: none; margin-top: 1rem; border-top: 1px solid #272a37; padding-top: 1rem;">
+            <h4 style="margin: 0 0 0.75rem 0; color: #fbbf24; font-size: 0.95rem;">Dati Genitore / Tutore Legale (Minori)</h4>
             <div class="form-row">
               <div class="form-group">
                 <label for="mod_t_nome">Nome Tutore</label>
@@ -357,7 +424,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
               </div>
               <div class="form-group">
                 <label for="mod_t_cf">Codice Fiscale Tutore</label>
-                <input type="text" name="tutore_codice_fiscale" id="mod_t_cf" style="text-transform: uppercase;" maxlength="16">
+                <input type="text" name="tutore_codice_fiscale" id="mod_t_cf" style="text-transform: uppercase;">
               </div>
             </div>
             <div class="form-row">
@@ -403,11 +470,111 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
       prefisso: '${tesseraPrefisso}',
       cifre: ${tesseraCifre},
       prossimo: ${tesseraProssimoNum},
-      quotaOrdinaria: '${quotaOrdinaria}',
-      quotaRidotta: '${quotaRidotta}',
-      quotaSostenitore: '${quotaSostenitore}',
       prossimaTessera: '${numeroTesseraDefault}'
     };
+
+    let LISTA_QUOTE = ${quoteListJsonStr};
+
+    function escapeHtmlAttr(str) {
+      if (!str) return '';
+      return String(str).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function renderRigheQuote() {
+      const container = document.getElementById('listaQuoteContainer');
+      if (!container) return;
+      container.innerHTML = '';
+
+      if (LISTA_QUOTE.length === 0) {
+        container.innerHTML = '<div style="color: #71717a; font-size: 0.85rem; padding: 0.5rem; text-align: center;">Nessuna quota configurata. Clicca &quot;+ Aggiungi Quota&quot; per crearne una.</div>';
+        aggiornaAnteprimaChipsLive();
+        return;
+      }
+
+      LISTA_QUOTE.forEach((q, idx) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display: flex; gap: 0.6rem; align-items: center; background: #111218; border: 1px solid #232530; border-radius: 8px; padding: 0.45rem 0.65rem;';
+
+        const nomeEsc = escapeHtmlAttr(q.nome || '');
+        const impEsc = escapeHtmlAttr(q.importo || '0.00');
+
+        let rowHtml = '<div style="flex: 2;">';
+        rowHtml += '<input type="text" value="' + nomeEsc + '" placeholder="es. Ordinaria, Minori, Adulti..." ';
+        rowHtml += 'style="width: 100%; background: #181920; border: 1px solid #333645; color: #fff; padding: 0.45rem 0.65rem; border-radius: 6px; font-size: 0.85rem; box-sizing: border-box;" ';
+        rowHtml += 'oninput="aggiornaQuotaItem(' + idx + ', \\'nome\\', this.value)">';
+        rowHtml += '</div>';
+
+        rowHtml += '<div style="flex: 1; display: flex; align-items: center; gap: 0.35rem;">';
+        rowHtml += '<span style="color: #71717a; font-size: 0.85rem;">€</span>';
+        rowHtml += '<input type="number" step="0.50" min="0" value="' + impEsc + '" placeholder="0.00" ';
+        rowHtml += 'style="width: 100%; background: #181920; border: 1px solid #333645; color: #fff; padding: 0.45rem 0.65rem; border-radius: 6px; font-size: 0.85rem; box-sizing: border-box;" ';
+        rowHtml += 'oninput="aggiornaQuotaItem(' + idx + ', \\'importo\\', this.value)">';
+        rowHtml += '</div>';
+
+        rowHtml += '<div>';
+        rowHtml += '<button type="button" onclick="rimuoviRigaQuota(' + idx + ')" title="Rimuovi questa quota" ';
+        rowHtml += 'style="background: #272a37; border: 1px solid rgba(239, 68, 68, 0.3); color: #f87171; border-radius: 6px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s;">';
+        rowHtml += '✕';
+        rowHtml += '</button>';
+        rowHtml += '</div>';
+
+        row.innerHTML = rowHtml;
+        container.appendChild(row);
+      });
+
+      aggiornaAnteprimaChipsLive();
+    }
+
+    function aggiungiRigaQuota() {
+      LISTA_QUOTE.push({ nome: 'Nuovo Tipo', importo: '10.00' });
+      renderRigheQuote();
+    }
+
+    function rimuoviRigaQuota(idx) {
+      if (LISTA_QUOTE.length <= 1) {
+        alert('Devi mantenere almeno un tipo di quota predefinita.');
+        return;
+      }
+      LISTA_QUOTE.splice(idx, 1);
+      renderRigheQuote();
+    }
+
+    function aggiornaQuotaItem(idx, campo, val) {
+      if (LISTA_QUOTE[idx]) {
+        LISTA_QUOTE[idx][campo] = val;
+        aggiornaAnteprimaChipsLive();
+      }
+    }
+
+    function aggiornaAnteprimaChipsLive() {
+      const preview = document.getElementById('anteprimaChipsLive');
+      if (!preview) return;
+      preview.innerHTML = '';
+      LISTA_QUOTE.forEach(q => {
+        if (!q.nome && !q.importo) return;
+        const chip = document.createElement('span');
+        chip.className = 'chip-quota';
+        chip.style.cursor = 'default';
+        chip.textContent = (q.nome || 'Quota') + ' (€ ' + (q.importo || '0.00') + ')';
+        preview.appendChild(chip);
+      });
+      const altro = document.createElement('span');
+      altro.className = 'chip-quota';
+      altro.style.cursor = 'default';
+      altro.textContent = '✏️ Altro Importo';
+      preview.appendChild(altro);
+    }
+
+    function preparaSalvataggioRegole() {
+      const pulite = LISTA_QUOTE.filter(q => (q.nome && q.nome.trim() !== ''));
+      const jsonStr = JSON.stringify(pulite);
+      document.getElementById('cfg_quote_json').value = jsonStr;
+
+      // Retrocompatibilità coi campi storici in caso di script precedenti
+      document.getElementById('cfg_quota_ordinaria_legacy').value = pulite[0] ? pulite[0].importo : '10.00';
+      document.getElementById('cfg_quota_ridotta_legacy').value = pulite[1] ? pulite[1].importo : '5.00';
+      document.getElementById('cfg_quota_sostenitore_legacy').value = pulite[2] ? pulite[2].importo : '25.00';
+    }
 
     function filtraDomande() {
       const q = (document.getElementById('domandeSearch').value || '').toLowerCase();
@@ -427,6 +594,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
     }
 
     function apriRegoleModal() {
+      renderRigheQuote();
       document.getElementById('modalRegole').classList.add('active');
     }
     function chiudiRegoleModal() {
@@ -476,11 +644,17 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
     function apriDossier(socio) {
       document.getElementById('dossierTitolo').textContent = 'Fascicolo: ' + (socio.cognome || '') + ' ' + (socio.nome || '');
       const isMinore = !!socio.tutore_id || socio.tipo_socio === 'minore' || !!socio.tutore_nome;
-      const quotaDefault = isMinore ? CONFIG_SOCI.quotaRidotta : CONFIG_SOCI.quotaOrdinaria;
+
+      // Selezione automatica del chip più coerente con la tipologia socio
+      let quotaSelezionata = LISTA_QUOTE[0] ? LISTA_QUOTE[0].importo : '10.00';
+      if (isMinore) {
+        const qMin = LISTA_QUOTE.find(q => /minor|lab|alliev|giovan/i.test(q.nome || ''));
+        if (qMin) quotaSelezionata = qMin.importo;
+      }
 
       let html = '';
       html += '<div class="normativa-box">';
-      html += '<strong>Riferimento Normativo Art. 23 D.Lgs 117/2017:</strong> L ammissione a socio e deliberata dal Consiglio Direttivo e comunicata all interessato, con tempestiva annotazione nel Libro dei Soci.';
+      html += '<strong>Riferimento Normativo Art. 23 D.Lgs 117/2017:</strong> L&apos;ammissione a socio &egrave; deliberata dal Consiglio Direttivo e comunicata all&apos;interessato, con tempestiva annotazione nel Libro dei Soci.';
       html += '</div>';
 
       html += '<h4 style="margin: 0 0 0.75rem 0; color: #ffffff; font-size: 0.95rem; border-bottom: 1px solid #272a37; padding-bottom: 0.4rem;">Dati Anagrafici Candidato</h4>';
@@ -494,7 +668,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
       html += '</div>';
 
       if (isMinore) {
-        html += '<h4 style="margin: 0 0 0.75rem 0; color: #fbbf24; font-size: 0.95rem; border-bottom: 1px solid #272a37; padding-bottom: 0.4rem;">Tutore Legale Esercente la Responsabilità Genitoriale</h4>';
+        html += '<h4 style="margin: 0 0 0.75rem 0; color: #fbbf24; font-size: 0.95rem; border-bottom: 1px solid #272a37; padding-bottom: 0.4rem;">Tutore Legale Esercente la Responsabilit&agrave; Genitoriale</h4>';
         html += '<div class="dossier-grid">';
         html += '<div class="dossier-item"><div class="dossier-label">Nome Tutore</div><div class="dossier-val">' + (socio.tutore_nome || '') + ' ' + (socio.tutore_cognome || '') + '</div></div>';
         html += '<div class="dossier-item"><div class="dossier-label">Codice Fiscale Tutore</div><div class="dossier-val"><code>' + (socio.tutore_codice_fiscale || '—') + '</code></div></div>';
@@ -524,19 +698,23 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
       html += '</div>';
       html += '</div>';
 
-      // SELETTORE CHIP RAPIDI QUOTA
+      // SELETTORE CHIP RAPIDI QUOTA DINAMICI
       html += '<div class="form-group" style="margin-bottom: 1rem;">';
-      html += '<label>Importo Quota Sociale d iscrizione (€)</label>';
+      html += '<label>Importo Quota Sociale d&apos;iscrizione (&euro;)</label>';
       html += '<div class="chips-group">';
-      html += '<button type="button" class="chip-quota ' + (quotaDefault === CONFIG_SOCI.quotaOrdinaria ? 'active' : '') + '" data-quota="' + CONFIG_SOCI.quotaOrdinaria + '" onclick="impostaChipQuota(this)">Ordinaria (€ ' + CONFIG_SOCI.quotaOrdinaria + ')</button>';
-      html += '<button type="button" class="chip-quota ' + (quotaDefault === CONFIG_SOCI.quotaRidotta ? 'active' : '') + '" data-quota="' + CONFIG_SOCI.quotaRidotta + '" onclick="impostaChipQuota(this)">Minori / Lab (€ ' + CONFIG_SOCI.quotaRidotta + ')</button>';
-      html += '<button type="button" class="chip-quota" data-quota="' + CONFIG_SOCI.quotaSostenitore + '" onclick="impostaChipQuota(this)">Sostenitore (€ ' + CONFIG_SOCI.quotaSostenitore + ')</button>';
-      html += '<button type="button" class="chip-quota" data-quota="" onclick="impostaChipQuota(this)">Altro Importo</button>';
+      
+      let primoTrovato = false;
+      LISTA_QUOTE.forEach(q => {
+        const isAttivo = (q.importo === quotaSelezionata && !primoTrovato);
+        if (isAttivo) primoTrovato = true;
+        html += '<button type="button" class="chip-quota ' + (isAttivo ? 'active' : '') + '" data-quota="' + q.importo + '" onclick="impostaChipQuota(this)">' + (q.nome || 'Quota') + ' (&euro; ' + q.importo + ')</button>';
+      });
+      html += '<button type="button" class="chip-quota" data-quota="" onclick="impostaChipQuota(this)">✏️ Altro Importo</button>';
       html += '</div>';
 
       html += '<div class="form-row" style="margin-bottom: 0;">';
       html += '<div class="form-group">';
-      html += '<input type="number" step="0.50" min="0" name="quota_versata" id="quota_versata_input" value="' + quotaDefault + '" placeholder="0.00" required>';
+      html += '<input type="number" step="0.50" min="0" name="quota_versata" id="quota_versata_input" value="' + quotaSelezionata + '" placeholder="0.00" required>';
       html += '</div>';
       html += '<div class="form-group">';
       html += '<select name="metodo_pagamento" id="metodo_pagamento" required>';
@@ -558,7 +736,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
       html += '<button type="button" class="btn-action btn-modifica-mini" onclick="chiudiDossier()">Chiudi</button>';
       html += '<div style="display: flex; gap: 0.5rem;">';
       html += '<button type="submit" class="btn-action btn-dossier" style="padding: 0.65rem 1.35rem; font-size: 0.9rem;">';
-      html += '⚖️ Delibera & Iscrivi a Libro Soci';
+      html += '⚖️ Delibera &amp; Iscrivi a Libro Soci';
       html += '</button>';
       html += '</div>';
       html += '</div>';
