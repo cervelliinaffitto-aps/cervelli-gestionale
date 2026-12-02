@@ -6,6 +6,7 @@
 import { renderSidebar } from './sidebar.js';
 import { renderPlaceholder, renderMacroAreaHub } from './placeholder.js';
 import { renderDomandeView } from './area1-soci/1-1-domande.js';
+import { renderLibroSociView } from './area1-soci/1-2-libro-soci.js';
 import { renderAspettoBrandView } from './area5-sistema/5-2-aspetto-brand.js';
 import { renderWizardIscrizione, handleIscrizionePost } from './public-forms/wizard-iscrizione.js';
 
@@ -673,6 +674,33 @@ export default {
           }
           const msg = url.searchParams.get('msg') || '';
           contentHtml = renderDomandeView(listaDomande, settings, msg);
+                  } else if (view === 'libro-soci' || view === '1-2') {
+          let listaSoci = [];
+          let messaggioLibro = '';
+          try {
+            const res = await env.DB.prepare(`
+              SELECT s.*,
+                     t.nome AS tutore_nome,
+                     t.cognome AS tutore_cognome,
+                     t.telefono AS tutore_telefono,
+                     t.email AS tutore_email,
+                     t.codice_fiscale AS tutore_codice_fiscale
+              FROM soci s
+              LEFT JOIN tutori t ON s.tutore_id = t.id
+              ORDER BY s.id ASC
+            `).all();
+            listaSoci = res.results || [];
+          } catch (errJoin) {
+            console.warn('Lettura soci con dati tutore non riuscita; ripiego sulla tabella soci:', errJoin);
+            try {
+              const resSemplice = await env.DB.prepare('SELECT * FROM soci ORDER BY id ASC').all();
+              listaSoci = resSemplice.results || [];
+            } catch (errSoci) {
+              console.error('Errore lettura Libro Soci da D1:', errSoci);
+              messaggioLibro = 'errore_db';
+            }
+          }
+          contentHtml = renderLibroSociView(listaSoci, settings, messaggioLibro);
         } else if (view === 'aspetto' || view === '5-2') {
           const messaggi = {};
           if (url.searchParams.get('success')) {
