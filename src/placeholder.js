@@ -1,3 +1,4 @@
+import { getIconSvg } from './shared/archivio-icone.js';
 // src/placeholder.js
 // Viste segnaposto e HUB ufficiali a quadrati per le 5 Macro-Aree (Bibbia v2.4)
 
@@ -6,7 +7,7 @@ function getSvgIcon(iconName, color = "currentColor") {
     'users': `<svg width="24" height="24" fill="none" stroke="${color}" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>`,
     'calendar': `<svg width="24" height="24" fill="none" stroke="${color}" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
     'masks': `<svg width="24" height="24" fill="none" stroke="${color}" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12c0 5 4 9 9 9s9-4 9-9-4-9-9-9-9 4-9 9z"/><path d="M8 11v.01M14 11v.01M8 16c1.5-1 4.5-1 6 0"/></svg>`,
-    'palette': `<svg width="24" height="24" fill="none" stroke="${color}" stroke-width="2" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 011.668-1.668h1.996c3.051 0 5.563-2.512 5.563-5.563C22 6.5 17.5 2 12 2z"/></svg>`,
+    'tool': `<svg width="24" height="24" fill="none" stroke="${color}" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>`,
     'settings': `<svg width="24" height="24" fill="none" stroke="${color}" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>`
   };
   return icons[iconName] || icons['settings'];
@@ -18,7 +19,7 @@ export function renderMacroAreaHub(areaNum, settings = {}) {
       titolo: settings.nome_area_1 || 'Vita Associativa & Gestione Soci',
       colore: settings.colore_area_1 || '#1E40AF',
       iconaId: settings.icona_area_1 || 'users',
-      descrizione: 'Gestione del ciclo di vita dei soci, domande di ammissione, Libro Soci RUNTS e registro UILT.',
+      descrizione: settings.descrizione_area_1 || 'Gestione del ciclo di vita dei soci, domande di ammissione, Libro Soci RUNTS e registro UILT.',
       cards: [
         { id: '1-1', titolo: '1.1 Domande di Ammissione', desc: 'Esame delle richieste pervenute dal modulo pubblico, delibera CD e approvazione.' },
         { id: '1-2', titolo: '1.2 Libro Soci Ufficiale', desc: 'Registro cronologico dei soci effettivi ordinari e sostenitori con numero tessera.' },
@@ -31,7 +32,7 @@ export function renderMacroAreaHub(areaNum, settings = {}) {
       titolo: settings.nome_area_2 || 'Corsi & Laboratori Teatrali',
       colore: settings.colore_area_2 || '#15803D',
       iconaId: settings.icona_area_2 || 'calendar',
-      descrizione: 'Coordinamento didattico dei laboratori teatrali per bambini, ragazzi e adulti.',
+      descrizione: settings.descrizione_area_2 || 'Coordinamento didattico dei laboratori teatrali per bambini, ragazzi e adulti.',
       cards: [
         { id: '2-1', titolo: '2.1 Catalogo Corsi & Laboratori', desc: 'Creazione e configurazione corsi, orari, sale didattiche e quote allievi.' },
         { id: '2-2', titolo: '2.2 Elenco Iscritti & Allievi', desc: 'Anagrafica corsisti con contatto tutori e stato pagamenti per corso.' },
@@ -44,7 +45,7 @@ export function renderMacroAreaHub(areaNum, settings = {}) {
       titolo: settings.nome_area_3 || 'Teatro, Spettacoli & Casse',
       colore: settings.colore_area_3 || '#881337',
       iconaId: settings.icona_area_3 || 'masks',
-      descrizione: 'Cartellone artistico, archivio sale teatrali, prenotazione posti e gestione casse.',
+      descrizione: settings.descrizione_area_3 || 'Cartellone artistico, archivio sale teatrali, prenotazione posti e gestione casse.',
       cards: [
         { id: '3-1', titolo: '3.1 Archivio Spettacoli Teatrali', desc: 'Schede artistiche, trame, foto di scena e cast di ogni produzione.' },
         { id: '3-2', titolo: '3.2 Repliche & Cartellone', desc: 'Calendario recite, orari di apertura cassa e capienza spettatori.' },
@@ -58,8 +59,8 @@ export function renderMacroAreaHub(areaNum, settings = {}) {
     '4': {
       titolo: settings.nome_area_4 || 'Builder & Strumenti Contenuti',
       colore: settings.colore_area_4 || '#6B21A8',
-      iconaId: settings.icona_area_4 || 'palette',
-      descrizione: 'Costruttori visuali per creare moduli d’iscrizione, template email e layout grafici.',
+      iconaId: settings.icona_area_4 || 'tool',
+      descrizione: settings.descrizione_area_4 || 'Costruttori visuali per creare moduli d’iscrizione, template email e layout grafici.',
       cards: [
         { id: '4-1', titolo: '4.1 Form Builder Dinamico', desc: 'Costruttore di moduli personalizzati con campi trascinabili e consensi GDPR.' },
         { id: '4-2', titolo: '4.2 Template Email & Notifiche', desc: 'Personalizzazione messaggi automatici di conferma e promemoria con Resend.' },
@@ -72,7 +73,7 @@ export function renderMacroAreaHub(areaNum, settings = {}) {
       titolo: settings.nome_area_5 || 'Amministrazione & Sistema',
       colore: settings.colore_area_5 || '#334155',
       iconaId: settings.icona_area_5 || 'settings',
-      descrizione: 'Impostazioni generali del gestionale, credenziali, sicurezza e branding.',
+      descrizione: settings.descrizione_area_5 || 'Impostazioni generali del gestionale, credenziali, sicurezza e branding.',
       cards: [
         { id: '5-1', titolo: '5.1 Utenti & Ruoli RBAC', desc: 'Gestione accessi: Super Admin, Segreteria, Cassiere e Docente.' },
         { id: '5-2', titolo: '5.2 Aspetto, Colori & Brand', desc: 'Personalizzazione di logo, palette esadecimale e riferimenti dell’associazione.' },
@@ -84,7 +85,7 @@ export function renderMacroAreaHub(areaNum, settings = {}) {
   };
 
   const current = hubs[areaNum] || hubs['1'];
-  const iconSvg = getSvgIcon(current.iconaId, current.colore);
+  const iconSvg = getIconSvg(current.iconaId, 28, current.colore);
 
   return `
   <div style="max-width: 1100px; margin: 0 auto; padding-bottom: 2rem;">
