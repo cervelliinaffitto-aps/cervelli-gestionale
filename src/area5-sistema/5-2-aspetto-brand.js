@@ -655,12 +655,25 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       filterModalIcons();
     }
   // Salvataggio asincrono: mantiene la posizione di scroll e mostra il toast in sovraimpressione
-  document.addEventListener('DOMContentLoaded', function() {
+    document.addEventListener('DOMContentLoaded', function() {
+    // Ripristino posizione scroll dopo salvataggio D1
+    const savedPos = sessionStorage.getItem('scroll_pos_brand');
+    if (savedPos !== null) {
+      window.scrollTo(0, parseInt(savedPos, 10));
+      sessionStorage.removeItem('scroll_pos_brand');
+    }
+    const toast = document.getElementById('toastSuccesso');
+    if (toast && toast.style.display !== 'none') {
+      setTimeout(() => {
+        toast.style.display = 'none';
+      }, 4000);
+    }
+
     const form = document.querySelector('form[action="/admin/config/aspetto"]') || document.querySelector('form');
     if (!form) return;
 
     form.addEventListener('submit', async function(e) {
-      e.preventDefault(); // Blocca il ricaricamento della pagina e il salto in cima
+      e.preventDefault(); // Mantiene il controllo dello scroll
 
       const submitBtn = form.querySelector('button[type="submit"]');
       const testoOriginale = submitBtn ? submitBtn.innerHTML : '';
@@ -677,13 +690,8 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
         });
 
         if (response.ok) {
-          const toast = document.getElementById('toastSuccesso');
-          if (toast) {
-            toast.style.display = 'flex';
-            setTimeout(() => {
-              toast.style.display = 'none';
-            }, 4000);
-          }
+          sessionStorage.setItem('scroll_pos_brand', window.scrollY);
+          window.location.href = '/admin?view=5-2&success=1';
         } else {
           alert('Errore durante il salvataggio su Cloudflare D1.');
         }
@@ -768,7 +776,7 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       renderModalIcons(filtered);
     }
 
-    function selectIcon(iconId) {
+        function selectIcon(iconId) {
       if (!currentTargetAreaKey) return;
       var item = iconDb.find(function(it) { return it.id === iconId; });
       if (!item) return;
@@ -784,6 +792,21 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
           badgeIcon.innerHTML = item.svg.replace("<svg ", "<svg width='20' height='20' style='color: #ffffff;' ");
         }
       }
+
+      // Anteprima immediata in Sidebar
+      var areaNum = currentTargetAreaKey.replace("area_", "");
+      var sidebarIcon = document.getElementById("sidebar-icon-" + areaNum);
+      if (sidebarIcon) {
+        if (item.isEmoji && item.char) {
+          sidebarIcon.innerHTML = "<span style='font-size: 1.15rem; line-height: 1; display: inline-block;'>" + item.char + "</span>";
+        } else if (item.svg) {
+          var areaColor = document.getElementById("hex_area_" + areaNum)?.value || "#ffffff";
+          sidebarIcon.innerHTML = item.svg.replace("<svg ", "<svg width='18' height='18' style='color: " + areaColor + ";' ");
+        }
+      }
+
+      closeIconPicker();
+    }
 
       closeIconPicker();
     }
