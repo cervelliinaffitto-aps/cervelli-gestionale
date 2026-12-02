@@ -6,16 +6,16 @@ export const CATEGORIE_ICONE = [
   { id: 'tutte', label: 'Tutte' },
   { id: 'teatro', label: '🎭 Teatro & Palco' },
   { id: 'soci', label: '👥 Soci & Volontari' },
-  { id: 'fisco', label: '🏛️ Terzo Settore & Casse' },
+  { id: 'fisco', label: '🏛️ Cassa, Fisco & Bilancio' },
   { id: 'corsi', label: '🎓 Corsi & Didattica' },
   { id: 'comunicazione', label: '📢 Web & Social' },
   { id: 'sistema', label: '⚙️ Strumenti & UI' },
-  { id: 'emoji', label: '⭐ Emoji Teatrali' }
+  { id: 'emoji', label: '⭐ Tutte le Emoji' }
 ];
 
 export const ARCHIVIO_ICONE = [
   // ==========================================
-  // 1. TEATRO, SPETTACOLO & PALCOSCENICO
+  // 1. TEATRO, SPETTACOLO & PALCOSCENICO (SVG)
   // ==========================================
   {
     id: 'masks',
@@ -89,7 +89,7 @@ export const ARCHIVIO_ICONE = [
   },
 
   // ==========================================
-  // 2. SOCI, TESSERAMENTO & VITA ASSOCIATIVA
+  // 2. SOCI, TESSERAMENTO & VITA ASSOCIATIVA (SVG)
   // ==========================================
   {
     id: 'users',
@@ -128,28 +128,21 @@ export const ARCHIVIO_ICONE = [
   },
   {
     id: 'shield-check',
-    name: 'Assicurazione & Tutela',
+    name: 'Assicurazione & Volontari',
     cat: 'soci',
-    tags: 'assicurazione infortuni rc uilt polizza protezione conformita soci',
+    tags: 'assicurazione infortuni rc uilt polizza protezione conformita soci volontari',
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>'
   },
   {
-    id: 'file-signature',
-    name: 'Firma Delibera / Delega',
+    id: 'heart-handshake',
+    name: 'Volontariato & Dono',
     cat: 'soci',
-    tags: 'firma verbale delibera consiglio direttivo approvazione modulo delega ritiro',
-    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 19.5v.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8.5L19 6.5V11"/><path d="M8 18h1"/><path d="M18.4 9.6a2 2 0 1 1 3 3L16 18l-4 1 1-4Z"/></svg>'
-  },
-  {
-    id: 'book-soci',
-    name: 'Libro Soci Ufficiale',
-    cat: 'soci',
-    tags: 'libro soci registro vidimato verbale archivio soci storico terzocontrolli',
-    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6 6h10"/><path d="M6 10h10"/><path d="M6 14h6"/></svg>'
+    tags: 'volontari registro volontariato ets dono gratuita terzo settore',
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>'
   },
 
   // ==========================================
-  // 3. TERZO SETTORE, CASSE & AMMINISTRAZIONE
+  // 3. CASSA, FISCO, RUNTS & BILANCIO (SVG)
   // ==========================================
   {
     id: 'landmark',
@@ -160,7 +153,7 @@ export const ARCHIVIO_ICONE = [
   },
   {
     id: 'scale',
-    name: 'Conformità Legale & GDPR',
+    name: 'Bilancio & Trasparenza',
     cat: 'fisco',
     tags: 'legge bilancio trasparenza gdpr regolamento codice terzo settore bilancio rendiconto',
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg>'
@@ -169,33 +162,40 @@ export const ARCHIVIO_ICONE = [
     id: 'cash',
     name: 'Cassa Contanti & Botteghino',
     cat: 'fisco',
-    tags: 'cassa contanti soldi incasso botteghino resto monete denaro',
+    tags: 'cassa contanti soldi incasso botteghino resto monete denaro prima nota',
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>'
   },
   {
     id: 'credit-card',
-    name: 'POS & Pagamenti Elettronici',
+    name: 'Banca & POS Elettronico',
     cat: 'fisco',
-    tags: 'pos satispay carta carta di credito bonifico bancomat pagamento online',
+    tags: 'pos banca bonifico carta credito satispay estratto conto iban',
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>'
   },
   {
     id: 'receipt',
     name: 'Ricevuta & Quota Sociale',
     cat: 'fisco',
-    tags: 'ricevuta quota contributo quietanza rendiconto versamento scontrino',
+    tags: 'ricevuta quota contributo quietanza rendiconto versamento scontrino fattura',
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/></svg>'
   },
   {
+    id: 'file-spreadsheet',
+    name: 'Prima Nota & Bilancio',
+    cat: 'fisco',
+    tags: 'prima nota bilancio foglio calcolo entrate uscite rendiconto cassa coge',
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/></svg>'
+  },
+  {
     id: 'euro',
-    name: 'Tariffario & Euro',
+    name: 'Tariffario & Valuta',
     cat: 'fisco',
     tags: 'euro prezzo costo quota gratuita sconto sostenitore ordinario listino',
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h12"/><path d="M4 14h9"/><path d="M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2"/></svg>'
   },
 
   // ==========================================
-  // 4. CORSI, LABORATORI & ATTIVITÀ
+  // 4. CORSI & DIDATTICA (SVG)
   // ==========================================
   {
     id: 'graduation-cap',
@@ -206,61 +206,43 @@ export const ARCHIVIO_ICONE = [
   },
   {
     id: 'calendar',
-    name: 'Calendario Incontri & Prove',
+    name: 'Calendario Prove & Lezioni',
     cat: 'corsi',
     tags: 'calendario data prove orario frequenza lezioni incontri planning orario',
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>'
   },
   {
     id: 'clipboard-check',
-    name: 'Registro Presenze Corsi',
+    name: 'Registro Presenze',
     cat: 'corsi',
     tags: 'presenze appello registro assenze allievi firma verifica lezione',
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>'
   },
   {
     id: 'palette',
-    name: 'Creatività & Scenografia',
+    name: 'Creatività & Costumi',
     cat: 'corsi',
     tags: 'creativita pittura costume trucco scenografia disegno maschere colori arte',
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>'
   },
 
   // ==========================================
-  // 5. COMUNICAZIONE, WEB & NOTIFICHE
+  // 5. COMUNICAZIONE & SISTEMA (SVG)
   // ==========================================
   {
     id: 'mail',
-    name: 'Email Ufficiale & Newsletter',
+    name: 'Email Ufficiale',
     cat: 'comunicazione',
     tags: 'email posta resend newsletter convocazione assemblea comunicazione avviso soci',
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>'
   },
   {
     id: 'globe',
-    name: 'Sito Web & Portale Pubblico',
+    name: 'Sito Web Pubblico',
     cat: 'comunicazione',
     tags: 'sito web portale internet dominio pubblico cervellinaffitto vetrina online',
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" x2="22" y1="12" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>'
   },
-  {
-    id: 'bell',
-    name: 'Notifiche & Promemoria',
-    cat: 'comunicazione',
-    tags: 'notifica campanella avviso allerta scadenze promemoria urgente reminder',
-    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>'
-  },
-  {
-    id: 'megaphone',
-    name: 'Bacheca & Annunci',
-    cat: 'comunicazione',
-    tags: 'megafono annuncio bacheca rassegna stampa pubblicita comunicazione esterna',
-    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>'
-  },
-
-  // ==========================================
-  // 6. SISTEMA, INTERFACCIA & STRUMENTI
-  // ==========================================
   {
     id: 'settings',
     name: 'Impostazioni di Sistema',
@@ -269,61 +251,93 @@ export const ARCHIVIO_ICONE = [
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>'
   },
   {
-    id: 'lock',
-    name: 'Sicurezza & Password',
-    cat: 'sistema',
-    tags: 'sicurezza lucchetto password accesso protezione ruoli credenziali crittografia',
-    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
-  },
-  {
     id: 'database',
-    name: 'Database D1 & Tabelle',
+    name: 'Database D1 & Backup',
     cat: 'sistema',
     tags: 'database dati backup d1 tabelle query archivio server salvataggio',
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>'
   },
-  {
-    id: 'sliders',
-    name: 'Builder & Parametri',
-    cat: 'sistema',
-    tags: 'cursori regolazione filtri parametri builder controlli opzioni layout',
-    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="1" x2="7" y1="14" y2="14"/><line x1="9" x2="15" y1="8" y2="8"/><line x1="17" x2="23" y1="16" y2="16"/></svg>'
-  },
-  {
-    id: 'layout-grid',
-    name: 'HUB & Griglia Modulare',
-    cat: 'sistema',
-    tags: 'hub griglia quadrati dashboard moduli pannello card sezioni',
-    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>'
-  },
 
   // ==========================================
-  // 7. EMOJI TEATRALI, ASSOCIATIVE & UNIVERSALI
+  // 6. ENORME CATALOGO EMOJI (TEATRO, SOCI, FISCO, DIDATTICA, SISTEMA)
   // ==========================================
-  { id: 'emoji-masks', name: 'Emoji Maschere 🎭', cat: 'emoji', isEmoji: true, char: '🎭', tags: 'maschere teatro recitazione spettacolo arte emoji' },
-  { id: 'emoji-clapper', name: 'Emoji Ciak 🎬', cat: 'emoji', isEmoji: true, char: '🎬', tags: 'ciak cinema ripresa film scena regia emoji' },
-  { id: 'emoji-circus', name: 'Emoji Tendone 🎪', cat: 'emoji', isEmoji: true, char: '🎪', tags: 'circo tendone spettacolo arena rassegna festa emoji' },
-  { id: 'emoji-ticket', name: 'Emoji Biglietto 🎟️', cat: 'emoji', isEmoji: true, char: '🎟️', tags: 'biglietto teatro cassa ingresso coupon emoji' },
-  { id: 'emoji-pass', name: 'Emoji Pass 🎫', cat: 'emoji', isEmoji: true, char: '🎫', tags: 'tagliando pass botteghino poltroncina evento emoji' },
-  { id: 'emoji-mic', name: 'Emoji Microfono 🎙️', cat: 'emoji', isEmoji: true, char: '🎙️', tags: 'microfono voce conduttore podcast audio canto emoji' },
-  { id: 'emoji-spot', name: 'Emoji Lampadina 💡', cat: 'emoji', isEmoji: true, char: '💡', tags: 'lampadina idea luci regia palcoscenico illuminazione emoji' },
-  { id: 'emoji-scroll', name: 'Emoji Pergamena 📜', cat: 'emoji', isEmoji: true, char: '📜', tags: 'copione testo statuto atto verbale delibera pergamena emoji' },
-  { id: 'emoji-users', name: 'Emoji Gruppo 👥', cat: 'emoji', isEmoji: true, char: '👥', tags: 'soci gruppo assemblea volontari squadra compagnia emoji' },
-  { id: 'emoji-child', name: 'Emoji Bambino 🧒', cat: 'emoji', isEmoji: true, char: '🧒', tags: 'bambino minore ragazzo allievo scuola infanzia emoji' },
-  { id: 'emoji-baby', name: 'Emoji Bebè 👶', cat: 'emoji', isEmoji: true, char: '👶', tags: 'neonato bimbo piccolissimi propedeutica emoji' },
-  { id: 'emoji-building', name: 'Emoji Tempio 🏛️', cat: 'emoji', isEmoji: true, char: '🏛️', tags: 'istituzione comune teatro civico runts ets sede emoji' },
-  { id: 'emoji-balance', name: 'Emoji Bilancia ⚖️', cat: 'emoji', isEmoji: true, char: '⚖️', tags: 'giustizia bilancia statuto legge conformita trasparenza emoji' },
-  { id: 'emoji-credit', name: 'Emoji POS / Carta 💳', cat: 'emoji', isEmoji: true, char: '💳', tags: 'carta pos pagamento bancomat cassa transazione emoji' },
-  { id: 'emoji-money', name: 'Emoji Denaro 💰', cat: 'emoji', isEmoji: true, char: '💰', tags: 'soldi cassa incasso salvadanaio quote entrate emoji' },
-  { id: 'emoji-receipt', name: 'Emoji Ricevuta 🧾', cat: 'emoji', isEmoji: true, char: '🧾', tags: 'ricevuta scontrino quietanza giustificativo spesa emoji' },
-  { id: 'emoji-calendar', name: 'Emoji Calendario 📅', cat: 'emoji', isEmoji: true, char: '📅', tags: 'calendario data evento rassegna prove orario emoji' },
-  { id: 'emoji-grad', name: 'Emoji Tocco 🎓', cat: 'emoji', isEmoji: true, char: '🎓', tags: 'tocco laurea attestato fine corso diploma scuola emoji' },
-  { id: 'emoji-palette', name: 'Emoji Tavolozza 🎨', cat: 'emoji', isEmoji: true, char: '🎨', tags: 'arte scenografia costumi disegno trucco pittura emoji' },
-  { id: 'emoji-bell', name: 'Emoji Campanella 🔔', cat: 'emoji', isEmoji: true, char: '🔔', tags: 'avviso notifica campanella inizio spettacolo primo secondo terzo squillo emoji' },
-  { id: 'emoji-star', name: 'Emoji Stella ⭐', cat: 'emoji', isEmoji: true, char: '⭐', tags: 'stella protagonista successo applauso prima replica speciale emoji' },
-  { id: 'emoji-trophy', name: 'Emoji Trofeo 🏆', cat: 'emoji', isEmoji: true, char: '🏆', tags: 'trofeo premio vittoria festival concorso primo posto emoji' },
-  { id: 'emoji-spark', name: 'Emoji Scintilla ✨', cat: 'emoji', isEmoji: true, char: '✨', tags: 'scintille magia teatro splendore speciale novita emoji' },
-  { id: 'emoji-lock', name: 'Emoji Lucchetto 🔒', cat: 'emoji', isEmoji: true, char: '🔒', tags: 'lucchetto riservato privato admin password sicurezza emoji' }
+  // TEATRO & SPETTACOLO
+  { id: 'emoji-masks', name: 'Maschere Teatrali 🎭', cat: 'emoji', isEmoji: true, char: '🎭', tags: 'maschere teatro recitazione spettacolo arte commedia tragedia' },
+  { id: 'emoji-clapper', name: 'Ciak di Regia 🎬', cat: 'emoji', isEmoji: true, char: '🎬', tags: 'ciak cinema ripresa film scena regia video' },
+  { id: 'emoji-circus', name: 'Tendone & Arena 🎪', cat: 'emoji', isEmoji: true, char: '🎪', tags: 'circo tendone spettacolo arena rassegna festival rassegna' },
+  { id: 'emoji-ticket', name: 'Biglietto Spettacolo 🎟️', cat: 'emoji', isEmoji: true, char: '🎟️', tags: 'biglietto teatro cassa ingresso botteghino tagliando' },
+  { id: 'emoji-pass', name: 'Pass & Poltrona 🎫', cat: 'emoji', isEmoji: true, char: '🎫', tags: 'tagliando pass botteghino poltroncina evento' },
+  { id: 'emoji-mic', name: 'Microfono 🎙️', cat: 'emoji', isEmoji: true, char: '🎙️', tags: 'microfono voce conduttore podcast audio canto presentatore' },
+  { id: 'emoji-spot', name: 'Luce & Faro 💡', cat: 'emoji', isEmoji: true, char: '💡', tags: 'lampadina idea luci regia palcoscenico illuminazione fari' },
+  { id: 'emoji-scroll', name: 'Copione & Statuto 📜', cat: 'emoji', isEmoji: true, char: '📜', tags: 'copione testo statuto atto verbale delibera pergamena scrittura' },
+  { id: 'emoji-magic', name: 'Bacchetta Magica 🪄', cat: 'emoji', isEmoji: true, char: '🪄', tags: 'magia teatro favola incanto illusione fantasia' },
+  { id: 'emoji-crown', name: 'Corona da Scena 👑', cat: 'emoji', isEmoji: true, char: '👑', tags: 'corona re regina spettacolo costume tragedia tragedia' },
+  { id: 'emoji-mirror', name: 'Specchio Camerino 🪞', cat: 'emoji', isEmoji: true, char: '🪞', tags: 'specchio camerino trucco attori costumi scena' },
+  { id: 'emoji-candle', name: 'Candela d\'Atmosfera 🕯️', cat: 'emoji', isEmoji: true, char: '🕯️', tags: 'candela atmosfera luce mistero dramma' },
+  { id: 'emoji-violin', name: 'Violino 🎻', cat: 'emoji', isEmoji: true, char: '🎻', tags: 'violino musica strumenti colonna sonora teatro' },
+  { id: 'emoji-trumpet', name: 'Tromba & Squillo 🎺', cat: 'emoji', isEmoji: true, char: '🎺', tags: 'tromba squillo fanfara inizio spettacolo annuncio' },
+  { id: 'emoji-piano', name: 'Pianoforte 🎹', cat: 'emoji', isEmoji: true, char: '🎹', tags: 'pianoforte musica tasti note accordi canto' },
+  { id: 'emoji-drum', name: 'Tamburo & Ritmo 🥁', cat: 'emoji', isEmoji: true, char: '🥁', tags: 'tamburo ritmo percussioni tempo scena' },
+  { id: 'emoji-dancer', name: 'Danza & Movimento 💃', cat: 'emoji', isEmoji: true, char: '💃', tags: 'danza ballerina ballo coreografia movimento saggio' },
+  { id: 'emoji-radio', name: 'Radio & Fonica 📻', cat: 'emoji', isEmoji: true, char: '📻', tags: 'radio audio fonica effetti sonori mixer regia' },
+
+  // SOCI, VITA ASSOCIATIVA & VOLONTARIATO
+  { id: 'emoji-users', name: 'Gruppo Soci 👥', cat: 'emoji', isEmoji: true, char: '👥', tags: 'soci gruppo assemblea volontari squadra compagnia persone' },
+  { id: 'emoji-handshake', name: 'Accordo & Ammissione 🤝', cat: 'emoji', isEmoji: true, char: '🤝', tags: 'stretta mano patto domanda accordo ammissione socio benvenuto' },
+  { id: 'emoji-volunteers', name: 'Mano Volontariato 🙋', cat: 'emoji', isEmoji: true, char: '🙋', tags: 'volontari presenza alzata mano servizio aiuto' },
+  { id: 'emoji-heart-hand', name: 'Cuore & Solidarietà 🤲', cat: 'emoji', isEmoji: true, char: '🤲', tags: 'solidarieta terzo settore dono volontariato accoglienza' },
+  { id: 'emoji-badge', name: 'Tessera & Badge 🪪', cat: 'emoji', isEmoji: true, char: '🪪', tags: 'tessera carta identita badge uilt socio aps' },
+  { id: 'emoji-shield', name: 'Tutela & Assicurazione 🛡️', cat: 'emoji', isEmoji: true, char: '🛡️', tags: 'scudo protezione assicurazione polizza infortuni rct' },
+  { id: 'emoji-child', name: 'Bambino & Allievo 🧒', cat: 'emoji', isEmoji: true, char: '🧒', tags: 'bambino minore ragazzo allievo scuola infanzia' },
+  { id: 'emoji-baby', name: 'Bebè & Propedeutica 👶', cat: 'emoji', isEmoji: true, char: '👶', tags: 'neonato bimbo piccolissimi propedeutica' },
+  { id: 'emoji-teacher', name: 'Insegnante / Regista 🧑‍🏫', cat: 'emoji', isEmoji: true, char: '🧑‍🏫', tags: 'docente maestro insegnante regista formatore' },
+  { id: 'emoji-artist', name: 'Attore / Artista 🧑‍🎨', cat: 'emoji', isEmoji: true, char: '🧑‍🎨', tags: 'artista attore pittore creativo interprete' },
+
+  // CASSA, FISCO, RUNTS & AMMINISTRAZIONE ECONOMICA
+  { id: 'emoji-moneybag', name: 'Sacco Cassa & Entrate 💰', cat: 'emoji', isEmoji: true, char: '💰', tags: 'soldi cassa incasso salvadanaio quote entrate bilancio' },
+  { id: 'emoji-bank', name: 'Banca & Conto Corrente 🏦', cat: 'emoji', isEmoji: true, char: '🏦', tags: 'banca conto iban bonifico bonifici estratto' },
+  { id: 'emoji-temple', name: 'Tempio ETS / RUNTS 🏛️', cat: 'emoji', isEmoji: true, char: '🏛️', tags: 'istituzione comune teatro civico runts ets sede ministero' },
+  { id: 'emoji-balance', name: 'Bilancia RUNTS / Diritto ⚖️', cat: 'emoji', isEmoji: true, char: '⚖️', tags: 'giustizia bilancia statuto legge conformita trasparenza rendiconto' },
+  { id: 'emoji-credit', name: 'Carta POS & Pagamenti 💳', cat: 'emoji', isEmoji: true, char: '💳', tags: 'carta pos pagamento bancomat cassa transazione satispay' },
+  { id: 'emoji-receipt', name: 'Ricevuta & Quietanza 🧾', cat: 'emoji', isEmoji: true, char: '🧾', tags: 'ricevuta scontrino quietanza giustificativo spesa fattura aruba' },
+  { id: 'emoji-coin', name: 'Moneta & Quota 🪙', cat: 'emoji', isEmoji: true, char: '🪙', tags: 'moneta spicci resto quota cassa' },
+  { id: 'emoji-euro', name: 'Euro Valuta 💶', cat: 'emoji', isEmoji: true, char: '💶', tags: 'euro contanti banconota valuta contante' },
+  { id: 'emoji-abacus', name: 'Calcolo & Prima Nota 🧮', cat: 'emoji', isEmoji: true, char: '🧮', tags: 'abaco calcolo prima nota conteggi saldo cassa' },
+  { id: 'emoji-chart-up', name: 'Grafico Rendiconto 📈', cat: 'emoji', isEmoji: true, char: '📈', tags: 'grafico crescita rendiconto cassa bilancio attivo avanzo' },
+  { id: 'emoji-bar-chart', name: 'Statistiche Entrate 📊', cat: 'emoji', isEmoji: true, char: '📊', tags: 'statistiche barre entrate uscite ripartizione runts' },
+  { id: 'emoji-folder-tax', name: 'Faldone Fiscale 📁', cat: 'emoji', isEmoji: true, char: '📁', tags: 'cartella faldone fatture ricevute f24 730 fisco' },
+  { id: 'emoji-archive', name: 'Archivio Bilanci 🗄️', cat: 'emoji', isEmoji: true, char: '🗄️', tags: 'archivio storico bilanci faldoni documenti verbali' },
+  { id: 'emoji-briefcase', name: 'Valigetta Economo 💼', cat: 'emoji', isEmoji: true, char: '💼', tags: 'valigetta tesoriere economo contabile presidente' },
+
+  // CORSI, FORMAZIONE & DIDATTICA
+  { id: 'emoji-grad', name: 'Tocco Laurea / Diploma 🎓', cat: 'emoji', isEmoji: true, char: '🎓', tags: 'tocco laurea attestato fine corso diploma scuola accademia' },
+  { id: 'emoji-books', name: 'Libri & Testi 📚', cat: 'emoji', isEmoji: true, char: '📚', tags: 'libri biblioteca drammaturgia lettura studio' },
+  { id: 'emoji-open-book', name: 'Manuale Aperto 📖', cat: 'emoji', isEmoji: true, char: '📖', tags: 'libro aperto lettura copione studio' },
+  { id: 'emoji-pencil', name: 'Matita / Appunti ✏️', cat: 'emoji', isEmoji: true, char: '✏️', tags: 'matita disegno scrittura drammaturgia note' },
+  { id: 'emoji-palette', name: 'Tavolozza Colori 🎨', cat: 'emoji', isEmoji: true, char: '🎨', tags: 'arte scenografia costumi disegno trucco pittura' },
+  { id: 'emoji-school', name: 'Scuola & Laboratorio 🏫', cat: 'emoji', isEmoji: true, char: '🏫', tags: 'scuola aula laboratorio sede corsi lezioni' },
+  { id: 'emoji-puzzle', name: 'Propedeutica & Gioco 🧩', cat: 'emoji', isEmoji: true, char: '🧩', tags: 'puzzle gioco teatro ragazzi propedeutica creativita' },
+
+  // COMUNICAZIONE, WEB & NOTIFICHE
+  { id: 'emoji-megaphone', name: 'Megafono Annunci 📢', cat: 'emoji', isEmoji: true, char: '📢', tags: 'megafono annuncio bacheca comunicazione esterna' },
+  { id: 'emoji-bell', name: 'Campanella Notifiche 🔔', cat: 'emoji', isEmoji: true, char: '🔔', tags: 'avviso notifica campanella inizio spettacolo primo secondo terzo squillo' },
+  { id: 'emoji-mail', name: 'Lettera / Convocazione ✉️', cat: 'emoji', isEmoji: true, char: '✉️', tags: 'busta lettera convocazione posta assemblea email' },
+  { id: 'emoji-email', name: 'Posta Elettronica 📧', cat: 'emoji', isEmoji: true, char: '📧', tags: 'email newsletter resend invio comunicato' },
+  { id: 'emoji-globe', name: 'Mondo / Internet 🌐', cat: 'emoji', isEmoji: true, char: '🌐', tags: 'web sito internet online portale dominio' },
+  { id: 'emoji-camera', name: 'Macchina Fotografica 📸', cat: 'emoji', isEmoji: true, char: '📸', tags: 'foto scatti archivio fotografo scena backstage' },
+  { id: 'emoji-video', name: 'Videocamera Riprese 🎥', cat: 'emoji', isEmoji: true, char: '🎥', tags: 'video riprese spettacolo trailer teaser montaggio' },
+  { id: 'emoji-newspaper', name: 'Rassegna Stampa 📰', cat: 'emoji', isEmoji: true, char: '📰', tags: 'giornale articolo rassegna stampa recensione critica' },
+
+  // SISTEMA, SETUP & STRUMENTI
+  { id: 'emoji-gear', name: 'Ingranaggio Setup ⚙️', cat: 'emoji', isEmoji: true, char: '⚙️', tags: 'ingranaggio impostazioni configurazione setup' },
+  { id: 'emoji-wrench', name: 'Chiave Inglese / Manutenzione 🔧', cat: 'emoji', isEmoji: true, char: '🔧', tags: 'chiave attrezzi manutenzione correzione fix' },
+  { id: 'emoji-lock', name: 'Lucchetto Sicurezza 🔒', cat: 'emoji', isEmoji: true, char: '🔒', tags: 'lucchetto riservato privato admin password sicurezza' },
+  { id: 'emoji-key', name: 'Chiave Accesso 🔑', cat: 'emoji', isEmoji: true, char: '🔑', tags: 'chiave accesso credenziali token permessi' },
+  { id: 'emoji-star', name: 'Stella Protagonista ⭐', cat: 'emoji', isEmoji: true, char: '⭐', tags: 'stella protagonista successo applauso prima replica speciale' },
+  { id: 'emoji-trophy', name: 'Coppa Trofeo 🏆', cat: 'emoji', isEmoji: true, char: '🏆', tags: 'trofeo premio vittoria festival concorso primo posto' },
+  { id: 'emoji-spark', name: 'Scintille Magiche ✨', cat: 'emoji', isEmoji: true, char: '✨', tags: 'scintille magia teatro splendore speciale novita' },
+  { id: 'emoji-rocket', name: 'Razzo / Lancio 🚀', cat: 'emoji', isEmoji: true, char: '🚀', tags: 'razzo lancio deploy produzione novita' },
+  { id: 'emoji-pin', name: 'Puntina Promemoria 📌', cat: 'emoji', isEmoji: true, char: '📌', tags: 'puntina fissato importante nota bacheca' }
 ];
 
 /**
@@ -348,7 +362,7 @@ export function getIconSvg(iconIdOrEmoji, size = 20, color = 'currentColor') {
     return `<span style="font-size: ${size}px; line-height: 1; display: inline-flex; align-items: center; justify-content: center;">${iconIdOrEmoji}</span>`;
   }
 
-  // Cerca nell'archivio SVG
+  // Cerca nell'archivio SVG o Emoji
   const found = ARCHIVIO_ICONE.find(i => i.id === iconIdOrEmoji);
   if (found) {
     if (found.isEmoji && found.char) {
