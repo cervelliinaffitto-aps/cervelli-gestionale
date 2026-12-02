@@ -807,9 +807,6 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
 
       closeIconPicker();
     }
-
-      closeIconPicker();
-    }
   </script>
   `;
 }
