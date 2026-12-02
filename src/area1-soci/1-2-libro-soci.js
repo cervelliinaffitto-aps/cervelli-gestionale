@@ -156,9 +156,9 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
       <div class="libro-stat"><div class="libro-stat-label">Sostenitori</div><div class="libro-stat-value">${sostenitori.length}</div></div>
     </section>
 
-    <section class="libro-toolbar" aria-label="Ricerca e filtri">
-      <input id="ricercaLibroSoci" class="libro-search" type="search" placeholder="Cerca per nome, cognome, codice fiscale o tessera…" aria-label="Cerca soci">
-      <select id="filtroTipoLibroSoci" class="libro-filter" aria-label="Filtra per categoria">
+        <section class="libro-toolbar" aria-label="Ricerca e filtri">
+      <input id="ricercaLibroSoci" class="libro-search" type="search" placeholder="Cerca per nome, cognome, codice fiscale o tessera…" aria-label="Cerca soci" autocomplete="off">
+      <select id="filtroTipoLibroSoci" class="libro-filter" aria-label="Filtra per categoria" autocomplete="off">
         <option value="tutti">Tutte le categorie</option>
         <option value="ordinario">Ordinari</option>
         <option value="minore">Minori</option>
@@ -495,7 +495,7 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
             s.telefono || '',
             [s.tutore_cognome, s.tutore_nome].filter(Boolean).join(' ')
           ];
-        })).map(function(r) { return r.map(csvCell).join(';'); }).join('\r\n');
+        })).map(function(r) { return r.map(csvCell).join(';'); }).join(String.fromCharCode(13, 10));
         var blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
         var link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
