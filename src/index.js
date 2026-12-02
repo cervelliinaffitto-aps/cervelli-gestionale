@@ -584,6 +584,52 @@ export default {
           return Response.redirect(`${url.origin}/admin?view=1-1&error=` + encodeURIComponent('Errore aggiornamento dati: ' + err.message), 302);
         }
       }
+      // Gestione Annulla Delibera Socio POST (Sezione 1.2 Libro Soci)
+      if (url.pathname === '/admin/annulla-delibera-socio' && request.method === 'POST') {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+
+        try {
+          const formData = await request.formData();
+          const socioId = (formData.get('socio_id') || '').toString().trim();
+          if (!socioId) return Response.redirect(`${url.origin}/admin?view=1-2&msg=errore_azione`, 302);
+
+          await env.DB.prepare(`
+            UPDATE soci 
+            SET stato_richiesta = 'in_attesa',
+                data_delibera = NULL,
+                numero_verbale = NULL,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+          `).bind(socioId).run();
+
+          return Response.redirect(`${url.origin}/admin?view=1-2&msg=annullato_ok`, 302);
+        } catch (err) {
+          console.error("Errore annullamento delibera socio:", err);
+          return Response.redirect(`${url.origin}/admin?view=1-2&msg=errore_azione`, 302);
+        }
+      }
+
+      // Gestione Elimina Socio Definitivo POST (Sezione 1.2 Libro Soci)
+      if (url.pathname === '/admin/elimina-socio' && request.method === 'POST') {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+
+        try {
+          const formData = await request.formData();
+          const socioId = (formData.get('socio_id') || '').toString().trim();
+          if (!socioId) return Response.redirect(`${url.origin}/admin?view=1-2&msg=errore_azione`, 302);
+
+          try { await env.DB.prepare("DELETE FROM iscrizioni_corsi WHERE socio_id = ?").bind(socioId).run(); } catch (_) {}
+          try { await env.DB.prepare("DELETE FROM deleghe_ritiro WHERE socio_id = ?").bind(socioId).run(); } catch (_) {}
+          await env.DB.prepare("DELETE FROM soci WHERE id = ?").bind(socioId).run();
+
+          return Response.redirect(`${url.origin}/admin?view=1-2&msg=eliminato_ok`, 302);
+        } catch (err) {
+          console.error("Errore eliminazione definitiva socio:", err);
+          return Response.redirect(`${url.origin}/admin?view=1-2&msg=errore_azione`, 302);
+        }
+      }
 
       // Gestione Pagine Amministrative /admin
       if (url.pathname.startsWith('/admin')) {
@@ -676,7 +722,7 @@ export default {
           contentHtml = renderDomandeView(listaDomande, settings, msg);
                   } else if (view === 'libro-soci' || view === '1-2') {
           let listaSoci = [];
-          let messaggioLibro = '';
+          let messaggioLibro = url.searchParams.get('msg') || '';
           try {
             const res = await env.DB.prepare(`
               SELECT s.*,
