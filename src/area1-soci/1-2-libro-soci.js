@@ -1,6 +1,5 @@
 // src/area1-soci/1-2-libro-soci.js
-// Libro Soci: consultazione, ricerca ed esportazione CSV dei soci approvati/attivi.
-// Nessuna modifica allo schema D1: usa i campi già esposti dalle tabelle soci e tutori.
+// Libro Soci Ufficiale: anagrafica soci, fascicolo popup, stampa tessera, annullamento delibera ed eliminazione.
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -40,7 +39,9 @@ function dataAmmissione(socio) {
 
 export function renderLibroSociView(soci = [], settings = {}, msg = '') {
   const primaryColor = settings.colore_primario || '#D98295';
-  const nomeAps = settings.nome_aps || 'Associazione';
+  const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
+  const logoAps = settings.logo_url || '';
+  const annoCorrente = new Date().getFullYear();
   const attivi = (Array.isArray(soci) ? soci : []).filter(socioAttivo);
   const ordinari = attivi.filter(s => !eMinore(s) && !String(s.tipo_socio || '').toLowerCase().includes('sosten'));
   const minori = attivi.filter(eMinore);
@@ -54,9 +55,13 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
     .libro-title { margin:0 0 .35rem; color:#fff; font-size:1.65rem; letter-spacing:-.02em; }
     .libro-subtitle { margin:0; color:#a1a1aa; font-size:.9rem; }
     .libro-actions { display:flex; gap:.6rem; flex-wrap:wrap; }
-    .libro-btn { display:inline-flex; align-items:center; gap:.45rem; border:1px solid #383c4e; border-radius:8px; padding:.62rem .9rem; color:#f4f4f5; background:#1f212a; font-size:.84rem; font-weight:600; text-decoration:none; cursor:pointer; }
+    .libro-btn { display:inline-flex; align-items:center; gap:.45rem; border:1px solid #383c4e; border-radius:8px; padding:.62rem .9rem; color:#f4f4f5; background:#1f212a; font-size:.84rem; font-weight:600; text-decoration:none; cursor:pointer; transition:all .15s ease; }
     .libro-btn:hover { border-color:${primaryColor}; background:#282b36; }
     .libro-btn-primary { background:${primaryColor}; border-color:${primaryColor}; color:#fff; }
+    .libro-btn-danger { background:rgba(239,68,68,0.15); border-color:#ef4444; color:#fca5a5; }
+    .libro-btn-danger:hover { background:rgba(239,68,68,0.3); border-color:#f87171; color:#fff; }
+    .libro-btn-warning { background:rgba(245,158,11,0.15); border-color:#f59e0b; color:#fcd34d; }
+    .libro-btn-warning:hover { background:rgba(245,158,11,0.3); border-color:#fbbf24; color:#fff; }
     .libro-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:.8rem; margin-bottom:1.2rem; }
     .libro-stat { background:#181920; border:1px solid #272a37; border-radius:10px; padding:1rem 1.1rem; }
     .libro-stat-label { color:#a1a1aa; font-size:.76rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
@@ -70,25 +75,76 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
     .libro-table { width:100%; border-collapse:collapse; text-align:left; font-size:.85rem; min-width:900px; }
     .libro-table th { background:#14151c; color:#a1a1aa; padding:.85rem .95rem; font-size:.74rem; text-transform:uppercase; letter-spacing:.04em; border-bottom:1px solid #272a37; }
     .libro-table td { color:#e4e4e7; padding:.9rem .95rem; border-bottom:1px solid #242631; vertical-align:middle; }
-    .libro-table tr:hover td { background:#1c1e27; }
+    .libro-table tr { cursor:pointer; transition:background .15s ease; }
+    .libro-table tr:hover td { background:#20232e; }
     .libro-name { color:#fff; font-weight:700; }
     .libro-muted { color:#a1a1aa; font-size:.78rem; margin-top:.2rem; }
     .libro-badge { display:inline-flex; border-radius:999px; padding:.22rem .55rem; font-size:.72rem; font-weight:700; color:#c4b5fd; background:rgba(139,92,246,.13); border:1px solid rgba(139,92,246,.25); }
+    .libro-badge-minore { color:#93c5fd; background:rgba(59,130,246,.13); border-color:rgba(59,130,246,.25); }
+    .libro-badge-sostenitore { color:#fcd34d; background:rgba(245,158,11,.13); border-color:rgba(245,158,11,.25); }
     .libro-empty { padding:2.5rem 1rem; text-align:center; color:#a1a1aa; }
     .libro-empty strong { display:block; color:#e4e4e7; margin-bottom:.4rem; }
     .libro-count { padding:.7rem .95rem; color:#a1a1aa; font-size:.78rem; border-top:1px solid #272a37; }
-    @media(max-width:640px) { .libro-wrap { padding:1rem .75rem; } .libro-title { font-size:1.4rem; } .libro-actions,.libro-btn { width:100%; justify-content:center; } .libro-filter { flex:1; } }
+
+    /* Modale Anagrafica Socio */
+    .socio-modal-backdrop { display:none; position:fixed; inset:0; background:rgba(0,0,0,.75); backdrop-filter:blur(4px); z-index:999; align-items:center; justify-content:center; padding:1rem; }
+    .socio-modal-backdrop.open { display:flex; }
+    .socio-modal { background:#181920; border:1px solid #333645; border-radius:14px; max-width:850px; width:100%; max-height:90vh; overflow-y:auto; box-shadow:0 25px 50px -12px rgba(0,0,0,.7); display:flex; flex-direction:column; }
+    .socio-modal-head { display:flex; align-items:center; justify-content:space-between; padding:1.2rem 1.5rem; border-bottom:1px solid #272a37; background:#14151c; position:sticky; top:0; z-index:10; }
+    .socio-modal-title { margin:0; font-size:1.25rem; color:#fff; display:flex; align-items:center; gap:.6rem; }
+    .socio-modal-close { background:none; border:none; color:#a1a1aa; font-size:1.5rem; cursor:pointer; padding:.2rem .5rem; border-radius:6px; line-height:1; }
+    .socio-modal-close:hover { color:#fff; background:#272a37; }
+    .socio-modal-body { padding:1.5rem; display:flex; flex-direction:column; gap:1.3rem; }
+    .socio-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+    .socio-card { background:#111218; border:1px solid #272a37; border-radius:10px; padding:1.1rem; }
+    .socio-card-title { margin:0 0 .8rem; font-size:.8rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#a1a1aa; display:flex; align-items:center; gap:.4rem; border-bottom:1px solid #20222d; padding-bottom:.5rem; }
+    .socio-prop { display:flex; justify-content:space-between; margin-bottom:.5rem; font-size:.85rem; }
+    .socio-prop-label { color:#8e8e93; }
+    .socio-prop-val { color:#f4f4f5; font-weight:600; text-align:right; max-width:65%; word-break:break-word; }
+    .socio-modal-foot { padding:1.2rem 1.5rem; border-top:1px solid #272a37; background:#14151c; display:flex; justify-content:space-between; align-items:center; gap:.8rem; flex-wrap:wrap; position:sticky; bottom:0; }
+    .socio-actions-left { display:flex; gap:.6rem; flex-wrap:wrap; }
+    .socio-actions-right { display:flex; gap:.6rem; }
+
+    /* Layout Tessera da Stampare */
+    #anteprimaTesseraModal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.85); backdrop-filter:blur(5px); z-index:1000; align-items:center; justify-content:center; padding:1rem; }
+    #anteprimaTesseraModal.open { display:flex; }
+    .tessera-box { background:#1e2029; border:1px solid #383c4e; border-radius:16px; padding:1.5rem; max-width:540px; width:100%; box-shadow:0 20px 40px rgba(0,0,0,.6); }
+    .tessera-card-printable { width:100%; aspect-ratio:85.6 / 53.98; background:linear-gradient(135deg, #1f1b2e 0%, #111218 100%); border:2px solid ${primaryColor}; border-radius:12px; padding:1.2rem; color:#fff; display:flex; flex-direction:column; justify-content:space-between; position:relative; box-sizing:border-box; box-shadow:0 8px 24px rgba(0,0,0,.4); }
+    .tessera-card-head { display:flex; justify-content:space-between; align-items:flex-start; }
+    .tessera-logo-title { font-weight:800; font-size:1.05rem; letter-spacing:-.01em; color:#fff; }
+    .tessera-anno { font-size:.8rem; font-weight:700; color:${primaryColor}; border:1px solid ${primaryColor}; border-radius:6px; padding:.2rem .5rem; }
+    .tessera-socio-name { font-size:1.2rem; font-weight:800; margin:.4rem 0 .1rem; color:#fff; letter-spacing:.02em; }
+    .tessera-cf { font-family:monospace; font-size:.82rem; color:#cbd5e1; }
+    .tessera-card-foot { display:flex; justify-content:space-between; align-items:flex-end; font-size:.78rem; border-top:1px solid rgba(255,255,255,0.12); padding-top:.5rem; }
+    .tessera-num { font-size:1.15rem; font-weight:800; color:${primaryColor}; letter-spacing:.05em; font-family:monospace; }
+    .tessera-uilt { font-size:.7rem; color:#a1a1aa; text-align:right; }
+
+    @media print {
+      body * { visibility: hidden !important; }
+      #areaStampaTessera, #areaStampaTessera * { visibility: visible !important; }
+      #areaStampaTessera { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 2cm; background: #fff !important; color: #000 !important; }
+      .tessera-card-printable { background: #fff !important; color: #000 !important; border: 2px solid #000 !important; box-shadow: none !important; page-break-inside: avoid; }
+      .tessera-logo-title, .tessera-socio-name, .tessera-num { color: #000 !important; }
+      .tessera-cf { color: #333 !important; }
+      .tessera-anno { border-color: #000 !important; color: #000 !important; }
+      .tessera-card-foot { border-top: 1px solid #ccc !important; }
+      .tessera-uilt { color: #555 !important; }
+    }
   </style>
 
   <main class="libro-wrap">
-    ${msg === 'errore_db' ? `<div class="libro-db-error" style="padding:.8rem 1rem;margin-bottom:1rem;border:1px solid #ef4444;border-radius:8px;color:#fca5a5;background:rgba(239,68,68,.1)">Non è stato possibile leggere i dati soci dal database. Riprova più tardi o controlla i log D1.</div>` : ''}
+    ${msg === 'annullato_ok' ? `<div style="padding:.8rem 1rem;margin-bottom:1rem;border:1px solid #10b981;border-radius:8px;color:#6ee7b7;background:rgba(16,185,129,.1)">✅ Delibera revocata con successo: il socio è tornato nella lista delle domande in attesa (Sezione 1.1).</div>` : ''}
+    ${msg === 'eliminato_ok' ? `<div style="padding:.8rem 1rem;margin-bottom:1rem;border:1px solid #ef4444;border-radius:8px;color:#fca5a5;background:rgba(239,68,68,.1)">🗑️ Record del socio eliminato definitivamente dal database.</div>` : ''}
+    ${msg === 'errore_azione' ? `<div style="padding:.8rem 1rem;margin-bottom:1rem;border:1px solid #ef4444;border-radius:8px;color:#fca5a5;background:rgba(239,68,68,.1)">⚠️ Si è verificato un errore durante l'operazione richiesta. Controlla i dettagli nel log.</div>` : ''}
+    ${msg === 'errore_db' ? `<div style="padding:.8rem 1rem;margin-bottom:1rem;border:1px solid #ef4444;border-radius:8px;color:#fca5a5;background:rgba(239,68,68,.1)">Non è stato possibile leggere i dati soci dal database D1.</div>` : ''}
+
     <header class="libro-header">
       <div>
         <h1 class="libro-title">1.2 Libro Soci Ufficiale</h1>
-        <p class="libro-subtitle">Registro dei soci approvati di ${escapeHtml(nomeAps)}. I nominativi in attesa restano nella Sezione 1.1.</p>
+        <p class="libro-subtitle">Registro dei soci approvati di ${escapeHtml(nomeAps)}. Clicca su qualsiasi riga per aprire l'anagrafica, stampare la tessera o gestire il fascicolo.</p>
       </div>
       <div class="libro-actions">
-        <button type="button" class="libro-btn" onclick="window.print()">🖨️ Stampa</button>
+        <button type="button" class="libro-btn" onclick="window.print()">🖨️ Stampa Elenco</button>
         <button type="button" class="libro-btn libro-btn-primary" id="esportaLibroSoci">⬇️ Esporta CSV</button>
       </div>
     </header>
@@ -101,22 +157,167 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
     </section>
 
     <section class="libro-toolbar" aria-label="Ricerca e filtri">
-      <input id="ricercaLibroSoci" class="libro-search" type="search" placeholder="Cerca per nome, codice fiscale o tessera…" aria-label="Cerca soci">
+      <input id="ricercaLibroSoci" class="libro-search" type="search" placeholder="Cerca per nome, cognome, codice fiscale o tessera…" aria-label="Cerca soci">
       <select id="filtroTipoLibroSoci" class="libro-filter" aria-label="Filtra per categoria">
-        <option value="tutti">Tutte le categorie</option><option value="ordinario">Ordinari</option><option value="minore">Minori</option><option value="sostenitore">Sostenitori</option>
+        <option value="tutti">Tutte le categorie</option>
+        <option value="ordinario">Ordinari</option>
+        <option value="minore">Minori</option>
+        <option value="sostenitore">Sostenitori</option>
       </select>
     </section>
 
     <section class="libro-table-card">
       <div class="libro-scroll">
         <table class="libro-table">
-          <thead><tr><th>N. tessera</th><th>Socio</th><th>Categoria</th><th>Codice fiscale</th><th>Ammissione</th><th>Verbale CD</th><th>Tutore</th></tr></thead>
+          <thead>
+            <tr>
+              <th>N. tessera</th>
+              <th>Socio</th>
+              <th>Categoria</th>
+              <th>Codice fiscale</th>
+              <th>Ammissione</th>
+              <th>Verbale CD</th>
+              <th>Tutore</th>
+              <th>Dettaglio</th>
+            </tr>
+          </thead>
           <tbody id="righeLibroSoci"></tbody>
         </table>
       </div>
       <div id="statoLibroSoci" class="libro-count" aria-live="polite"></div>
     </section>
   </main>
+
+  <!-- MODALE DETTAGLIO FASCICOLO SOCIO -->
+  <div id="modaleSocioBackdrop" class="socio-modal-backdrop">
+    <div class="socio-modal" role="dialog" aria-modal="true" aria-labelledby="modaleSocioNome">
+      <div class="socio-modal-head">
+        <h2 id="modaleSocioNome" class="socio-modal-title">
+          <span>👤</span>
+          <span id="txtNomeSocio">Scheda Anagrafica Socio</span>
+        </h2>
+        <button type="button" class="socio-modal-close" id="btnChiudiModaleSocio" aria-label="Chiudi">&times;</button>
+      </div>
+
+      <div class="socio-modal-body">
+        <div class="socio-grid-2">
+          <!-- Card Anagrafica -->
+          <div class="socio-card">
+            <h3 class="socio-card-title">📌 Dati Personali</h3>
+            <div class="socio-prop"><span class="socio-prop-label">Cognome e Nome</span><span id="dtlNomeCompleto" class="socio-prop-val">—</span></div>
+            <div class="socio-prop"><span class="socio-prop-label">Codice Fiscale</span><span id="dtlCodiceFiscale" class="socio-prop-val"><code>—</code></span></div>
+            <div class="socio-prop"><span class="socio-prop-label">Data di Nascita</span><span id="dtlDataNascita" class="socio-prop-val">—</span></div>
+            <div class="socio-prop"><span class="socio-prop-label">Luogo di Nascita</span><span id="dtlLuogoNascita" class="socio-prop-val">—</span></div>
+            <div class="socio-prop"><span class="socio-prop-label">Residenza</span><span id="dtlResidenza" class="socio-prop-val">—</span></div>
+            <div class="socio-prop"><span class="socio-prop-label">Email</span><span id="dtlEmail" class="socio-prop-val">—</span></div>
+            <div class="socio-prop"><span class="socio-prop-label">Telefono</span><span id="dtlTelefono" class="socio-prop-val">—</span></div>
+          </div>
+
+          <!-- Card Delibera & Sociale -->
+          <div class="socio-card">
+            <h3 class="socio-card-title">📜 Inquadramento & Delibera</h3>
+            <div class="socio-prop"><span class="socio-prop-label">Numero Tessera</span><span id="dtlNumeroTessera" class="socio-prop-val" style="color:${primaryColor};font-weight:800">—</span></div>
+            <div class="socio-prop"><span class="socio-prop-label">Categoria Socio</span><span id="dtlCategoria" class="socio-prop-val">—</span></div>
+            <div class="socio-prop"><span class="socio-prop-label">Data Delibera</span><span id="dtlDataDelibera" class="socio-prop-val">—</span></div>
+            <div class="socio-prop"><span class="socio-prop-label">Verbale CD</span><span id="dtlNumeroVerbale" class="socio-prop-val">—</span></div>
+            <div class="socio-prop"><span class="socio-prop-label">Stato Ammissione</span><span id="dtlStato" class="socio-prop-val" style="color:#34d399">Approvato / Attivo</span></div>
+            <div class="socio-prop"><span class="socio-prop-label">Data Iscrizione Web</span><span id="dtlCreatedAt" class="socio-prop-val">—</span></div>
+          </div>
+        </div>
+
+        <!-- Sezione Tutore Legale (visibile per minori) -->
+        <div id="boxTutoreSezione" class="socio-card" style="display:none">
+          <h3 class="socio-card-title">🛡️ Tutore Legale / Esercente Responsabilità Genitoriale</h3>
+          <div class="socio-grid-2">
+            <div>
+              <div class="socio-prop"><span class="socio-prop-label">Nominativo Tutore</span><span id="dtlTutoreNome" class="socio-prop-val">—</span></div>
+              <div class="socio-prop"><span class="socio-prop-label">Codice Fiscale</span><span id="dtlTutoreCf" class="socio-prop-val"><code>—</code></span></div>
+              <div class="socio-prop"><span class="socio-prop-label">Parentela</span><span id="dtlTutoreParentela" class="socio-prop-val">—</span></div>
+            </div>
+            <div>
+              <div class="socio-prop"><span class="socio-prop-label">Telefono Tutore</span><span id="dtlTutoreTel" class="socio-prop-val">—</span></div>
+              <div class="socio-prop"><span class="socio-prop-label">Email Tutore</span><span id="dtlTutoreEmail" class="socio-prop-val">—</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Privacy & Note -->
+        <div class="socio-card">
+          <h3 class="socio-card-title">⚖️ Consensi Normativi & Note</h3>
+          <div class="socio-grid-2">
+            <div>
+              <div class="socio-prop"><span class="socio-prop-label">Accettazione Statuto APS</span><span class="socio-prop-val" style="color:#34d399">✓ Confermato</span></div>
+              <div class="socio-prop"><span class="socio-prop-label">Informativa Privacy GDPR</span><span class="socio-prop-val" style="color:#34d399">✓ Acconsentito</span></div>
+            </div>
+            <div>
+              <div class="socio-prop"><span class="socio-prop-label">Liberatoria Foto / Video</span><span id="dtlLiberatoriaFoto" class="socio-prop-val">✓ Acconsentito</span></div>
+              <div class="socio-prop"><span class="socio-prop-label">Note Interne</span><span id="dtlNoteInterne" class="socio-prop-val">—</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="socio-modal-foot">
+        <div class="socio-actions-left">
+          <button type="button" class="libro-btn libro-btn-primary" id="btnStampaTesseraSocio">🖨️ Stampa Tessera Cartacea</button>
+        </div>
+        <div class="socio-actions-right">
+          <!-- Form Annulla Delibera -->
+          <form id="formAnnullaDelibera" method="POST" action="/admin/annulla-delibera-socio" style="margin:0" onsubmit="return confirm('Sei sicuro di voler REVOCARE la delibera di questo socio?\\n\\nIl socio verrà rimosso dal Libro Soci e tornerà nella lista delle domande in attesa della Sezione 1.1.');">
+            <input type="hidden" name="socio_id" id="inpAnnullaSocioId" value="">
+            <button type="submit" class="libro-btn libro-btn-warning">↩️ Annulla Delibera</button>
+          </form>
+
+          <!-- Form Elimina Socio Definitivo -->
+          <form id="formEliminaSocio" method="POST" action="/admin/elimina-socio" style="margin:0" onsubmit="return confirm('ATTENZIONE! Azione irreversibile.\\n\\nVuoi cancellare definitivamente questo socio dal database D1?');">
+            <input type="hidden" name="socio_id" id="inpEliminaSocioId" value="">
+            <button type="submit" class="libro-btn libro-btn-danger">🗑️ Elimina Socio</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE ANTEPRIMA TESSERA CARTACEA -->
+  <div id="anteprimaTesseraModal" class="socio-modal-backdrop">
+    <div class="tessera-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+        <h3 style="margin:0;color:#fff;font-size:1.1rem">Anteprima Tessera Associativa</h3>
+        <button type="button" class="socio-modal-close" id="btnChiudiAnteprimaTessera">&times;</button>
+      </div>
+
+      <div id="areaStampaTessera">
+        <div class="tessera-card-printable">
+          <div class="tessera-card-head">
+            <div>
+              <div class="tessera-logo-title">${escapeHtml(nomeAps)}</div>
+              <div style="font-size:.7rem;color:#94a3b8">Associazione di Promozione Sociale</div>
+            </div>
+            <div class="tessera-anno">${annoCorrente}</div>
+          </div>
+          <div>
+            <div id="cardNomeSocio" class="tessera-socio-name">COGNOME NOME</div>
+            <div id="cardCfSocio" class="tessera-cf">RSSMRA80A01H501U</div>
+          </div>
+          <div class="tessera-card-foot">
+            <div>
+              <div style="font-size:.65rem;text-transform:uppercase;color:#94a3b8">Tessera N.</div>
+              <div id="cardNumTessera" class="tessera-num">2026-0001</div>
+            </div>
+            <div class="tessera-uilt">
+              Aderente U.I.L.T.<br>
+              Valida fino al 31/12/${annoCorrente}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:1.2rem;display:flex;justify-content:flex-end;gap:.7rem">
+        <button type="button" class="libro-btn" id="btnAnnullaStampaTessera">Chiudi</button>
+        <button type="button" class="libro-btn libro-btn-primary" onclick="window.print()">🖨️ Stampa Ora</button>
+      </div>
+    </div>
+  </div>
 
   <script type="application/json" id="datiLibroSoci">${datiJson}</script>
   <script>
@@ -126,6 +327,18 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
       var filtro = document.getElementById('filtroTipoLibroSoci');
       var tbody = document.getElementById('righeLibroSoci');
       var stato = document.getElementById('statoLibroSoci');
+
+      // Modale Socio
+      var modaleBackdrop = document.getElementById('modaleSocioBackdrop');
+      var btnChiudiModale = document.getElementById('btnChiudiModaleSocio');
+      var socioSelezionato = null;
+
+      // Modale Tessera
+      var tesseraModal = document.getElementById('anteprimaTesseraModal');
+      var btnStampaTessera = document.getElementById('btnStampaTesseraSocio');
+      var btnChiudiTessera = document.getElementById('btnChiudiAnteprimaTessera');
+      var btnAnnullaStampa = document.getElementById('btnAnnullaStampaTessera');
+
       var escape = function(v) { return String(v == null ? '' : v).replace(/[&<>\"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]; }); };
       var minore = function(s) { return !!(s.tutore_id || s.tutore_nome || String(s.tipo_socio || '').toLowerCase() === 'minore'); };
       var tipo = function(s) {
@@ -134,10 +347,81 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
         if (raw.toLowerCase().indexOf('sosten') !== -1) return 'Sostenitore';
         return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : 'Ordinario';
       };
-      var data = function(s) {
-        var v = String(s.data_delibera || s.data_ammissione || s.created_at || '').slice(0,10);
-        var p = v.split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : v;
+      var data = function(v) {
+        if (!v) return '';
+        var s = String(v).slice(0,10);
+        var p = s.split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : s;
       };
+
+      function apriFascicolo(s) {
+        socioSelezionato = s;
+        var nomeComp = [s.cognome, s.nome].filter(Boolean).join(' ') || 'Nominativo sconosciuto';
+        var cat = tipo(s);
+        var tessera = s.numero_tessera_aps || s.numero_tessera || '—';
+
+        document.getElementById('txtNomeSocio').textContent = nomeComp;
+        document.getElementById('dtlNomeCompleto').textContent = nomeComp;
+        document.getElementById('dtlCodiceFiscale').textContent = s.codice_fiscale || '—';
+        document.getElementById('dtlDataNascita').textContent = data(s.data_nascita) || '—';
+        document.getElementById('dtlLuogoNascita').textContent = s.luogo_nascita || '—';
+        document.getElementById('dtlResidenza').textContent = s.residenza_indirizzo || '—';
+        document.getElementById('dtlEmail').textContent = s.email || '—';
+        document.getElementById('dtlTelefono').textContent = s.telefono || '—';
+
+        document.getElementById('dtlNumeroTessera').textContent = tessera;
+        document.getElementById('dtlCategoria').textContent = cat;
+        document.getElementById('dtlDataDelibera').textContent = data(s.data_delibera || s.data_ammissione) || '—';
+        document.getElementById('dtlNumeroVerbale').textContent = s.numero_verbale ? ('Verbale n. ' + s.numero_verbale) : '—';
+        document.getElementById('dtlCreatedAt').textContent = data(s.created_at) || '—';
+        document.getElementById('dtlNoteInterne').textContent = s.note_interne || 'Nessuna nota presente';
+
+        // Tutore
+        var boxTutore = document.getElementById('boxTutoreSezione');
+        if (minore(s)) {
+          boxTutore.style.display = 'block';
+          var nomeTut = [s.tutore_cognome, s.tutore_nome].filter(Boolean).join(' ') || '—';
+          document.getElementById('dtlTutoreNome').textContent = nomeTut;
+          document.getElementById('dtlTutoreCf').textContent = s.tutore_codice_fiscale || '—';
+          document.getElementById('dtlTutoreParentela').textContent = s.tutore_grado_parentela || 'Genitore / Tutore';
+          document.getElementById('dtlTutoreTel').textContent = s.tutore_telefono || '—';
+          document.getElementById('dtlTutoreEmail').textContent = s.tutore_email || '—';
+        } else {
+          boxTutore.style.display = 'none';
+        }
+
+        // Hidden input per forms annulla ed elimina
+        document.getElementById('inpAnnullaSocioId').value = s.id;
+        document.getElementById('inpEliminaSocioId').value = s.id;
+
+        modaleBackdrop.classList.add('open');
+      }
+
+      function chiudiFascicolo() {
+        modaleBackdrop.classList.remove('open');
+      }
+
+      btnChiudiModale.addEventListener('click', chiudiFascicolo);
+      modaleBackdrop.addEventListener('click', function(e) {
+        if (e.target === modaleBackdrop) chiudiFascicolo();
+      });
+
+      // Gestione Tessera
+      btnStampaTessera.addEventListener('click', function() {
+        if (!socioSelezionato) return;
+        var s = socioSelezionato;
+        var nomeComp = [s.cognome, s.nome].filter(Boolean).join(' ') || 'NOMINATIVO';
+        document.getElementById('cardNomeSocio').textContent = nomeComp.toUpperCase();
+        document.getElementById('cardCfSocio').textContent = (s.codice_fiscale || '').toUpperCase();
+        document.getElementById('cardNumTessera').textContent = s.numero_tessera_aps || s.numero_tessera || '—';
+        tesseraModal.classList.add('open');
+      });
+
+      btnChiudiTessera.addEventListener('click', function() { tesseraModal.classList.remove('open'); });
+      btnAnnullaStampa.addEventListener('click', function() { tesseraModal.classList.remove('open'); });
+      tesseraModal.addEventListener('click', function(e) {
+        if (e.target === tesseraModal) tesseraModal.classList.remove('open');
+      });
+
       function mostra() {
         var q = (ricerca.value || '').trim().toLowerCase();
         var cat = filtro.value;
@@ -147,25 +431,47 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
           var catOk = cat === 'tutti' || t.indexOf(cat) !== -1;
           return catOk && (!q || testo.indexOf(q) !== -1);
         });
+
         tbody.innerHTML = righe.map(function(s) {
           var nome = [s.cognome, s.nome].filter(Boolean).join(' ') || 'Nominativo non disponibile';
           var tessera = s.numero_tessera_aps || s.numero_tessera || '—';
           var tutore = [s.tutore_cognome, s.tutore_nome].filter(Boolean).join(' ') || '—';
-          return '<tr><td><strong>' + escape(tessera) + '</strong></td>' +
+          var catLabel = tipo(s);
+          var badgeClass = 'libro-badge';
+          if (catLabel === 'Minore') badgeClass += ' libro-badge-minore';
+          if (catLabel === 'Sostenitore') badgeClass += ' libro-badge-sostenitore';
+
+          return '<tr data-socio-id="' + s.id + '">' +
+            '<td><strong style="color:${primaryColor}">' + escape(tessera) + '</strong></td>' +
             '<td><div class="libro-name">' + escape(nome) + '</div><div class="libro-muted">' + escape(s.email || '') + '</div></td>' +
-            '<td><span class="libro-badge">' + escape(tipo(s)) + '</span></td>' +
+            '<td><span class="' + badgeClass + '">' + escape(catLabel) + '</span></td>' +
             '<td><code>' + escape(s.codice_fiscale || '—') + '</code></td>' +
-            '<td>' + escape(data(s) || '—') + '</td>' +
+            '<td>' + escape(data(s.data_delibera || s.data_ammissione || s.created_at) || '—') + '</td>' +
             '<td>' + escape(s.numero_verbale || '—') + '</td>' +
-            '<td>' + escape(tutore) + '</td></tr>';
+            '<td>' + escape(tutore) + '</td>' +
+            '<td><button type="button" class="libro-btn" style="padding:.3rem .6rem;font-size:.78rem">Apri 🔍</button></td>' +
+            '</tr>';
         }).join('');
+
+        // Event listener per apertura riga
+        var trs = tbody.querySelectorAll('tr[data-socio-id]');
+        trs.forEach(function(tr) {
+          tr.addEventListener('click', function() {
+            var id = this.getAttribute('data-socio-id');
+            var s = dati.find(function(item) { return String(item.id) === String(id); });
+            if (s) apriFascicolo(s);
+          });
+        });
+
         if (!righe.length) {
-          tbody.innerHTML = '<tr><td colspan="7"><div class="libro-empty"><strong>' + (dati.length ? 'Nessun socio corrisponde alla ricerca' : (document.querySelector('.libro-db-error') ? 'Dati non disponibili' : 'Nessun socio approvato trovato')) + '</strong>' + (dati.length ? 'Prova a cambiare il testo o la categoria.' : (document.querySelector('.libro-db-error') ? 'La lettura del database non è riuscita; riprova dopo aver verificato il servizio.' : 'Le domande ancora in attesa non vengono mostrate qui.')) + '</div></td></tr>';
+          tbody.innerHTML = '<tr><td colspan="8"><div class="libro-empty"><strong>' + (dati.length ? 'Nessun socio corrisponde alla ricerca' : 'Nessun socio approvato trovato') + '</strong>' + (dati.length ? 'Prova a cambiare il testo o la categoria.' : 'Le domande ancora in attesa non vengono mostrate qui.') + '</div></td></tr>';
         }
         stato.textContent = 'Soci visualizzati: ' + righe.length + ' di ' + dati.length;
       }
+
       ricerca.addEventListener('input', mostra);
       filtro.addEventListener('change', mostra);
+
       document.getElementById('esportaLibroSoci').addEventListener('click', function() {
         var q = (ricerca.value || '').trim().toLowerCase();
         var cat = filtro.value;
@@ -176,13 +482,27 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
         });
         var campi = ['Numero tessera','Cognome','Nome','Categoria','Codice fiscale','Data ammissione','Numero verbale','Email','Telefono','Tutore'];
         var csvCell = function(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
-        var csv = [campi].concat(righe.map(function(s) { return [s.numero_tessera_aps || s.numero_tessera || '', s.cognome || '', s.nome || '', tipo(s), s.codice_fiscale || '', data(s), s.numero_verbale || '', s.email || '', s.telefono || '', [s.tutore_cognome, s.tutore_nome].filter(Boolean).join(' ')]; })).map(function(r) { return r.map(csvCell).join(';'); }).join('\\r\\n');
-        var blob = new Blob(['\\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
+        var csv = [campi].concat(righe.map(function(s) {
+          return [
+            s.numero_tessera_aps || s.numero_tessera || '',
+            s.cognome || '',
+            s.nome || '',
+            tipo(s),
+            s.codice_fiscale || '',
+            data(s.data_delibera || s.data_ammissione || s.created_at),
+            s.numero_verbale || '',
+            s.email || '',
+            s.telefono || '',
+            [s.tutore_cognome, s.tutore_nome].filter(Boolean).join(' ')
+          ];
+        })).map(function(r) { return r.map(csvCell).join(';'); }).join('\r\n');
+        var blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
         var link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
         link.download = 'libro-soci-' + new Date().toISOString().slice(0,10) + '.csv';
         document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(link.href);
       });
+
       mostra();
     })();
   </script>`;
