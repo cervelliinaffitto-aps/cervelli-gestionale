@@ -1,0 +1,402 @@
+// src/area1-soci/1-5-tessere-quote.js
+// Sezione 1.5 - Tessere APS, Quote Sociali & UILT
+// Modulo isolato: crea da solo la tabella quote_sociali (una quota per socio per anno sociale) e registra anche la quota incassata in delibera.
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[c]);
+}
+
+function oggiIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function euro(n) {
+  return Number(n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
+}
+
+function leggiQuote(settings) {
+  let lista = [
+    { nome: 'Ordinaria', importo: settings.quota_ordinaria || '10.00' },
+    { nome: 'Minori / Lab', importo: settings.quota_ridotta || '5.00' },
+    { nome: 'Sostenitore', importo: settings.quota_sostenitore || '25.00' }
+  ];
+  try {
+    const p = typeof settings.quote_predefinite_json === 'string' ? JSON.parse(settings.quote_predefinite_json) : settings.quote_predefinite_json;
+    if (Array.isArray(p) && p.length) lista = p;
+  } catch (_) {}
+  return lista;
+}
+
+export async function ensureQuoteTable(env) {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS quote_sociali (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      socio_id INTEGER NOT NULL,
+      anno INTEGER NOT NULL,
+      categoria TEXT,
+      importo REAL NOT NULL DEFAULT 0,
+      metodo TEXT,
+      data_versamento TEXT,
+      numero_ricevuta TEXT,
+      tessera_uilt TEXT,
+      note TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(socio_id, anno)
+    )
+  `).run();
+}
+
+async function salvaQuota(env, v) {
+  await env.DB.prepare(`
+    INSERT INTO quote_sociali (socio_id, anno, categoria, importo, metodo, data_versamento, numero_ricevuta, tessera_uilt, note)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(socio_id, anno) DO UPDATE SET categoria = excluded.categoria, importo = excluded.importo, metodo = excluded.metodo,
+      data_versamento = excluded.data_versamento, numero_ricevuta = excluded.numero_ricevuta, tessera_uilt = excluded.tessera_uilt,
+      note = excluded.note, updated_at = CURRENT_TIMESTAMP
+  `).bind(v.socio_id, v.anno, v.categoria, v.importo, v.metodo, v.data_versamento, v.numero_ricevuta, v.tessera_uilt, v.note).run();
+}
+
+// Chiamata dalla rotta di delibera (Sezione 1.1): la quota incassata all'ammissione diventa la quota dell'anno della delibera.
+export async function registraQuotaDaDelibera(env, socioId, formData) {
+  try {
+    await ensureQuoteTable(env);
+    const g = (k) => (formData.get(k) || '').toString().trim();
+    const data = g('data_delibera') || oggiIso();
+    const importo = parseFloat(g('quota_versata').replace(',', '.'));
+    if (!socioId || isNaN(importo)) return;
+    await salvaQuota(env, {
+      socio_id: socioId, anno: parseInt(data.slice(0, 4), 10) || new Date().getFullYear(), categoria: g('categoria_quota') || null,
+      importo, metodo: g('metodo_pagamento') || null, data_versamento: data, numero_ricevuta: null, tessera_uilt: null,
+      note: g('note_delibera') || 'Quota versata in sede di ammissione'
+    });
+  } catch (err) {
+    console.error('Quota della delibera non registrata:', err);
+  }
+}
+
+export async function loadTessereQuoteView(env, settings = {}, url) {
+  const annoCorrente = new Date().getFullYear();
+  const anno = parseInt(url.searchParams.get('anno') || annoCorrente, 10) || annoCorrente;
+  const msg = url.searchParams.get('msg') || '';
+  let soci = [];
+  let quote = [];
+  let errore = '';
+  try { await ensureQuoteTable(env); } catch (e) { console.error(e); }
+  try {
+    const r = await env.DB.prepare(`SELECT * FROM soci WHERE LOWER(COALESCE(stato_richiesta, '')) IN ('approvato', 'attivo') ORDER BY cognome COLLATE NOCASE, nome COLLATE NOCASE`).all();
+    soci = r.results || [];
+  } catch (err) {
+    console.error('Lettura soci per 1.5 non riuscita:', err);
+    errore = 'errore_db';
+  }
+  try {
+    const r = await env.DB.prepare('SELECT * FROM quote_sociali WHERE anno = ?').bind(anno).all();
+    quote = r.results || [];
+  } catch (err) {
+    console.error('Lettura quote_sociali non riuscita:', err);
+  }
+  return renderTessereQuoteView(soci, quote, settings, anno, errore || msg);
+}
+
+export async function handleTessereQuotePost(request, env, url) {
+  const f = await request.formData();
+  const g = (k) => (f.get(k) || '').toString().trim();
+  const anno = parseInt(g('anno'), 10) || new Date().getFullYear();
+  const back = (m) => Response.redirect(`${url.origin}/admin?view=1-5&anno=${anno}&msg=${m}`, 302);
+  try {
+    await ensureQuoteTable(env);
+    const socioId = g('socio_id');
+    if (!socioId) return back('errore_azione');
+
+    if (url.pathname === '/admin/quote/salva') {
+      const importo = parseFloat(g('importo').replace(',', '.'));
+      if (isNaN(importo)) return back('importo_mancante');
+      await salvaQuota(env, {
+        socio_id: socioId, anno, categoria: g('categoria') || null, importo, metodo: g('metodo') || null,
+        data_versamento: g('data_versamento') || oggiIso(), numero_ricevuta: g('numero_ricevuta') || null,
+        tessera_uilt: g('tessera_uilt') || null, note: g('note') || null
+      });
+      return back('salvato_ok');
+    }
+
+    if (url.pathname === '/admin/quote/elimina') {
+      await env.DB.prepare('DELETE FROM quote_sociali WHERE socio_id = ? AND anno = ?').bind(socioId, anno).run();
+      return back('eliminato_ok');
+    }
+
+    return back('errore_azione');
+  } catch (err) {
+    console.error('Errore azione Tessere & Quote:', err);
+    return back('errore_azione');
+  }
+}
+
+export function renderTessereQuoteView(soci = [], quote = [], settings = {}, anno = new Date().getFullYear(), msg = '') {
+  const colore = settings.colore_area_1 || '#1E40AF';
+  const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
+  const listaQuote = leggiQuote(settings);
+  const prefisso = settings.tessera_prefisso !== undefined ? settings.tessera_prefisso : '';
+  const cifre = parseInt(settings.tessera_cifre || '3', 10);
+  const prossimo = parseInt(settings.tessera_prossimo_num || '1', 10);
+  const annoCorrente = new Date().getFullYear();
+
+  const quotaDi = (id) => quote.find(q => String(q.socio_id) === String(id));
+  // Conta solo i soci già ammessi entro l'anno visualizzato
+  const sociAnno = soci.filter(s => {
+    const a = parseInt(String(s.data_delibera || '').slice(0, 4), 10);
+    return !a || a <= anno;
+  });
+  const versate = sociAnno.filter(s => quotaDi(s.id));
+  const daVersare = sociAnno.length - versate.length;
+  const totale = versate.reduce((t, s) => t + Number(quotaDi(s.id).importo || 0), 0);
+  const perMetodo = {};
+  versate.forEach(s => { const q = quotaDi(s.id); const m = q.metodo || 'Non indicato'; perMetodo[m] = (perMetodo[m] || 0) + Number(q.importo || 0); });
+  const dettaglioMetodi = Object.keys(perMetodo).map(m => `${esc(m)} ${euro(perMetodo[m])}`).join(' · ') || 'Nessun incasso';
+
+  const messaggi = {
+    salvato_ok: ['Quota registrata.', '#10b981'],
+    eliminato_ok: ['Quota annullata.', '#f59e0b'],
+    importo_mancante: ["Indica l'importo versato.", '#ef4444'],
+    errore_azione: ['Operazione non riuscita. Riprova.', '#ef4444'],
+    errore_db: ['Impossibile leggere i soci da D1.', '#ef4444']
+  };
+  const avviso = messaggi[msg]
+    ? `<div style="background:${messaggi[msg][1]}1f;border:1px solid ${messaggi[msg][1]}66;color:#f4f4f5;padding:0.75rem 1rem;border-radius:8px;margin-bottom:1.25rem;font-size:0.88rem;">${messaggi[msg][0]}</div>`
+    : '';
+
+  const righe = sociAnno.map(s => {
+    const q = quotaDi(s.id);
+    const nome = `${s.cognome || ''} ${s.nome || ''}`.trim();
+    const cerca = `${nome} ${s.codice_fiscale || ''} ${s.numero_tessera_aps || ''} ${q && q.tessera_uilt ? q.tessera_uilt : ''}`.toLowerCase();
+    const stato = q
+      ? `<span style="font-size:0.72rem;font-weight:600;color:#10b981;background:#10b9811f;border:1px solid #10b98155;padding:2px 8px;border-radius:999px;">Versata ${euro(q.importo)}</span>`
+      : `<span style="font-size:0.72rem;font-weight:600;color:#ef4444;background:#ef44441f;border:1px solid #ef444455;padding:2px 8px;border-radius:999px;">Da versare</span>`;
+    return `
+      <tr class="tq-row" data-stato="${q ? 'versate' : 'daversare'}" data-cerca="${esc(cerca)}" onclick="tqApri(${s.id})" style="border-bottom:1px solid #1e2029;cursor:pointer;">
+        <td style="padding:0.7rem;font-weight:700;color:${colore};">${esc(s.numero_tessera_aps || '—')}</td>
+        <td style="padding:0.7rem;"><div style="font-weight:600;color:#f4f4f5;">${esc(nome)}</div><div style="font-size:0.75rem;color:#71717a;">${esc(s.codice_fiscale || '')}</div></td>
+        <td style="padding:0.7rem;">${stato}</td>
+        <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q ? esc(q.metodo || '—') : '—'}</td>
+        <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q && q.data_versamento ? esc(String(q.data_versamento).slice(8, 10) + '/' + String(q.data_versamento).slice(5, 7) + '/' + String(q.data_versamento).slice(0, 4)) : '—'}</td>
+        <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q && q.tessera_uilt ? esc(q.tessera_uilt) : '<span style="color:#71717a;">—</span>'}</td>
+      </tr>`;
+  }).join('');
+
+  const chipQuote = listaQuote.map(q => `<button type="button" class="tq-chip tq-chip-quota" data-nome="${esc(q.nome)}" data-importo="${esc(q.importo)}" onclick="tqScegliQuota(this)">${esc(q.nome)} · ${euro(String(q.importo).replace(',', '.'))}</button>`).join('');
+  const chipMetodi = ['Contanti', 'Bonifico', 'POS'].map(m => `<button type="button" class="tq-chip tq-chip-metodo" data-metodo="${m}" onclick="tqScegliMetodo(this)">${m}</button>`).join('');
+  const anni = [annoCorrente - 1, annoCorrente, annoCorrente + 1];
+  const datiJson = JSON.stringify({ soci: sociAnno, quote, anno, nomeAps }).replace(/</g, '\\u003c');
+
+  return `
+  <style>
+    .tq-btn { background:#181922; border:1px solid #272a37; color:#e4e4e7; padding:0.45rem 0.85rem; border-radius:6px; font-size:0.8rem; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:0.35rem; }
+    .tq-btn:hover { border-color:${colore}; }
+    .tq-btn-primary { background:${colore}; border-color:${colore}; color:#fff; }
+    .tq-btn-danger:hover { border-color:#ef4444; color:#fca5a5; }
+    .tq-input { background:#0d0e13; border:1px solid #272a37; color:#f4f4f5; padding:0.55rem 0.65rem; border-radius:6px; font-size:0.86rem; font-family:inherit; width:100%; box-sizing:border-box; }
+    .tq-input:focus { outline:none; border-color:${colore}; }
+    .tq-tab { background:transparent; border:1px solid #272a37; color:#a1a1aa; padding:0.45rem 0.9rem; border-radius:999px; font-size:0.8rem; cursor:pointer; text-decoration:none; }
+    .tq-tab.attivo { background:${colore}22; border-color:${colore}; color:#f4f4f5; }
+    .tq-chip { background:#0d0e13; border:1px solid #272a37; color:#d4d4d8; padding:0.45rem 0.8rem; border-radius:999px; font-size:0.8rem; cursor:pointer; }
+    .tq-chip.attivo { background:${colore}; border-color:${colore}; color:#fff; }
+    .tq-row:hover { background:#15161d; }
+    .tq-lab { display:flex; flex-direction:column; gap:0.3rem; font-size:0.78rem; color:#a1a1aa; }
+    .tq-modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:1000; align-items:flex-start; justify-content:center; padding:2rem 1rem; overflow-y:auto; }
+    .tq-modal.aperto { display:flex; }
+    .tq-box { background:#13141b; border:1px solid #272a37; border-radius:12px; width:100%; max-width:640px; padding:1.5rem; }
+    .tq-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:0.75rem; }
+    .tq-card { background:#13141b; border:1px solid #272a37; border-radius:10px; padding:1rem; }
+    @media print {
+      body * { visibility:hidden !important; }
+      #tq-stampa, #tq-stampa * { visibility:visible !important; }
+      #tq-stampa { position:absolute; left:0; top:0; width:100%; color:#000; background:#fff; padding:1cm; }
+    }
+  </style>
+
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem;">
+    <div>
+      <h1 style="font-family:'Outfit',sans-serif;color:#f4f4f5;font-size:1.5rem;margin:0 0 0.3rem;">1.5 Tessere APS, Quote Sociali &amp; UILT</h1>
+      <p style="color:#71717a;font-size:0.88rem;margin:0;">Quota associativa per anno sociale, metodo di pagamento, ricevuta e numero tessera UILT di ogni socio.</p>
+    </div>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+      <button type="button" class="tq-btn" onclick="tqCsv()">⬇️ Esporta CSV</button>
+      <a class="tq-btn" href="/admin?view=1-1">⚙️ Regole Tessere &amp; Quote Predefinite</a>
+    </div>
+  </div>
+
+  ${avviso}
+
+  <div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:1rem;flex-wrap:wrap;">
+    <span style="font-size:0.8rem;color:#71717a;margin-right:0.25rem;">Anno sociale</span>
+    ${anni.map(a => `<a class="tq-tab ${a === anno ? 'attivo' : ''}" href="/admin?view=1-5&anno=${a}">${a}</a>`).join('')}
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.75rem;margin-bottom:1rem;">
+    <div class="tq-card"><div style="font-size:0.75rem;color:#71717a;">Soci attivi ${anno}</div><div style="font-size:1.6rem;font-weight:700;color:#f4f4f5;">${sociAnno.length}</div></div>
+    <div class="tq-card"><div style="font-size:0.75rem;color:#71717a;">Quote versate</div><div style="font-size:1.6rem;font-weight:700;color:#10b981;">${versate.length}</div></div>
+    <div class="tq-card"><div style="font-size:0.75rem;color:#71717a;">Da versare</div><div style="font-size:1.6rem;font-weight:700;color:${daVersare ? '#ef4444' : '#10b981'};">${daVersare}</div></div>
+    <div class="tq-card"><div style="font-size:0.75rem;color:#71717a;">Incassato</div><div style="font-size:1.6rem;font-weight:700;color:#f4f4f5;">${euro(totale)}</div><div style="font-size:0.72rem;color:#71717a;margin-top:0.2rem;">${dettaglioMetodi}</div></div>
+  </div>
+
+  <div class="tq-card" style="margin-bottom:1rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:center;font-size:0.82rem;color:#a1a1aa;">
+    <span>Prossima tessera: <b style="color:${colore};">${esc(prefisso + String(prossimo).padStart(cifre, '0'))}</b></span>
+    <span>Quote predefinite: ${listaQuote.map(q => `<b style="color:#e4e4e7;">${esc(q.nome)}</b> ${euro(String(q.importo).replace(',', '.'))}`).join(' · ')}</span>
+  </div>
+
+  <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem;">
+    <button type="button" class="tq-tab attivo" onclick="tqFiltra('tutti', this)">Tutti</button>
+    <button type="button" class="tq-tab" onclick="tqFiltra('daversare', this)">Da versare</button>
+    <button type="button" class="tq-tab" onclick="tqFiltra('versate', this)">Versate</button>
+    <input type="search" id="tq-cerca" class="tq-input" placeholder="Cerca socio, codice fiscale o tessera…" oninput="tqApplica()" style="max-width:280px;margin-left:auto;">
+  </div>
+
+  <div style="background:#13141b;border:1px solid #272a37;border-radius:10px;overflow-x:auto;">
+    <table style="width:100%;border-collapse:collapse;min-width:720px;">
+      <thead><tr style="text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:0.04em;color:#71717a;border-bottom:1px solid #272a37;">
+        <th style="padding:0.7rem;">Tessera APS</th><th style="padding:0.7rem;">Socio</th><th style="padding:0.7rem;">Quota ${anno}</th><th style="padding:0.7rem;">Metodo</th><th style="padding:0.7rem;">Data</th><th style="padding:0.7rem;">Tessera UILT</th>
+      </tr></thead>
+      <tbody>${righe}</tbody>
+    </table>
+    <div id="tq-vuoto" style="display:${sociAnno.length ? 'none' : 'block'};padding:2rem;text-align:center;color:#71717a;font-size:0.88rem;">${sociAnno.length ? 'Nessun socio corrisponde al filtro.' : 'Nessun socio attivo per questo anno.'}</div>
+  </div>
+
+  <div class="tq-modal" id="tq-modal" onclick="if(event.target===this)tqChiudi()">
+    <div class="tq-box">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-bottom:1rem;">
+        <div>
+          <h2 id="tq-titolo" style="font-family:'Outfit',sans-serif;color:#f4f4f5;font-size:1.2rem;margin:0;"></h2>
+          <div id="tq-sotto" style="font-size:0.8rem;color:#71717a;margin-top:0.25rem;"></div>
+        </div>
+        <button type="button" class="tq-btn" onclick="tqChiudi()">✕</button>
+      </div>
+      <form method="POST" action="/admin/quote/salva" id="tq-form">
+        <input type="hidden" name="socio_id" id="tq-socio">
+        <input type="hidden" name="anno" value="${anno}">
+        <input type="hidden" name="categoria" id="tq-categoria">
+        <input type="hidden" name="metodo" id="tq-metodo">
+        <div class="tq-lab" style="margin-bottom:0.75rem;">Quota<div style="display:flex;gap:0.4rem;flex-wrap:wrap;">${chipQuote}</div></div>
+        <div class="tq-grid">
+          <label class="tq-lab">Importo versato (€)<input class="tq-input" name="importo" id="tq-importo" inputmode="decimal" required></label>
+          <label class="tq-lab">Data versamento<input class="tq-input" type="date" name="data_versamento" id="tq-data"></label>
+        </div>
+        <div class="tq-lab" style="margin:0.75rem 0;">Metodo di pagamento<div style="display:flex;gap:0.4rem;flex-wrap:wrap;">${chipMetodi}</div></div>
+        <div class="tq-grid">
+          <label class="tq-lab">N. ricevuta<input class="tq-input" name="numero_ricevuta" id="tq-ricevuta" placeholder="es. 12/${anno}"></label>
+          <label class="tq-lab">N. tessera UILT<input class="tq-input" name="tessera_uilt" id="tq-uilt" placeholder="Dal blocchetto UILT"></label>
+        </div>
+        <label class="tq-lab" style="margin-top:0.75rem;">Note<textarea class="tq-input" name="note" id="tq-note" rows="2"></textarea></label>
+        <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-top:1rem;flex-wrap:wrap;">
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="tq-btn tq-btn-danger" id="tq-elimina" onclick="tqElimina()">Annulla quota</button>
+            <button type="button" class="tq-btn" id="tq-stampa-btn" onclick="tqRicevuta()">🖨️ Ricevuta</button>
+          </div>
+          <button type="submit" class="tq-btn tq-btn-primary">Registra quota ${anno}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <form method="POST" action="/admin/quote/elimina" id="tq-form-elimina" style="display:none;">
+    <input type="hidden" name="socio_id" id="tq-e-socio"><input type="hidden" name="anno" value="${anno}">
+  </form>
+  <div id="tq-stampa" style="display:none;"></div>
+
+  <script>
+    (function () {
+      var D = ${datiJson};
+      var filtro = 'tutti';
+      var corrente = null;
+      function e(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+      function eur(n) { return Number(n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' }); }
+      function quota(id) { return D.quote.find(function (q) { return String(q.socio_id) === String(id); }); }
+      function attiva(sel, attr, val) {
+        document.querySelectorAll(sel).forEach(function (b) { b.classList.toggle('attivo', b.getAttribute(attr) === val); });
+      }
+
+      window.tqFiltra = function (f, btn) {
+        filtro = f;
+        btn.parentNode.querySelectorAll('.tq-tab').forEach(function (b) { b.classList.remove('attivo'); });
+        btn.classList.add('attivo');
+        tqApplica();
+      };
+      window.tqApplica = function () {
+        var q = (document.getElementById('tq-cerca').value || '').toLowerCase();
+        var n = 0;
+        document.querySelectorAll('.tq-row').forEach(function (r) {
+          var ok = (filtro === 'tutti' || r.dataset.stato === filtro) && r.dataset.cerca.indexOf(q) !== -1;
+          r.style.display = ok ? '' : 'none';
+          if (ok) n++;
+        });
+        if (D.soci.length) document.getElementById('tq-vuoto').style.display = n ? 'none' : 'block';
+      };
+      window.tqScegliQuota = function (b) {
+        attiva('.tq-chip-quota', 'data-nome', b.getAttribute('data-nome'));
+        document.getElementById('tq-categoria').value = b.getAttribute('data-nome');
+        document.getElementById('tq-importo').value = String(b.getAttribute('data-importo')).replace(',', '.');
+      };
+      window.tqScegliMetodo = function (b) {
+        attiva('.tq-chip-metodo', 'data-metodo', b.getAttribute('data-metodo'));
+        document.getElementById('tq-metodo').value = b.getAttribute('data-metodo');
+      };
+      window.tqApri = function (id) {
+        var s = D.soci.find(function (x) { return String(x.id) === String(id); });
+        if (!s) return;
+        corrente = s;
+        var q = quota(id) || {};
+        document.getElementById('tq-titolo').textContent = (s.cognome || '') + ' ' + (s.nome || '');
+        document.getElementById('tq-sotto').textContent = 'Tessera ' + (s.numero_tessera_aps || 'n.d.') + ' · Anno sociale ' + D.anno;
+        document.getElementById('tq-socio').value = s.id;
+        document.getElementById('tq-e-socio').value = s.id;
+        document.getElementById('tq-importo').value = q.importo != null ? q.importo : '';
+        document.getElementById('tq-data').value = q.data_versamento ? String(q.data_versamento).slice(0, 10) : new Date().toISOString().slice(0, 10);
+        document.getElementById('tq-ricevuta').value = q.numero_ricevuta || '';
+        document.getElementById('tq-uilt').value = q.tessera_uilt || '';
+        document.getElementById('tq-note').value = q.note || '';
+        document.getElementById('tq-categoria').value = q.categoria || '';
+        document.getElementById('tq-metodo').value = q.metodo || '';
+        attiva('.tq-chip-quota', 'data-nome', q.categoria || '');
+        attiva('.tq-chip-metodo', 'data-metodo', q.metodo || '');
+        document.getElementById('tq-elimina').style.display = q.socio_id ? '' : 'none';
+        document.getElementById('tq-stampa-btn').style.display = q.socio_id ? '' : 'none';
+        document.getElementById('tq-modal').classList.add('aperto');
+      };
+      window.tqChiudi = function () { document.getElementById('tq-modal').classList.remove('aperto'); };
+      window.tqElimina = function () {
+        if (!confirm('Annullare la quota registrata per questo socio?')) return;
+        document.getElementById('tq-form-elimina').submit();
+      };
+      window.tqRicevuta = function () {
+        var s = corrente; var q = s ? quota(s.id) : null;
+        if (!s || !q) return;
+        var st = document.getElementById('tq-stampa');
+        st.innerHTML = '<div style="font-family:sans-serif;max-width:15cm;border:1px solid #000;padding:1cm;">' +
+          '<h2 style="margin:0 0 6px;">' + e(D.nomeAps) + '</h2>' +
+          '<p style="margin:0 0 14px;font-size:12px;">Ricevuta n. ' + e(q.numero_ricevuta || '______') + ' del ' + e(String(q.data_versamento || '').split('-').reverse().join('/')) + '</p>' +
+          '<p style="font-size:13px;line-height:1.6;">Si dichiara di aver ricevuto da <b>' + e((s.cognome || '') + ' ' + (s.nome || '')) + '</b>' + (s.codice_fiscale ? ' (C.F. ' + e(s.codice_fiscale) + ')' : '') +
+          ' la somma di <b>' + eur(q.importo) + '</b> a titolo di quota associativa per l\\'anno sociale ' + D.anno + (q.categoria ? ' (' + e(q.categoria) + ')' : '') + ', versata tramite ' + e(q.metodo || '________') + '.</p>' +
+          '<p style="font-size:12px;">Tessera APS n. ' + e(s.numero_tessera_aps || '—') + (q.tessera_uilt ? ' · Tessera UILT n. ' + e(q.tessera_uilt) : '') + '</p>' +
+          '<p style="margin-top:1.5cm;font-size:12px;text-align:right;">Il Tesoriere ______________________</p></div>';
+        st.style.display = 'block';
+        window.print();
+        st.style.display = 'none';
+      };
+      window.tqCsv = function () {
+        var cell = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+        var righe = [['Tessera APS', 'Cognome', 'Nome', 'Codice fiscale', 'Anno', 'Categoria', 'Importo', 'Metodo', 'Data versamento', 'N. ricevuta', 'Tessera UILT', 'Note']];
+        D.soci.forEach(function (s) {
+          var q = quota(s.id) || {};
+          righe.push([s.numero_tessera_aps, s.cognome, s.nome, s.codice_fiscale, D.anno, q.categoria, q.importo != null ? String(q.importo).replace('.', ',') : '', q.metodo, q.data_versamento, q.numero_ricevuta, q.tessera_uilt, q.note]);
+        });
+        var csv = righe.map(function (r) { return r.map(cell).join(';'); }).join(String.fromCharCode(13, 10));
+        var blob = new Blob([String.fromCharCode(65279) + csv], { type: 'text/csv;charset=utf-8' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'quote-sociali-' + D.anno + '.csv';
+        a.click();
+      };
+    })();
+  </script>`;
+}
