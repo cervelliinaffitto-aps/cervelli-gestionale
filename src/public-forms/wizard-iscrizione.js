@@ -1,5 +1,6 @@
 // src/public-forms/wizard-iscrizione.js
 // Modulo pubblico Iscrizione Corsi & Laboratori (Sezione P.3 Bibbia v2.4)
+import { salvaConsensiDaWizard } from '../area1-soci/1-4-registro-minori.js';
 
 export function renderWizardIscrizione(corsoDefault) {
   return `<!DOCTYPE html>
@@ -282,7 +283,13 @@ export async function handleIscrizionePost(request, env) {
       ).bind(socioId, delegatoNome, delegatoTel).run();
     }
 
-    // Schermata di conferma
+        // 5. Consensi (Sezione 1.4)
+    await salvaConsensiDaWizard(env, socioId, formData);
+
+    // 5. Consensi (Sezione 1.4)
+    await salvaConsensiDaWizard(env, socioId, formData);
+
+// Schermata di conferma
     return new Response(`<!DOCTYPE html>
 <html lang="it">
 <head>
