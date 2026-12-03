@@ -8,6 +8,7 @@ import { renderPlaceholder, renderMacroAreaHub } from './placeholder.js';
 import { renderDomandeView } from './area1-soci/1-1-domande.js';
 import { renderLibroSociView } from './area1-soci/1-2-libro-soci.js';
 import { loadRegistroVolontariView, handleVolontariPost } from './area1-soci/1-3-registro-volontari.js';
+import { loadRegistroMinoriView, handleMinoriPost } from './area1-soci/1-4-registro-minori.js';
 import { renderAspettoBrandView } from './area5-sistema/5-2-aspetto-brand.js';
 import { renderWizardIscrizione, handleIscrizionePost } from './public-forms/wizard-iscrizione.js';
 
@@ -707,7 +708,14 @@ export default {
         }
       }
 
-            // Registro Volontari POST (Sezione 1.3)
+      // Registro Minori, Tutori & Consensi POST (Sezione 1.4)
+      if (url.pathname.startsWith('/admin/minori/') && request.method === 'POST') {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+        return handleMinoriPost(request, env, url);
+      }
+
+      // Registro Volontari POST (Sezione 1.3)
       if (url.pathname.startsWith('/admin/volontari/') && request.method === 'POST') {
         const user = await getAdminUserFromSession(request, env);
         if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
@@ -836,6 +844,8 @@ export default {
           contentHtml = renderLibroSociView(listaSoci, settings, messaggioLibro);
           } else if (view === 'volontari' || view === '1-3') {
           contentHtml = await loadRegistroVolontariView(env, settings, url.searchParams.get('msg') || '');
+          } else if (view === 'tutori' || view === '1-4') {
+          contentHtml = await loadRegistroMinoriView(env, settings, url.searchParams.get('msg') || '');
           } else if (view === 'aspetto' || view === '5-2' || view === '6-2') {
           const messaggi = {};
           if (url.searchParams.get('success')) {
