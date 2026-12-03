@@ -69,7 +69,9 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
     .libro-toolbar { background:#181920; border:1px solid #272a37; border-radius:10px; padding:.85rem; display:flex; gap:.7rem; flex-wrap:wrap; align-items:center; margin-bottom:.9rem; }
     .libro-search { flex:1; min-width:230px; background:#111218; border:1px solid #333645; border-radius:7px; color:#fff; padding:.7rem .85rem; font:inherit; font-size:.88rem; outline:none; }
     .libro-search:focus { border-color:${primaryColor}; }
-    .libro-filter { background:#111218; color:#e4e4e7; border:1px solid #333645; border-radius:7px; padding:.68rem .8rem; font:inherit; font-size:.84rem; }
+    .libro-chips { display:flex; gap:.3rem; flex-wrap:wrap; background:#111218; border:1px solid #333645; border-radius:8px; padding:.25rem; }
+    .libro-chip { background:transparent; border:none; color:#a1a1aa; padding:.45rem .9rem; border-radius:6px; font:inherit; font-size:.82rem; font-weight:600; cursor:pointer; transition:all .2s; }
+    .libro-chip.active { background:#272a37; color:#fff; }
     .libro-table-card { background:#181920; border:1px solid #272a37; border-radius:10px; overflow:hidden; }
     .libro-scroll { overflow-x:auto; }
     .libro-table { width:100%; border-collapse:collapse; text-align:left; font-size:.85rem; min-width:900px; }
@@ -158,12 +160,22 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
 
         <section class="libro-toolbar" aria-label="Ricerca e filtri">
       <input id="ricercaLibroSoci" class="libro-search" type="search" placeholder="Cerca per nome, cognome, codice fiscale o tessera…" aria-label="Cerca soci" autocomplete="off">
-      <select id="filtroTipoLibroSoci" class="libro-filter" aria-label="Filtra per categoria" autocomplete="off">
-        <option value="tutti">Tutte le categorie</option>
-        <option value="ordinario">Ordinari</option>
-        <option value="minore">Minori</option>
-        <option value="sostenitore">Sostenitori</option>
-      </select>
+      <div class="libro-chips" role="group" aria-label="Filtra per categoria">
+        <button type="button" class="libro-chip active" onclick="libroFiltra('tutti', this)">Tutti (${attivi.length})</button>
+        <button type="button" class="libro-chip" onclick="libroFiltra('ordinario', this)">Ordinari (${ordinari.length})</button>
+        <button type="button" class="libro-chip" onclick="libroFiltra('minore', this)">Minori (${minori.length})</button>
+        <button type="button" class="libro-chip" onclick="libroFiltra('sostenitore', this)">Sostenitori (${sostenitori.length})</button>
+      </div>
+      <input type="hidden" id="filtroTipoLibroSoci" value="tutti">
+      <script>
+        function libroFiltra(cat, btn) {
+          document.querySelectorAll('.libro-chip').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          var f = document.getElementById('filtroTipoLibroSoci');
+          f.value = cat;
+          f.dispatchEvent(new Event('change'));
+        }
+      </script>
     </section>
 
     <section class="libro-table-card">
