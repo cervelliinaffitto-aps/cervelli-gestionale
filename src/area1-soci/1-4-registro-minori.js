@@ -69,8 +69,7 @@ export async function loadRegistroMinoriView(env, settings = {}, msg = '') {
   try { await ensureConsensiTable(env); } catch (e) { console.error(e); }
   try {
     const res = await env.DB.prepare(`
-      SELECT s.id, s.nome, s.cognome, s.codice_fiscale, s.data_nascita, s.luogo_nascita, s.stato_ammissione, s.tipo_socio,
-             s.numero_tessera, s.tutore_id,
+            SELECT s.*, s.numero_tessera_aps AS numero_tessera, CASE WHEN LOWER(COALESCE(s.stato_richiesta, '')) IN ('approvato', 'attivo') THEN 'approvato' ELSE 'in_attesa' END AS stato_ammissione,
              t.nome AS tutore_nome, t.cognome AS tutore_cognome, t.codice_fiscale AS tutore_codice_fiscale,
              t.telefono AS tutore_telefono, t.email AS tutore_email, t.grado_parentela AS tutore_grado_parentela,
              c.consenso_statuto, c.consenso_privacy, c.consenso_foto, c.uscita_autonoma, c.modalita_raccolta, c.data_raccolta, c.note AS consensi_note
