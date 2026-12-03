@@ -122,6 +122,33 @@ export async function handleTessereQuotePost(request, env, url) {
       return back('salvato_ok');
     }
 
+    if (url.pathname === '/admin/quote/tessera') {
+      const azione = g('azione');
+      if (azione === 'annulla') {
+        const vecchio = g('numero_attuale');
+        const motivo = g('motivo') || 'non indicato';
+        await env.DB.prepare('UPDATE soci SET numero_tessera_aps = NULL WHERE id = ?').bind(socioId).run();
+        // Traccia dell'annullamento nelle note interne del socio (il numero annullato non va riassegnato ad altri)
+        try {
+          await env.DB.prepare("UPDATE soci SET note_interne = TRIM(COALESCE(note_interne, '') || ' ' || ?) WHERE id = ?")
+            .bind(`[${oggiIso()}] Tessera ${vecchio || 'n.d.'} annullata. Motivo: ${motivo}.`, socioId).run();
+        } catch (_) {}
+        return back('tessera_annullata');
+      }
+      const numero = g('numero_tessera');
+      if (!numero) return back('tessera_vuota');
+      const doppia = await env.DB.prepare('SELECT id FROM soci WHERE numero_tessera_aps = ? AND id <> ?').bind(numero, socioId).first();
+      if (doppia) return back('tessera_doppia');
+      await env.DB.prepare('UPDATE soci SET numero_tessera_aps = ? WHERE id = ?').bind(numero, socioId).run();
+      if (g('usa_prossimo') === '1') {
+        const r = await env.DB.prepare("SELECT valore FROM impostazioni_gestionale WHERE chiave = 'tessera_prossimo_num'").first();
+        const prossimo = (parseInt(r && r.valore, 10) || 1) + 1;
+        await env.DB.prepare("INSERT INTO impostazioni_gestionale (chiave, valore) VALUES ('tessera_prossimo_num', ?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore")
+          .bind(String(prossimo)).run();
+      }
+      return back('tessera_ok');
+    }
+
     if (url.pathname === '/admin/quote/elimina') {
       await env.DB.prepare('DELETE FROM quote_sociali WHERE socio_id = ? AND anno = ?').bind(socioId, anno).run();
       return back('eliminato_ok');
@@ -158,7 +185,11 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
 
   const messaggi = {
     salvato_ok: ['Quota registrata.', '#10b981'],
-    eliminato_ok: ['Quota annullata.', '#f59e0b'],
+    eliminato_ok: ['Quota registrata eliminata.', '#f59e0b'],
+    tessera_ok: ['Numero tessera APS aggiornato.', '#10b981'],
+    tessera_annullata: ['Tessera annullata. Il numero resta tracciato nelle note interne del socio.', '#f59e0b'],
+    tessera_vuota: ['Indica il numero di tessera da assegnare.', '#ef4444'],
+    tessera_doppia: ['Numero tessera già assegnato a un altro socio.', '#ef4444'],
     importo_mancante: ["Indica l'importo versato.", '#ef4444'],
     errore_azione: ['Operazione non riuscita. Riprova.', '#ef4444'],
     errore_db: ['Impossibile leggere i soci da D1.', '#ef4444']
@@ -176,12 +207,17 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
       : `<span style="font-size:0.72rem;font-weight:600;color:#ef4444;background:#ef44441f;border:1px solid #ef444455;padding:2px 8px;border-radius:999px;">Da versare</span>`;
     return `
       <tr class="tq-row" data-stato="${q ? 'versate' : 'daversare'}" data-cerca="${esc(cerca)}" onclick="tqApri(${s.id})" style="border-bottom:1px solid #1e2029;cursor:pointer;">
-        <td style="padding:0.7rem;font-weight:700;color:${colore};">${esc(s.numero_tessera_aps || '—')}</td>
+        <td style="padding:0.7rem;font-weight:700;color:${s.numero_tessera_aps ? colore : '#ef4444'};">${esc(s.numero_tessera_aps || 'Senza tessera')}</td>
         <td style="padding:0.7rem;"><div style="font-weight:600;color:#f4f4f5;">${esc(nome)}</div><div style="font-size:0.75rem;color:#71717a;">${esc(s.codice_fiscale || '')}</div></td>
         <td style="padding:0.7rem;">${stato}</td>
         <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q ? esc(q.metodo || '—') : '—'}</td>
         <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q && q.data_versamento ? esc(String(q.data_versamento).slice(8, 10) + '/' + String(q.data_versamento).slice(5, 7) + '/' + String(q.data_versamento).slice(0, 4)) : '—'}</td>
         <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q && q.tessera_uilt ? esc(q.tessera_uilt) : '<span style="color:#71717a;">—</span>'}</td>
+        <td style="padding:0.7rem;white-space:nowrap;text-align:right;" onclick="event.stopPropagation()">
+          <button type="button" class="tq-btn ${q ? '' : 'tq-btn-primary'}" onclick="tqApri(${s.id})">${q ? '✏️ Modifica' : '💶 Registra pagamento'}</button>
+          ${!q && s.email ? `<button type="button" class="tq-btn" title="Promemoria via email" onclick="tqPromemoria(${s.id}, 'email')">✉️</button>` : ''}
+          ${!q && s.telefono ? `<button type="button" class="tq-btn" title="Promemoria via WhatsApp" onclick="tqPromemoria(${s.id}, 'whatsapp')">💬</button>` : ''}
+        </td>
       </tr>`;
   }).join('');
 
@@ -222,6 +258,8 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
       <p style="color:#71717a;font-size:0.88rem;margin:0;">Quota associativa per anno sociale, metodo di pagamento, ricevuta e numero tessera UILT di ogni socio.</p>
     </div>
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+      <button type="button" class="tq-btn" onclick="tqPromemoriaTutti()" ${daVersare ? '' : 'disabled style="opacity:0.5;cursor:not-allowed;"'}>✉️ Promemoria a chi deve versare (${daVersare})</button>
+      <button type="button" class="tq-btn" onclick="tqCopiaTesto()">📋 Copia testo promemoria</button>
       <button type="button" class="tq-btn" onclick="tqCsv()">⬇️ Esporta CSV</button>
       <a class="tq-btn" href="/admin?view=1-1">⚙️ Regole Tessere &amp; Quote Predefinite</a>
     </div>
@@ -246,6 +284,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     <span>Quote predefinite: ${listaQuote.map(q => `<b style="color:#e4e4e7;">${esc(q.nome)}</b> ${euro(String(q.importo).replace(',', '.'))}`).join(' · ')}</span>
   </div>
 
+  <p style="font-size:0.8rem;color:#71717a;margin:0 0 0.75rem;">💡 Clicca su un socio o su <b>💶 Registra pagamento</b> per incassare la quota (anche in contanti), modificare o annullare la tessera e stampare la ricevuta. ✉️ e 💬 preparano il promemoria già scritto: lo invii tu dalla tua email o da WhatsApp.</p>
   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem;">
     <button type="button" class="tq-tab attivo" onclick="tqFiltra('tutti', this)">Tutti</button>
     <button type="button" class="tq-tab" onclick="tqFiltra('daversare', this)">Da versare</button>
@@ -254,9 +293,9 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
   </div>
 
   <div style="background:#13141b;border:1px solid #272a37;border-radius:10px;overflow-x:auto;">
-    <table style="width:100%;border-collapse:collapse;min-width:720px;">
+    <table style="width:100%;border-collapse:collapse;min-width:900px;">
       <thead><tr style="text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:0.04em;color:#71717a;border-bottom:1px solid #272a37;">
-        <th style="padding:0.7rem;">Tessera APS</th><th style="padding:0.7rem;">Socio</th><th style="padding:0.7rem;">Quota ${anno}</th><th style="padding:0.7rem;">Metodo</th><th style="padding:0.7rem;">Data</th><th style="padding:0.7rem;">Tessera UILT</th>
+        <th style="padding:0.7rem;">Tessera APS</th><th style="padding:0.7rem;">Socio</th><th style="padding:0.7rem;">Quota ${anno}</th><th style="padding:0.7rem;">Metodo</th><th style="padding:0.7rem;">Data</th><th style="padding:0.7rem;">Tessera UILT</th><th style="padding:0.7rem;text-align:right;">Azioni</th>
       </tr></thead>
       <tbody>${righe}</tbody>
     </table>
@@ -290,11 +329,37 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         <label class="tq-lab" style="margin-top:0.75rem;">Note<textarea class="tq-input" name="note" id="tq-note" rows="2"></textarea></label>
         <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-top:1rem;flex-wrap:wrap;">
           <div style="display:flex;gap:0.5rem;">
-            <button type="button" class="tq-btn tq-btn-danger" id="tq-elimina" onclick="tqElimina()">Annulla quota</button>
+            <button type="button" class="tq-btn tq-btn-danger" id="tq-elimina" onclick="tqElimina()">🗑️ Elimina quota registrata</button>
             <button type="button" class="tq-btn" id="tq-stampa-btn" onclick="tqRicevuta()">🖨️ Ricevuta</button>
           </div>
           <button type="submit" class="tq-btn tq-btn-primary">Registra quota ${anno}</button>
         </div>
+      </form>
+
+      <div id="tq-promemoria-box" style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid #272a37;">
+        <div class="tq-lab" style="margin-bottom:0.5rem;">Promemoria di pagamento</div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <button type="button" class="tq-btn" id="tq-p-email" onclick="tqPromemoria(null, 'email')">✉️ Email</button>
+          <button type="button" class="tq-btn" id="tq-p-wa" onclick="tqPromemoria(null, 'whatsapp')">💬 WhatsApp</button>
+          <span id="tq-p-nessuno" style="font-size:0.78rem;color:#71717a;align-self:center;">Nessuna email o telefono in anagrafica.</span>
+        </div>
+      </div>
+
+      <form method="POST" action="/admin/quote/tessera" id="tq-form-tessera" style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid #272a37;">
+        <input type="hidden" name="socio_id" id="tq-t-socio">
+        <input type="hidden" name="anno" value="${anno}">
+        <input type="hidden" name="azione" id="tq-t-azione" value="salva">
+        <input type="hidden" name="usa_prossimo" id="tq-t-prossimo" value="0">
+        <input type="hidden" name="numero_attuale" id="tq-t-attuale">
+        <input type="hidden" name="motivo" id="tq-t-motivo">
+        <div class="tq-lab" style="margin-bottom:0.5rem;">Tessera APS</div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+          <input class="tq-input" name="numero_tessera" id="tq-t-numero" style="max-width:200px;" placeholder="Numero tessera" oninput="document.getElementById('tq-t-prossimo').value='0'">
+          <button type="button" class="tq-btn" onclick="tqUsaProssimo()">Usa prossimo: ${esc(prefisso + String(prossimo).padStart(cifre, '0'))}</button>
+          <button type="submit" class="tq-btn">💾 Salva numero</button>
+          <button type="button" class="tq-btn tq-btn-danger" id="tq-t-annulla" onclick="tqAnnullaTessera()">⛔ Annulla tessera</button>
+        </div>
+        <div style="font-size:0.75rem;color:#71717a;margin-top:0.5rem;">Annulla la tessera se smarrita o emessa per errore: il numero annullato resta scritto nelle note interne e non va riassegnato. Per cancellare del tutto un socio inserito per errore usa <a href="/admin?view=1-2" style="color:${colore};">1.2 Libro Soci</a>.</div>
       </form>
     </div>
   </div>
@@ -361,7 +426,69 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         attiva('.tq-chip-metodo', 'data-metodo', q.metodo || '');
         document.getElementById('tq-elimina').style.display = q.socio_id ? '' : 'none';
         document.getElementById('tq-stampa-btn').style.display = q.socio_id ? '' : 'none';
+        if (!q.socio_id) { document.getElementById('tq-metodo').value = 'Contanti'; attiva('.tq-chip-metodo', 'data-metodo', 'Contanti'); }
+        document.getElementById('tq-t-socio').value = s.id;
+        document.getElementById('tq-t-numero').value = s.numero_tessera_aps || '';
+        document.getElementById('tq-t-attuale').value = s.numero_tessera_aps || '';
+        document.getElementById('tq-t-azione').value = 'salva';
+        document.getElementById('tq-t-prossimo').value = '0';
+        document.getElementById('tq-t-annulla').style.display = s.numero_tessera_aps ? '' : 'none';
+        document.getElementById('tq-promemoria-box').style.display = q.socio_id ? 'none' : '';
+        document.getElementById('tq-p-email').style.display = s.email ? '' : 'none';
+        document.getElementById('tq-p-wa').style.display = s.telefono ? '' : 'none';
+        document.getElementById('tq-p-nessuno').style.display = (s.email || s.telefono) ? 'none' : '';
         document.getElementById('tq-modal').classList.add('aperto');
+      };
+      var PROSSIMO = ${JSON.stringify(prefisso + String(prossimo).padStart(cifre, '0'))};
+      function testoPromemoria(s) {
+        var nome = s ? ((s.nome || '') + ' ' + (s.cognome || '')).trim() : '';
+        return 'Gentile ' + (nome || 'socia/socio') + ',\\n' +
+          'ti ricordiamo che la quota associativa per l\\'anno sociale ' + D.anno + ' di ' + D.nomeAps + ' risulta ancora da versare.\\n' +
+          'Puoi versarla in contanti al prossimo incontro oppure con bonifico.\\n' +
+          'Se hai già provveduto, ignora pure questo messaggio.\\nGrazie!\\n' + D.nomeAps;
+      }
+      function telWa(t) {
+        var n = String(t || '').replace(/[^0-9]/g, '');
+        if (n.indexOf('00') === 0) n = n.slice(2);
+        if (n.length === 10 && n.charAt(0) === '3') n = '39' + n;
+        return n;
+      }
+      window.tqPromemoria = function (id, canale) {
+        var s = id ? D.soci.find(function (x) { return String(x.id) === String(id); }) : corrente;
+        if (!s) return;
+        var oggetto = 'Promemoria quota associativa ' + D.anno + ' - ' + D.nomeAps;
+        if (canale === 'email') {
+          if (!s.email) return alert('Nessuna email in anagrafica per questo socio.');
+          window.location.href = 'mailto:' + encodeURIComponent(s.email) + '?subject=' + encodeURIComponent(oggetto) + '&body=' + encodeURIComponent(testoPromemoria(s));
+        } else {
+          if (!s.telefono) return alert('Nessun telefono in anagrafica per questo socio.');
+          window.open('https://wa.me/' + telWa(s.telefono) + '?text=' + encodeURIComponent(testoPromemoria(s)), '_blank');
+        }
+      };
+      window.tqPromemoriaTutti = function () {
+        var email = D.soci.filter(function (s) { return !quota(s.id) && s.email; }).map(function (s) { return s.email; });
+        email = email.filter(function (v, i) { return email.indexOf(v) === i; });
+        if (!email.length) return alert('Nessuno dei soci che devono versare ha una email in anagrafica.');
+        var oggetto = 'Promemoria quota associativa ' + D.anno + ' - ' + D.nomeAps;
+        // Destinatari in copia nascosta (CCN): nessuno vede gli indirizzi degli altri soci (GDPR)
+        window.location.href = 'mailto:?bcc=' + email.map(encodeURIComponent).join(',') + '&subject=' + encodeURIComponent(oggetto) + '&body=' + encodeURIComponent(testoPromemoria(null));
+      };
+      window.tqCopiaTesto = function () {
+        var t = testoPromemoria(null);
+        if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { alert('Testo del promemoria copiato.'); });
+        else prompt('Copia il testo:', t);
+      };
+      window.tqUsaProssimo = function () {
+        document.getElementById('tq-t-numero').value = PROSSIMO;
+        document.getElementById('tq-t-prossimo').value = '1';
+      };
+      window.tqAnnullaTessera = function () {
+        if (!corrente || !corrente.numero_tessera_aps) return alert('Questo socio non ha una tessera da annullare.');
+        var motivo = prompt('Motivo dell\\'annullamento della tessera ' + corrente.numero_tessera_aps + ' (es. smarrita, emessa per errore):');
+        if (motivo === null) return;
+        document.getElementById('tq-t-azione').value = 'annulla';
+        document.getElementById('tq-t-motivo').value = motivo;
+        document.getElementById('tq-form-tessera').submit();
       };
       window.tqChiudi = function () { document.getElementById('tq-modal').classList.remove('aperto'); };
       window.tqElimina = function () {
