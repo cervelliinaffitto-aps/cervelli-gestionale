@@ -253,16 +253,22 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
           </div>
         </div>
 
+        <!-- Quote & Pagamenti (dati reali dalla Sezione 1.5) -->
+        <div class="socio-card">
+          <h3 class="socio-card-title">💶 Quote Associative & Pagamenti</h3>
+          <div id="dtlQuote">—</div>
+          <a href="/admin?view=1-5" class="libro-btn" style="margin-top:.75rem;">Gestisci in 1.5 Tessere &amp; Quote →</a>
+        </div>
         <!-- Privacy & Note -->
         <div class="socio-card">
           <h3 class="socio-card-title">⚖️ Consensi Normativi & Note</h3>
           <div class="socio-grid-2">
             <div>
-              <div class="socio-prop"><span class="socio-prop-label">Accettazione Statuto APS</span><span class="socio-prop-val" style="color:#34d399">✓ Confermato</span></div>
-              <div class="socio-prop"><span class="socio-prop-label">Informativa Privacy GDPR</span><span class="socio-prop-val" style="color:#34d399">✓ Acconsentito</span></div>
+              <div class="socio-prop"><span class="socio-prop-label">Accettazione Statuto APS</span><span id="dtlConsStatuto" class="socio-prop-val">—</span></div>
+              <div class="socio-prop"><span class="socio-prop-label">Informativa Privacy GDPR</span><span id="dtlConsPrivacy" class="socio-prop-val">—</span></div>
             </div>
             <div>
-              <div class="socio-prop"><span class="socio-prop-label">Liberatoria Foto / Video</span><span id="dtlLiberatoriaFoto" class="socio-prop-val">✓ Acconsentito</span></div>
+              <div class="socio-prop"><span class="socio-prop-label">Liberatoria Foto / Video</span><span id="dtlLiberatoriaFoto" class="socio-prop-val">—</span></div>
               <div class="socio-prop"><span class="socio-prop-label">Note Interne</span><span id="dtlNoteInterne" class="socio-prop-val">—</span></div>
             </div>
           </div>
@@ -386,6 +392,29 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
         document.getElementById('dtlNumeroVerbale').textContent = s.numero_verbale ? ('Verbale n. ' + s.numero_verbale) : '—';
         document.getElementById('dtlCreatedAt').textContent = data(s.created_at) || '—';
         document.getElementById('dtlNoteInterne').textContent = s.note_interne || 'Nessuna nota presente';
+
+        // Consensi reali (Sezione 1.4) e quote versate (Sezione 1.5)
+        var cons = s._consensi || null;
+        var mostraConsenso = function (id, val, testoSi, testoNo) {
+          var el = document.getElementById(id);
+          if (!cons) { el.textContent = 'Non registrato'; el.style.color = '#f59e0b'; return; }
+          var ok = Number(val) === 1;
+          el.textContent = ok ? ('✓ ' + testoSi) : ('✗ ' + testoNo);
+          el.style.color = ok ? '#34d399' : '#ef4444';
+        };
+        mostraConsenso('dtlConsStatuto', cons && cons.consenso_statuto, 'Confermato', 'Mancante');
+        mostraConsenso('dtlConsPrivacy', cons && cons.consenso_privacy, 'Acconsentito', 'Mancante');
+        mostraConsenso('dtlLiberatoriaFoto', cons && cons.consenso_foto, 'Acconsentito', 'Negata o mancante');
+        var boxQuote = document.getElementById('dtlQuote');
+        var quoteSocio = s._quote || [];
+        var annoOggi = new Date().getFullYear();
+        var haQuotaAnno = quoteSocio.some(function (q) { return Number(q.anno) === annoOggi; });
+        var righeQuote = haQuotaAnno ? '' : '<div class="socio-prop"><span class="socio-prop-label">Anno ' + annoOggi + '</span><span class="socio-prop-val" style="color:#ef4444">Da versare</span></div>';
+        righeQuote += quoteSocio.map(function (q) {
+          var imp = Number(q.importo || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
+          return '<div class="socio-prop"><span class="socio-prop-label">Anno ' + escape(q.anno) + (q.categoria ? ' · ' + escape(q.categoria) : '') + '</span><span class="socio-prop-val" style="color:#34d399">' + imp + ' · ' + escape(q.metodo || 'metodo n.d.') + (q.data_versamento ? ' · ' + escape(data(q.data_versamento)) : '') + (q.numero_ricevuta ? ' · ric. ' + escape(q.numero_ricevuta) : '') + '</span></div>';
+        }).join('');
+        boxQuote.innerHTML = righeQuote;        
 
         // Tutore
         var boxTutore = document.getElementById('boxTutoreSezione');
