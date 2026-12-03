@@ -10,6 +10,7 @@ import { renderLibroSociView } from './area1-soci/1-2-libro-soci.js';
 import { loadRegistroVolontariView, handleVolontariPost } from './area1-soci/1-3-registro-volontari.js';
 import { loadRegistroMinoriView, handleMinoriPost } from './area1-soci/1-4-registro-minori.js';
 import { loadTessereQuoteView, handleTessereQuotePost, registraQuotaDaDelibera } from './area1-soci/1-5-tessere-quote.js';
+import { temaChiaroCss } from './shared/tema-chiaro.js';
 import { renderAspettoBrandView } from './area5-sistema/5-2-aspetto-brand.js';
 import { renderWizardIscrizione, handleIscrizionePost } from './public-forms/wizard-iscrizione.js';
 
@@ -255,6 +256,7 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
         background: #f1f5f9;
         color: #0f172a;
       }
+      ${temaChiaroCss}
 
       .user-pill {
         display: flex;
@@ -851,6 +853,17 @@ export default {
               messaggioLibro = 'errore_db';
             }
           }
+          // Quote versate (1.5) e consensi registrati (1.4) nell'anagrafica del Libro Soci
+          try {
+            const rq = await env.DB.prepare('SELECT * FROM quote_sociali ORDER BY anno DESC').all();
+            const tutteQuote = rq.results || [];
+            listaSoci.forEach(s => { s._quote = tutteQuote.filter(q => String(q.socio_id) === String(s.id)); });
+          } catch (_) { /* tabella quote_sociali non ancora creata: nessuna quota da mostrare */ }
+          try {
+            const rc = await env.DB.prepare('SELECT * FROM consensi_minori').all();
+            const tuttiConsensi = rc.results || [];
+            listaSoci.forEach(s => { s._consensi = tuttiConsensi.find(c => String(c.socio_id) === String(s.id)) || null; });
+          } catch (_) { /* tabella consensi_minori non ancora creata */ }
           contentHtml = renderLibroSociView(listaSoci, settings, messaggioLibro);
           } else if (view === 'volontari' || view === '1-3') {
           contentHtml = await loadRegistroVolontariView(env, settings, url.searchParams.get('msg') || '');
