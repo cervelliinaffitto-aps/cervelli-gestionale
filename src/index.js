@@ -254,7 +254,18 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
       }
 
       .user-pill {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        background: #181922;
+        padding: 0.4rem 0.85rem;
+        border-radius: 9999px;
+        border: 1px solid #272a37;
+        font-size: 0.82rem;
+        color: #e4e4e7;
+      }
       .user-pill strong { color: ${primaryColor}; }
+
       .logout-btn {
         background: transparent;
         border: 1px solid #3f3f46;
@@ -301,6 +312,22 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
         </div>
       </main>
     </div>
+    <script>
+      (function() {
+        var savedTheme = localStorage.getItem('gestionale_theme') || 'dark';
+        if (savedTheme === 'light') {
+          document.body.classList.add('light-theme');
+          var b = document.getElementById('theme-toggle-btn');
+          if (b) b.innerHTML = '🌙';
+        }
+      })();
+      function toggleTheme() {
+        var isLight = document.body.classList.toggle('light-theme');
+        localStorage.setItem('gestionale_theme', isLight ? 'light' : 'dark');
+        var b = document.getElementById('theme-toggle-btn');
+        if (b) b.innerHTML = isLight ? '🌙' : '☀️';
+      }
+    </script>
   </body>
   </html>`;
 }
@@ -848,24 +875,18 @@ export default {
     a { background: #D98295; color: #fff; padding: 0.65rem 1.25rem; border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 0.88rem; }
   </style>
 </head>
-    <script>
-      (function() {
-        var savedTheme = localStorage.getItem('gestionale_theme') || 'dark';
-        if (savedTheme === 'light') {
-          document.body.classList.add('light-theme');
-          var b = document.getElementById('theme-toggle-btn');
-          if (b) b.innerHTML = '🌙';
-        }
-      })();
-      function toggleTheme() {
-        var isLight = document.body.classList.toggle('light-theme');
-        localStorage.setItem('gestionale_theme', isLight ? 'light' : 'dark');
-        var b = document.getElementById('theme-toggle-btn');
-        if (b) b.innerHTML = isLight ? '🌙' : '☀️';
-      }
-    </script>
-  </body>
-</html>`, {
+<body>
+  <div class="box">
+    <h2>Avviso di Sistema Cloudflare D1</h2>
+    <p>Si è verificata un'anomalia temporanea durante l'esecuzione della richiesta. I dettagli tecnici dell'eccezione:</p>
+    <pre>${fatalErr.stack || fatalErr.message || fatalErr.toString()}</pre>
+    <div class="btn-bar">
+      <a href="/admin?view=dashboard">Torna alla Dashboard</a>
+      <a href="/admin?view=1-1" style="background: #272a37;">Riprova Sezione 1.1</a>
+    </div>
+  </div>
+</body>
+</html>', {
         status: 500,
         headers: { 'Content-Type': 'text/html; charset=utf-8' }
       });
