@@ -231,6 +231,7 @@ export function renderSidebar(currentView = 'dashboard', settings = {}) {
     }
 
     .nav-dashboard-link {
+      flex-shrink: 0;    
       display: flex;
       align-items: center;
       gap: 0.75rem;
@@ -251,6 +252,7 @@ export function renderSidebar(currentView = 'dashboard', settings = {}) {
     }
 
     .macro-group {
+      flex-shrink: 0;
       border-radius: 8px;
       background: #15161f;
       border: 1px solid #1e2029;
@@ -471,14 +473,18 @@ export function renderSidebar(currentView = 'dashboard', settings = {}) {
   <script>
     function toggleMacroArea(areaId) {
       var el = document.getElementById('submenu-' + areaId);
-      var ch = document.getElementById('chevron-' + areaId);
       if (!el) return;
-      if (el.style.display === 'none' || el.style.display === '') {
+      var apri = el.style.display === 'none' || el.style.display === '';
+      document.querySelectorAll('.macro-submenu').forEach(function (s) {
+        s.style.display = 'none';
+        var c = document.getElementById('chevron-' + s.id.replace('submenu-', ''));
+        if (c) c.innerHTML = '<polyline points="6 9 12 15 18 9"></polyline>';
+      });
+      if (apri) {
         el.style.display = 'flex';
+        var ch = document.getElementById('chevron-' + areaId);
         if (ch) ch.innerHTML = '<polyline points="18 15 12 9 6 15"></polyline>';
-      } else {
-        el.style.display = 'none';
-        if (ch) ch.innerHTML = '<polyline points="6 9 12 15 18 9"></polyline>';
+        el.parentNode.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       }
     }
   </script>
