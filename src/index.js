@@ -28,18 +28,21 @@ const DEFAULT_SETTINGS = {
   colore_area_1: "#1E40AF",
   colore_area_2: "#15803D",
   colore_area_3: "#881337",
-  colore_area_4: "#6B21A8",
-  colore_area_5: "#334155",
+    colore_area_4: "#B45309",
+  colore_area_5: "#6B21A8",
+  colore_area_6: "#334155",
   nome_area_1: "Vita Associativa & Soci",
-  nome_area_2: "Corsi & Laboratori",
-  nome_area_3: "Teatro, Eventi & Casse",
-  nome_area_4: "Builder & Contenuti",
-  nome_area_5: "Amministrazione & Sistema",
+  nome_area_2: "Corsi & Didattica",
+  nome_area_3: "Teatro & Spettacoli",
+  nome_area_4: "Gestione Economica & RUNTS",
+  nome_area_5: "Builder & Contenuti",
+  nome_area_6: "Amministrazione & Sistema",
   icona_area_1: "users",
   icona_area_2: "calendar",
   icona_area_3: "masks",
-  icona_area_4: "tool",
-  icona_area_5: "settings",
+  icona_area_4: "file-spreadsheet",
+  icona_area_5: "tool",
+  icona_area_6: "settings",
   tessera_prefisso: "2026-",
   tessera_cifre: "4",
   tessera_prossimo_num: "1",
@@ -198,17 +201,59 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
         align-items: center;
         gap: 1.25rem;
       }
-      .user-pill {
+      /* Stili Toggle Tema Chiaro / Scuro */
+      .theme-toggle-btn {
+        background: #181922;
+        border: 1px solid #272a37;
+        color: #e4e4e7;
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        cursor: pointer;
         display: flex;
         align-items: center;
-        gap: 0.6rem;
-        background: #181922;
-        padding: 0.4rem 0.85rem;
-        border-radius: 9999px;
-        border: 1px solid #272a37;
-        font-size: 0.82rem;
-        color: #e4e4e7;
+        justify-content: center;
+        font-size: 1.1rem;
+        transition: all 0.2s ease;
       }
+      .theme-toggle-btn:hover {
+        background: #272a37;
+        border-color: ${primaryColor};
+      }
+      body.light-theme {
+        background-color: #f8fafc !important;
+        color: #0f172a !important;
+      }
+      body.light-theme .admin-main {
+        background-color: #f8fafc !important;
+      }
+      body.light-theme .admin-topbar {
+        background: #ffffff !important;
+        border-bottom-color: #e2e8f0 !important;
+      }
+      body.light-theme .topbar-title {
+        color: #0f172a !important;
+      }
+      body.light-theme .user-pill {
+        background: #f1f5f9 !important;
+        border-color: #cbd5e1 !important;
+        color: #334155 !important;
+      }
+      body.light-theme .theme-toggle-btn {
+        background: #f1f5f9;
+        border-color: #cbd5e1;
+        color: #0f172a;
+      }
+      body.light-theme .logout-btn {
+        border-color: #cbd5e1;
+        color: #475569;
+      }
+      body.light-theme .logout-btn:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+      }
+
+      .user-pill {
       .user-pill strong { color: ${primaryColor}; }
       .logout-btn {
         background: transparent;
@@ -240,8 +285,11 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
           <div class="topbar-left">
             <h1 class="topbar-title">${settings.nome_aps} — Gestionale</h1>
           </div>
-          <div class="topbar-right">
-            <div class="user-pill">
+       <div class="topbar-right">
+        <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" onclick="toggleTheme()" title="Passa a Tema Chiaro / Scuro">
+          ☀️
+        </button>
+        <div class="user-pill">
               <span>👤</span>
               <span><strong>${user.nome} ${user.cognome}</strong> (${user.ruolo})</span>
             </div>
@@ -431,11 +479,11 @@ export default {
             'nome_aps', 'payoff_aps', 'email_contatto', 'dominio_ufficiale', 'telefono_aps',
             'logo_url', 'logo_negativo_url', 'logo_size', 'logo_zoom',
             'colore_primario', 'colore_testo_primario', 'colore_testo_secondario',
-            'colore_area_1', 'colore_area_2', 'colore_area_3', 'colore_area_4', 'colore_area_5',
-            'nome_area_1', 'nome_area_2', 'nome_area_3', 'nome_area_4', 'nome_area_5',
-            'desc_area_1', 'desc_area_2', 'desc_area_3', 'desc_area_4', 'desc_area_5',
-            'descrizione_area_1', 'descrizione_area_2', 'descrizione_area_3', 'descrizione_area_4', 'descrizione_area_5',
-            'icona_area_1', 'icona_area_2', 'icona_area_3', 'icona_area_4', 'icona_area_5',
+            'colore_area_1', 'colore_area_2', 'colore_area_3', 'colore_area_4', 'colore_area_5', 'colore_area_6',
+            'nome_area_1', 'nome_area_2', 'nome_area_3', 'nome_area_4', 'nome_area_5', 'nome_area_6',
+            'desc_area_1', 'desc_area_2', 'desc_area_3', 'desc_area_4', 'desc_area_5', 'desc_area_6',
+            'descrizione_area_1', 'descrizione_area_2', 'descrizione_area_3', 'descrizione_area_4', 'descrizione_area_5', 'descrizione_area_6',
+            'icona_area_1', 'icona_area_2', 'icona_area_3', 'icona_area_4', 'icona_area_5', 'icona_area_6',
             'social_facebook', 'social_instagram', 'social_youtube', 'social_whatsapp', 'note_legali_footer'
           ];
 
@@ -683,11 +731,15 @@ export default {
                 </a>
                 <a href="/admin?view=hub-4" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_4}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
                   <div style="font-weight: 600; font-size: 0.95rem;">4. ${settings.nome_area_4}</div>
-                  <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Form builder, tessere e email</div>
+                  <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Prima nota, bilancio RUNTS e fatture SDI</div>
                 </a>
                 <a href="/admin?view=hub-5" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_5}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
                   <div style="font-weight: 600; font-size: 0.95rem;">5. ${settings.nome_area_5}</div>
-                  <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Utenti, brand e sistema</div>
+                  <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Form builder, tessere e comunicazioni</div>
+                </a>
+                <a href="/admin?view=hub-6" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_6}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
+                  <div style="font-weight: 600; font-size: 0.95rem;">6. ${settings.nome_area_6}</div>
+                  <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Utenti, aspetto brand 6 aree e backup D1</div>
                 </a>
               </div>
             </div>
@@ -747,7 +799,7 @@ export default {
             }
           }
           contentHtml = renderLibroSociView(listaSoci, settings, messaggioLibro);
-        } else if (view === 'aspetto' || view === '5-2') {
+        } else if (view === 'aspetto' || view === '5-2' || view === '6-2') {
           const messaggi = {};
           if (url.searchParams.get('success')) {
             messaggi.successo = "Impostazioni grafiche e brand salvate con successo su Cloudflare D1!";
@@ -796,17 +848,23 @@ export default {
     a { background: #D98295; color: #fff; padding: 0.65rem 1.25rem; border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 0.88rem; }
   </style>
 </head>
-<body>
-  <div class="box">
-    <h2>Avviso di Sistema Cloudflare D1</h2>
-    <p>Si è verificata un'anomalia temporanea durante l'esecuzione della richiesta. I dettagli tecnici dell'eccezione:</p>
-    <pre>${fatalErr.stack || fatalErr.message || fatalErr.toString()}</pre>
-    <div class="btn-bar">
-      <a href="/admin?view=dashboard">Torna alla Dashboard</a>
-      <a href="/admin?view=1-1" style="background: #272a37;">Riprova Sezione 1.1</a>
-    </div>
-  </div>
-</body>
+    <script>
+      (function() {
+        var savedTheme = localStorage.getItem('gestionale_theme') || 'dark';
+        if (savedTheme === 'light') {
+          document.body.classList.add('light-theme');
+          var b = document.getElementById('theme-toggle-btn');
+          if (b) b.innerHTML = '🌙';
+        }
+      })();
+      function toggleTheme() {
+        var isLight = document.body.classList.toggle('light-theme');
+        localStorage.setItem('gestionale_theme', isLight ? 'light' : 'dark');
+        var b = document.getElementById('theme-toggle-btn');
+        if (b) b.innerHTML = isLight ? '🌙' : '☀️';
+      }
+    </script>
+  </body>
 </html>`, {
         status: 500,
         headers: { 'Content-Type': 'text/html; charset=utf-8' }
