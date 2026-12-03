@@ -10,12 +10,14 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
   const s = settings || {};
 
   const macroAree = [
-    { num: 1, key: "area_1", defaultName: "Vita Associativa & Soci", defaultDesc: "Domande ammissione, libro soci, quote e tesseramento UILT.", defaultColor: "#1E40AF", defaultIcon: "users" },
-    { num: 2, key: "area_2", defaultName: "Corsi & Laboratori", defaultDesc: "Iscrizione allievi minori e adulti, registri presenze e quote corsi.", defaultColor: "#15803D", defaultIcon: "calendar" },
-    { num: 3, key: "area_3", defaultName: "Teatro, Eventi & Casse", defaultDesc: "Spettacoli teatrali, eventi associativi, prenotazioni e cassa separata.", defaultColor: "#881337", defaultIcon: "masks" },
-    { num: 4, key: "area_4", defaultName: "Builder & Contenuti", defaultDesc: "Form builder, generatore tessere APS, moduli dinamici e vetrine.", defaultColor: "#6B21A8", defaultIcon: "tool" },
-    { num: 5, key: "area_5", defaultName: "Amministrazione & Sistema", defaultDesc: "Verbali direttivo, registro attività, utenti, permessi e aspetto brand.", defaultColor: "#334155", defaultIcon: "settings" }
+    { num: 1, key: "area_1", defaultName: "Vita Associativa & Soci", defaultDesc: "Domande ammissione, libro soci, registro volontari, quote e tessere.", defaultColor: "#1E40AF", defaultIcon: "users" },
+    { num: 2, key: "area_2", defaultName: "Corsi & Didattica", defaultDesc: "Laboratori teatrali, allievi, registri presenze e docenze.", defaultColor: "#15803D", defaultIcon: "calendar" },
+    { num: 3, key: "area_3", defaultName: "Teatro & Spettacoli", defaultDesc: "Spettacoli, cartellone repliche, piantine e botteghino cassa.", defaultColor: "#881337", defaultIcon: "masks" },
+    { num: 4, key: "area_4", defaultName: "Gestione Economica & RUNTS", defaultDesc: "Prima nota cassa e banca, bilancio Modello D, fatture SDI/Aruba e archivio bilanci.", defaultColor: "#B45309", defaultIcon: "file-spreadsheet" },
+    { num: 5, key: "area_5", defaultName: "Builder & Contenuti", defaultDesc: "Form builder dinamico, template email, grafica tessere e documenti privacy.", defaultColor: "#6B21A8", defaultIcon: "tool" },
+    { num: 6, key: "area_6", defaultName: "Amministrazione & Sistema", defaultDesc: "Utenti RBAC, personalizzazione brand 6 aree, backup D1 e log di sistema.", defaultColor: "#334155", defaultIcon: "settings" }
   ];
+
 
   const currentSize = s.logo_size || "80";
   const currentZoom = s.logo_zoom || "100";
