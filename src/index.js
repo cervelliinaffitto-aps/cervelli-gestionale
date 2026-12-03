@@ -9,6 +9,7 @@ import { renderDomandeView } from './area1-soci/1-1-domande.js';
 import { renderLibroSociView } from './area1-soci/1-2-libro-soci.js';
 import { loadRegistroVolontariView, handleVolontariPost } from './area1-soci/1-3-registro-volontari.js';
 import { loadRegistroMinoriView, handleMinoriPost } from './area1-soci/1-4-registro-minori.js';
+import { loadTessereQuoteView, handleTessereQuotePost, registraQuotaDaDelibera } from './area1-soci/1-5-tessere-quote.js';
 import { renderAspettoBrandView } from './area5-sistema/5-2-aspetto-brand.js';
 import { renderWizardIscrizione, handleIscrizionePost } from './public-forms/wizard-iscrizione.js';
 
@@ -572,6 +573,8 @@ export default {
               updated_at = CURRENT_TIMESTAMP
             WHERE id = ?
           `).bind(dataDelibera, numeroVerbale, numeroTessera, socioId).run();
+          // Registrazione quota incassata in delibera (Sezione 1.5)
+          await registraQuotaDaDelibera(env, socioId, formData);
           // Incremento automatico del prossimo numero tessera salvato in D1
           try {
             const sCurr = await caricaImpostazioni(env);
@@ -706,6 +709,13 @@ export default {
           console.error("Errore eliminazione definitiva socio:", err);
           return Response.redirect(`${url.origin}/admin?view=1-2&msg=errore_azione`, 302);
         }
+      }
+
+      // Tessere & Quote POST (Sezione 1.5)
+      if (url.pathname.startsWith('/admin/quote/') && request.method === 'POST') {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+        return handleTessereQuotePost(request, env, url);
       }
 
       // Registro Minori, Tutori & Consensi POST (Sezione 1.4)
@@ -846,6 +856,8 @@ export default {
           contentHtml = await loadRegistroVolontariView(env, settings, url.searchParams.get('msg') || '');
           } else if (view === 'tutori' || view === '1-4') {
           contentHtml = await loadRegistroMinoriView(env, settings, url.searchParams.get('msg') || '');
+          } else if (view === 'quote' || view === '1-5') {
+          contentHtml = await loadTessereQuoteView(env, settings, url);
           } else if (view === 'aspetto' || view === '5-2' || view === '6-2') {
           const messaggi = {};
           if (url.searchParams.get('success')) {
@@ -906,7 +918,7 @@ export default {
     </div>
   </div>
 </body>
-</html>', {
+</html>`, {
         status: 500,
         headers: { 'Content-Type': 'text/html; charset=utf-8' }
       });
