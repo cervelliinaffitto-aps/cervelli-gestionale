@@ -67,19 +67,32 @@ export async function loadRegistroMinoriView(env, settings = {}, msg = '') {
   let deleghe = [];
   let errore = '';
   try { await ensureConsensiTable(env); } catch (e) { console.error(e); }
+  // Lettura "a prova di schema": soci, tutori e consensi letti separatamente e uniti qui,
+  // così una colonna mancante in D1 (es. grado_parentela) non blocca più l'intero registro.
   try {
-    const res = await env.DB.prepare(`
-            SELECT s.*, s.numero_tessera_aps AS numero_tessera, CASE WHEN LOWER(COALESCE(s.stato_richiesta, '')) IN ('approvato', 'attivo') THEN 'approvato' ELSE 'in_attesa' END AS stato_ammissione,
-             t.nome AS tutore_nome, t.cognome AS tutore_cognome, t.codice_fiscale AS tutore_codice_fiscale,
-             t.telefono AS tutore_telefono, t.email AS tutore_email, t.grado_parentela AS tutore_grado_parentela,
-             c.consenso_statuto, c.consenso_privacy, c.consenso_foto, c.uscita_autonoma, c.modalita_raccolta, c.data_raccolta, c.note AS consensi_note
-      FROM soci s
-      LEFT JOIN tutori t ON s.tutore_id = t.id
-      LEFT JOIN consensi_minori c ON c.socio_id = s.id
-      WHERE s.tutore_id IS NOT NULL OR LOWER(COALESCE(s.tipo_socio, '')) = 'minore'
-      ORDER BY s.cognome COLLATE NOCASE, s.nome COLLATE NOCASE
-    `).all();
-    minori = res.results || [];
+    const rs = await env.DB.prepare('SELECT * FROM soci ORDER BY cognome COLLATE NOCASE, nome COLLATE NOCASE').all();
+    let tutori = [];
+    try { tutori = (await env.DB.prepare('SELECT * FROM tutori').all()).results || []; } catch (e) { console.warn('Tabella tutori non leggibile:', e); }
+    let consensi = [];
+    try { consensi = (await env.DB.prepare('SELECT * FROM consensi_minori').all()).results || []; } catch (e) { console.warn('Tabella consensi_minori non leggibile:', e); }
+    const tutoreDi = (id) => tutori.find(t => String(t.id) === String(id)) || {};
+    const consensoDi = (id) => consensi.find(c => String(c.socio_id) === String(id)) || {};
+    minori = (rs.results || [])
+      .filter(s => s.tutore_id || String(s.tipo_socio || '').toLowerCase() === 'minore' || ((eta(s.data_nascita) ?? 99) < 18))
+      .map(s => {
+        const t = tutoreDi(s.tutore_id);
+        const c = consensoDi(s.id);
+        const stato = String(s.stato_richiesta || '').toLowerCase();
+        return {
+          ...s,
+          numero_tessera: s.numero_tessera_aps || s.numero_tessera || '',
+          stato_ammissione: (stato === 'approvato' || stato === 'attivo') ? 'approvato' : 'in_attesa',
+          tutore_nome: t.nome || '', tutore_cognome: t.cognome || '', tutore_codice_fiscale: t.codice_fiscale || '',
+          tutore_telefono: t.telefono || '', tutore_email: t.email || '', tutore_grado_parentela: t.grado_parentela || '',
+          consenso_statuto: c.consenso_statuto, consenso_privacy: c.consenso_privacy, consenso_foto: c.consenso_foto,
+          uscita_autonoma: c.uscita_autonoma, modalita_raccolta: c.modalita_raccolta, data_raccolta: c.data_raccolta, consensi_note: c.note
+        };
+      });
   } catch (err) {
     console.error('Lettura Registro Minori non riuscita:', err);
     errore = 'errore_db';
@@ -115,10 +128,16 @@ export async function handleMinoriPost(request, env, url) {
 
       const tutoreId = g('tutore_id');
       if (tutoreId) {
-        await env.DB.prepare(`
-          UPDATE tutori SET nome = ?, cognome = ?, codice_fiscale = ?, telefono = ?, email = ?, grado_parentela = ? WHERE id = ?
-        `).bind(g('tutore_nome'), g('tutore_cognome'), g('tutore_codice_fiscale').toUpperCase(), g('tutore_telefono'),
-          g('tutore_email'), g('tutore_grado_parentela'), tutoreId).run();
+        try {
+          await env.DB.prepare(`
+            UPDATE tutori SET nome = ?, cognome = ?, codice_fiscale = ?, telefono = ?, email = ?, grado_parentela = ? WHERE id = ?
+          `).bind(g('tutore_nome'), g('tutore_cognome'), g('tutore_codice_fiscale').toUpperCase(), g('tutore_telefono'),
+            g('tutore_email'), g('tutore_grado_parentela'), tutoreId).run();
+        } catch (_) {
+          // Se in D1 la colonna grado_parentela non esiste, salva comunque gli altri dati del tutore
+          await env.DB.prepare('UPDATE tutori SET nome = ?, cognome = ?, codice_fiscale = ?, telefono = ?, email = ? WHERE id = ?')
+            .bind(g('tutore_nome'), g('tutore_cognome'), g('tutore_codice_fiscale').toUpperCase(), g('tutore_telefono'), g('tutore_email'), tutoreId).run();
+        }
       }
       return back('salvato_ok', socioId);
     }
@@ -229,7 +248,7 @@ export function renderRegistroMinoriView(minori = [], deleghe = [], settings = {
   <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem;">
     <div>
       <h1 style="font-family:'Outfit',sans-serif;color:#f4f4f5;font-size:1.5rem;margin:0 0 0.3rem;">1.4 Registro Minori, Tutori &amp; Consensi</h1>
-      <p style="color:#71717a;font-size:0.88rem;margin:0;">Tutori legali, consensi privacy e immagini, deleghe al ritiro. Per il minore di 14 anni il consenso privacy è prestato da chi esercita la responsabilità genitoriale.</p>
+      <p style="color:#71717a;font-size:0.88rem;margin:0;">Tutori legali, consensi privacy e immagini, deleghe al ritiro. Per ogni socio minorenne domanda di ammissione, consenso privacy e liberatoria immagini sono firmati da chi esercita la responsabilità genitoriale.</p>
     </div>
     <button type="button" class="min-btn" onclick="minStampaRitiri()">🖨️ Stampa elenco ritiri</button>
   </div>
