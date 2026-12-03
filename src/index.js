@@ -894,10 +894,10 @@ export default {
 
       // Modulo Pubblico di Iscrizione
       if (url.pathname === '/iscrizione' && request.method === 'POST') {
-        return handleIscrizionePost(request, env);
+        return handleIscrizionePost(request, env, await caricaImpostazioni(env));
       }
       if (url.pathname === '/iscrizione' || url.pathname === '/') {
-        return new Response(renderWizardIscrizione({ nome: "Laboratorio Teatrale Ragazzi" }), {
+        return new Response(renderWizardIscrizione({ nome: "Laboratorio Teatrale Ragazzi" }, await caricaImpostazioni(env)), {
           headers: { 'Content-Type': 'text/html; charset=utf-8' }
         });
       }
