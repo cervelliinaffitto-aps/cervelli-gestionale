@@ -13,6 +13,7 @@ import { loadTessereQuoteView, handleTessereQuotePost, registraQuotaDaDelibera }
 import { temaChiaroCss } from './shared/tema-chiaro.js';
 import { renderAspettoBrandView } from './area5-sistema/5-2-aspetto-brand.js';
 import { renderWizardIscrizione, handleIscrizionePost } from './public-forms/wizard-iscrizione.js';
+import { gestisciResetPassword } from './shared/reset-password.js';
 
 const SESSION_COOKIE = "cervelli_admin_session";
 const PBKDF2_SALT = "cervelli-aps-security-salt-2026";
@@ -337,7 +338,7 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
   </html>`;
 }
 
-function renderLoginView(errorMsg = '', emailValue = '') {
+function renderLoginView(errorMsg = '', emailValue = '', successMsg = '') {
   return `<!DOCTYPE html>
   <html lang="it">
   <head>
@@ -408,6 +409,7 @@ function renderLoginView(errorMsg = '', emailValue = '') {
       <h1 class="login-title">Cervelli in Affitto APS</h1>
       <p class="login-sub">Accesso Amministrativo Riservato</p>
       ${errorMsg ? `<div class="error-banner">${errorMsg}</div>` : ''}
+      ${successMsg ? `<div class="error-banner" style="background:rgba(16,185,129,0.12);border-color:#10b981;color:#6ee7b7;">${successMsg}</div>` : ''}
       <form method="POST" action="/admin/login">
         <div class="form-group">
           <label for="email">Indirizzo Email</label>
@@ -418,6 +420,7 @@ function renderLoginView(errorMsg = '', emailValue = '') {
           <input type="password" id="password" name="password" required>
         </div>
         <button type="submit" class="submit-btn">Accedi al Gestionale</button>
+                <a href="/admin/password-dimenticata" style="display:block;text-align:center;margin-top:1.2rem;color:#D98295;font-size:0.85rem;text-decoration:none;">Password dimenticata?</a>
       </form>
     </div>
   </body>
@@ -428,6 +431,10 @@ export default {
   async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url);
+      
+      // Recupero password (modulo isolato)
+      const resetResponse = await gestisciResetPassword(request, env, url, hashPassword, PBKDF2_SALT);
+      if (resetResponse) return resetResponse;
 
       // Gestione Logout
       if (url.pathname === '/admin/logout') {
@@ -449,7 +456,7 @@ export default {
 
           const user = await env.DB.prepare(
            "SELECT * FROM utenti_gestionale WHERE LOWER(email) = ? AND attivo = 1"
-           ).bind(sessionToken, user.id).run();
+                     ).bind(email).first();
 
           if (!user) {
             return new Response(renderLoginView('Nessun utente attivo con questa email: controlla di averla scritta correttamente.', email), {
@@ -470,7 +477,7 @@ export default {
           const sessionToken = crypto.randomUUID();
           await env.DB.prepare(
                       "INSERT INTO sessioni_admin (token, utente_id, scadenza) VALUES (?, ?, datetime('now', '+7 days'))"
-          ).bind(crypto.randomUUID(), user.id, sessionToken).run();
+                    ).bind(sessionToken, user.id).run();
 
           return new Response(null, {
             status: 302,
@@ -493,7 +500,7 @@ export default {
         if (user) {
           return Response.redirect(`${url.origin}/admin?view=dashboard`, 302);
         }
-        return new Response(renderLoginView(), {
+                return new Response(renderLoginView('', '', url.searchParams.get('reset') === 'ok' ? 'Password aggiornata: ora puoi accedere con la nuova password.' : ''), {
           headers: { 'Content-Type': 'text/html; charset=utf-8' }
         });
       }
