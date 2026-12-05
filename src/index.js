@@ -337,7 +337,7 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
   </html>`;
 }
 
-function renderLoginView(errorMsg = '') {
+function renderLoginView(errorMsg = '', emailValue = '') {
   return `<!DOCTYPE html>
   <html lang="it">
   <head>
@@ -411,7 +411,7 @@ function renderLoginView(errorMsg = '') {
       <form method="POST" action="/admin/login">
         <div class="form-group">
           <label for="email">Indirizzo Email</label>
-          <input type="email" id="email" name="email" required placeholder="garofanigiacomo@hotmail.it">
+          <input type="email" id="email" name="email" required placeholder="nome@esempio.it" value="${String(emailValue).replace(/[&<>"']/g, '')}" autocomplete="username">
         </div>
         <div class="form-group">
           <label for="password">Password</label>
@@ -448,11 +448,11 @@ export default {
           const password = formData.get('password') || '';
 
           const user = await env.DB.prepare(
-            "SELECT * FROM utenti_gestionale WHERE LOWER(email) = ? AND attivo = 1"
-          ).bind(email).first();
+           "SELECT * FROM utenti_gestionale WHERE LOWER(email) = ? AND attivo = 1"
+           ).bind(sessionToken, user.id).run();
 
           if (!user) {
-            return new Response(renderLoginView('Credenziali non valide o utente disabilitato.'), {
+            return new Response(renderLoginView('Nessun utente attivo con questa email: controlla di averla scritta correttamente.', email), {
               headers: { 'Content-Type': 'text/html; charset=utf-8' }
             });
           }
@@ -462,14 +462,14 @@ export default {
           const isValid = (inputHashPBKDF2 === user.password_hash) || (inputHashLegacy === user.password_hash);
 
           if (!isValid) {
-            return new Response(renderLoginView('Credenziali non valide.'), {
+            return new Response(renderLoginView('Password errata: riprova.', email), {
               headers: { 'Content-Type': 'text/html; charset=utf-8' }
             });
           }
 
           const sessionToken = crypto.randomUUID();
           await env.DB.prepare(
-            "INSERT INTO sessioni_admin (id, utente_id, token, scadenza) VALUES (?, ?, ?, datetime('now', '+7 days'))"
+                      "INSERT INTO sessioni_admin (token, utente_id, scadenza) VALUES (?, ?, datetime('now', '+7 days'))"
           ).bind(crypto.randomUUID(), user.id, sessionToken).run();
 
           return new Response(null, {
