@@ -202,7 +202,7 @@ export function renderRegistroMinoriView(minori = [], deleghe = [], settings = {
     ].join(' ');
     const cerca = `${m.nome} ${m.cognome} ${m.codice_fiscale || ''} ${m.tutore_nome || ''} ${m.tutore_cognome || ''}`.toLowerCase();
     return `
-      <tr class="min-row" data-filtri="${filtri}" data-cerca="${esc(cerca)}" onclick="minApri(${m.id})" style="border-bottom:1px solid #1e2029;cursor:pointer;">
+      <tr class="min-row" data-filtri="${filtri}" data-cerca="${esc(cerca)}" onclick="minApri('${m.id}')" style="border-bottom:1px solid #1e2029;cursor:pointer;">
         <td style="padding:0.7rem;">
           <div style="font-weight:600;color:#f4f4f5;">${esc(m.cognome)} ${esc(m.nome)}</div>
           <div style="font-size:0.75rem;color:#71717a;">${anni !== null ? anni + ' anni' : 'Età n.d.'}${m.stato_ammissione === 'in_attesa' ? ' · in attesa di delibera' : ''}${magg ? ' · <span style="color:#f59e0b;">maggiorenne</span>' : ''}</div>
