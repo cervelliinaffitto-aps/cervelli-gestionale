@@ -206,7 +206,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
       ? `<span style="font-size:0.72rem;font-weight:600;color:#10b981;background:#10b9811f;border:1px solid #10b98155;padding:2px 8px;border-radius:999px;">Versata ${euro(q.importo)}</span>`
       : `<span style="font-size:0.72rem;font-weight:600;color:#ef4444;background:#ef44441f;border:1px solid #ef444455;padding:2px 8px;border-radius:999px;">Da versare</span>`;
     return `
-      <tr class="tq-row" data-stato="${q ? 'versate' : 'daversare'}" data-cerca="${esc(cerca)}" onclick="tqApri(${s.id})" style="border-bottom:1px solid #1e2029;cursor:pointer;">
+      <tr class="tq-row" data-stato="${q ? 'versate' : 'daversare'}" data-cerca="${esc(cerca)}" onclick="tqApri('${s.id}')" style="border-bottom:1px solid #1e2029;cursor:pointer;">
         <td style="padding:0.7rem;font-weight:700;color:${s.numero_tessera_aps ? colore : '#ef4444'};">${esc(s.numero_tessera_aps || 'Senza tessera')}</td>
         <td style="padding:0.7rem;"><div style="font-weight:600;color:#f4f4f5;">${esc(nome)}</div><div style="font-size:0.75rem;color:#71717a;">${esc(s.codice_fiscale || '')}</div></td>
         <td style="padding:0.7rem;">${stato}</td>
@@ -214,9 +214,9 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q && q.data_versamento ? esc(String(q.data_versamento).slice(8, 10) + '/' + String(q.data_versamento).slice(5, 7) + '/' + String(q.data_versamento).slice(0, 4)) : '—'}</td>
         <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q && q.tessera_uilt ? esc(q.tessera_uilt) : '<span style="color:#71717a;">—</span>'}</td>
         <td style="padding:0.7rem;white-space:nowrap;text-align:right;" onclick="event.stopPropagation()">
-          <button type="button" class="tq-btn ${q ? '' : 'tq-btn-primary'}" onclick="tqApri(${s.id})">${q ? '✏️ Modifica' : '💶 Registra pagamento'}</button>
-          ${!q && s.email ? `<button type="button" class="tq-btn" title="Promemoria via email" onclick="tqPromemoria(${s.id}, 'email')">✉️</button>` : ''}
-          ${!q && s.telefono ? `<button type="button" class="tq-btn" title="Promemoria via WhatsApp" onclick="tqPromemoria(${s.id}, 'whatsapp')">💬</button>` : ''}
+          <button type="button" class="tq-btn ${q ? '' : 'tq-btn-primary'}" onclick="tqApri('${s.id}')">${q ? '✏️ Modifica' : '💶 Registra pagamento'}</button>
+          ${!q && s.email ? `<button type="button" class="tq-btn" title="Promemoria via email" onclick="tqPromemoria('${s.id}', 'email')">✉️</button>` : ''}
+          ${!q && s.telefono ? `<button type="button" class="tq-btn" title="Promemoria via WhatsApp" onclick="tqPromemoria('${s.id}', 'whatsapp')">💬</button>` : ''}
         </td>
       </tr>`;
   }).join('');
