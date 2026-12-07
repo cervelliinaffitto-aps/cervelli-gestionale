@@ -14,6 +14,7 @@ import { temaChiaroCss } from './shared/tema-chiaro.js';
 import { renderAspettoBrandView } from './area6-sistema/6-2-aspetto-brand.js';
 import { renderWizardIscrizione, handleIscrizionePost } from './public-forms/wizard-iscrizione.js';
 import { gestisciResetPassword } from './shared/reset-password.js';
+import { loadFormBuilderView, handleFormBuilderPost } from './area5-builder/5-1-form-builder.js';
 
 const SESSION_COOKIE = "cervelli_admin_session";
 const PBKDF2_SALT = "cervelli-aps-security-salt-2026";
@@ -733,6 +734,12 @@ export default {
         if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
         return handleMinoriPost(request, env, url);
       }
+      // Form Builder Dinamico POST (Sezione 5.1)
+      if (url.pathname.startsWith('/admin/form-builder/') && request.method === 'POST') {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+        return handleFormBuilderPost(request, env, url, user);
+      }
 
       // Registro Volontari POST (Sezione 1.3)
       if (url.pathname.startsWith('/admin/volontari/') && request.method === 'POST') {
@@ -876,6 +883,8 @@ export default {
           contentHtml = await loadRegistroVolontariView(env, settings, url.searchParams.get('msg') || '');
           } else if (view === 'tutori' || view === '1-4') {
           contentHtml = await loadRegistroMinoriView(env, settings, url.searchParams.get('msg') || '');
+          } else if (view === 'form-builder' || view === '5-1') {
+          contentHtml = await loadFormBuilderView(env, settings, url);          
           } else if (view === 'quote' || view === '1-5') {
           contentHtml = await loadTessereQuoteView(env, settings, url);
           } else if (view === 'aspetto' || view === '6-2') {
