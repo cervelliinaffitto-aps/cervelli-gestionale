@@ -98,7 +98,7 @@ export function paginaMessaggio(settings, titolo, icona, colore, testoHtml, stat
       <div style="font-size:3rem;color:${colore};margin-bottom:.75rem;">${icona}</div>
       <h2 style="color:${colore};">${esc(titolo)}</h2>
       <p class="desc" style="margin:1rem 0 1.5rem;">${testoHtml}</p>
-      ${opz.senzaLink ? '' : `<a class="btn-link" href="${esc(link)}">${esc(etichetta)}</a>`}
+      ${opz.senzaLink ? '' : `<a class="btn-link" href="${esc(link)}"${status !== 200 ? ' onclick="if (history.length > 1) { history.back(); return false; }"' : ''}>${esc(etichetta)}</a>`}
     </div>
   </main>
   ${piede(settings)}
