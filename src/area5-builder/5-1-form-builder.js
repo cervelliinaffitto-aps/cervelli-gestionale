@@ -322,7 +322,8 @@ function normalizzaSistema(slug, input) {
   if (primo > 0) passiFinali.unshift(passiFinali.splice(primo, 1)[0]);
   const ultimo = passiFinali.findIndex(p => p.id === 'consensi');
   if (ultimo > -1 && ultimo !== passiFinali.length - 1) passiFinali.push(passiFinali.splice(ultimo, 1)[0]);
-  return { versioneSchema: 1, passi: passiFinali };
+  const impS = (input && input.impostazioni) || {};
+  return { versioneSchema: 1, impostazioni: { emailNotifica: txt(impS.emailNotifica, 300), ricevuta: impS.ricevuta === true }, passi: passiFinali };
 }
 
 function normalizzaLibero(input) {
@@ -352,7 +353,7 @@ function normalizzaLibero(input) {
   const imp = (input && input.impostazioni) || {};
   return {
     versioneSchema: 1,
-    impostazioni: { messaggioConferma: txt(imp.messaggioConferma, 1500), testoInvio: txt(imp.testoInvio, 60) },
+    impostazioni: { messaggioConferma: txt(imp.messaggioConferma, 1500), testoInvio: txt(imp.testoInvio, 60), emailNotifica: txt(imp.emailNotifica, 300), ricevuta: imp.ricevuta === true },
     passi
   };
 }
@@ -504,10 +505,10 @@ export async function handleFormBuilderPost(request, env, url, user = {}) {
         if (tipo === 'modello') stato = 'bozza';
       }
       await env.DB.prepare('UPDATE moduli_form SET titolo = ?, descrizione = ?, cartella_id = ?, tipo = ?, stato = ? WHERE slug = ?').bind(titolo, descrizione, cartellaId, tipo, stato, slug).run();
-      if (modulo.tipo !== 'sistema') {
-        const imp = { messaggioConferma: g('messaggio_conferma').slice(0, 1500), testoInvio: g('testo_invio').slice(0, 60) };
+      {
+        const vecchieImp = modulo.schema.impostazioni || {}; const imp = { messaggioConferma: modulo.tipo === 'sistema' ? (vecchieImp.messaggioConferma || '') : g('messaggio_conferma').slice(0, 1500), testoInvio: modulo.tipo === 'sistema' ? (vecchieImp.testoInvio || '') : g('testo_invio').slice(0, 60), emailNotifica: g('email_notifica').slice(0, 300), ricevuta: g('ricevuta') === '1' };
         const vecchie = modulo.schema.impostazioni || {};
-        if (imp.messaggioConferma !== (vecchie.messaggioConferma || '') || imp.testoInvio !== (vecchie.testoInvio || '')) {
+        if (JSON.stringify(imp) !== JSON.stringify({ messaggioConferma: vecchie.messaggioConferma || '', testoInvio: vecchie.testoInvio || '', emailNotifica: vecchie.emailNotifica || '', ricevuta: vecchie.ricevuta === true })) {
           await salvaVersione(env, modulo, normalizzaSchema(slug, { ...modulo.schema, impostazioni: imp }, tipo), chi);
         }
       }
@@ -878,7 +879,7 @@ async function vistaElenco(env, settings, url) {
     <input type="hidden" name="slug" id="fb-az-slug"><input type="hidden" name="valore" id="fb-az-valore"><input type="hidden" name="cartella_id" id="fb-az-cartella">
   </form>
   <script type="application/json" id="fb-dati-elenco">${dati}</script>
-  <script>(${clientElenco.toString()})();</script>`;
+  <script>var __name = function (f) { return f; };(${clientElenco.toString()})();</script>`;
 }
 
 function clientElenco() {
@@ -1147,6 +1148,8 @@ async function vistaEditor(env, settings, url, modulo) {
       <input type="hidden" name="slug" value="${esc(slug)}">
       <label class="fb-lab">Nome del modulo *<input class="fb-input" name="titolo" required maxlength="120" value="${esc(modulo.titolo)}"></label>
       <label class="fb-lab">Descrizione interna<input class="fb-input" name="descrizione" maxlength="500" value="${esc(modulo.descrizione || '')}"></label>
+      <label class="fb-lab">📧 Avvisami via email a ogni nuovo invio (più indirizzi separati da virgola; se vuoto uso l'email di contatto dell'APS)<input class="fb-input" name="email_notifica" maxlength="300" value="${esc(imp.emailNotifica || '')}" placeholder="segreteria@cervelliinaffitto-aps.it"></label>
+      <label class="fb-lab" style="flex-direction:row;align-items:center;gap:0.5rem;"><input type="checkbox" name="ricevuta" value="1"${imp.ricevuta ? ' checked' : ''}> Invia una ricevuta automatica a chi compila (se ha indicato un'email)</label>
       ${sistema ? '' : `
       <label class="fb-lab">Cartella<select class="fb-input" name="cartella_id">${cartelle.map(c => `<option value="${c.id}"${c.id === modulo.cartella_id ? ' selected' : ''}>${esc(c.icona || '📁')} ${esc(c.nome)}</option>`).join('')}</select></label>
       <label class="fb-lab">Messaggio di ringraziamento dopo l'invio<textarea class="fb-input" name="messaggio_conferma" rows="3" maxlength="1500" placeholder="Grazie! La tua richiesta è stata ricevuta da {nome_aps}.">${esc(imp.messaggioConferma || '')}</textarea></label>
@@ -1226,7 +1229,7 @@ async function vistaEditor(env, settings, url, modulo) {
   </div>
 
   <script type="application/json" id="fb-dati">${datiJson}</script>
-  <script>(${clientEditor.toString()})();</script>`;
+  <script>var __name = function (f) { return f; };(${clientEditor.toString()})();</script>`;
 }
 
 function clientEditor() {
