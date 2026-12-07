@@ -693,7 +693,7 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
 
         if (response.ok) {
           sessionStorage.setItem('scroll_pos_brand', window.scrollY);
-          window.location.href = '/admin?view=5-2&success=1';
+          window.location.href = '/admin?view=6-2&success=1';
         } else {
           alert('Errore durante il salvataggio su Cloudflare D1.');
         }
