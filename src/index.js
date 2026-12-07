@@ -11,7 +11,7 @@ import { loadRegistroVolontariView, handleVolontariPost } from './area1-soci/1-3
 import { loadRegistroMinoriView, handleMinoriPost } from './area1-soci/1-4-registro-minori.js';
 import { loadTessereQuoteView, handleTessereQuotePost, registraQuotaDaDelibera } from './area1-soci/1-5-tessere-quote.js';
 import { temaChiaroCss } from './shared/tema-chiaro.js';
-import { renderAspettoBrandView } from './area5-sistema/5-2-aspetto-brand.js';
+import { renderAspettoBrandView } from './area6-sistema/6-2-aspetto-brand.js';
 import { renderWizardIscrizione, handleIscrizionePost } from './public-forms/wizard-iscrizione.js';
 import { gestisciResetPassword } from './shared/reset-password.js';
 
@@ -542,10 +542,10 @@ export default {
             await env.DB.batch(stmts);
           }
 
-          return Response.redirect(`${url.origin}/admin?view=5-2&success=1`, 302);
+          return Response.redirect(`${url.origin}/admin?view=6-2&success=1`, 302);
         } catch (err) {
           console.error("Errore salvataggio impostazioni brand:", err);
-          return Response.redirect(`${url.origin}/admin?view=5-2&error=` + encodeURIComponent(err.message), 302);
+          return Response.redirect(`${url.origin}/admin?view=6-2&error=` + encodeURIComponent(err.message), 302);
         }
       }
 
@@ -878,7 +878,7 @@ export default {
           contentHtml = await loadRegistroMinoriView(env, settings, url.searchParams.get('msg') || '');
           } else if (view === 'quote' || view === '1-5') {
           contentHtml = await loadTessereQuoteView(env, settings, url);
-          } else if (view === 'aspetto' || view === '5-2' || view === '6-2') {
+          } else if (view === 'aspetto' || view === '6-2') {
           const messaggi = {};
           if (url.searchParams.get('success')) {
             messaggi.successo = "Impostazioni grafiche e brand salvate con successo su Cloudflare D1!";
