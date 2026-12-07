@@ -8,7 +8,7 @@ import { caricaSchemaModulo } from '../area5-builder/5-1-form-builder.js';
 import { esc, paginaMessaggio, renderFormSchema, leggiRisposte, riassuntoRisposte } from './modulo-pubblico.js';
 import { notificaInvio } from '../shared/notifiche-email.js';
 
-const SOTTOTITOLO = 'Modulo Ufficiale Iscrizione Socio & Laboratori';
+const SOTTOTITOLO = 'Domanda di ammissione a socio';
 
 function etaDa(dataIso) {
   if (!dataIso) return null;
@@ -25,14 +25,23 @@ export async function renderWizardIscrizione(env, settings = {}) {
   const { schema } = await caricaSchemaModulo(env, 'iscrizione');
   return renderFormSchema(schema, settings, {
     action: '/iscrizione', sottotitolo: SOTTOTITOLO, titoloPagina: 'Iscrizione',
-    hidden: { corso_id: 1 }, testoInvio: 'Invia Domanda Ufficiale'
+    testoInvio: 'Invia Domanda Ufficiale'
   });
 }
 
-// Inserimento "a prova di schema": scrive solo nelle colonne che esistono davvero nella tabella D1
+// Inserimento "a prova di schema": scrive solo nelle colonne che esistono davvero nella tabella D1.
+// Le colonne NOT NULL senza valore predefinito che il modulo non compila ricevono un valore vuoto,
+// così un campo tolto dal Form Builder non blocca più l'invio della domanda.
 async function inserisciAdattivo(env, tabella, valori) {
   const info = await env.DB.prepare(`PRAGMA table_info(${tabella})`).all();
-  const colonne = new Set((info.results || []).map(c => c.name));
+  const elenco = info.results || [];
+  const colonne = new Set(elenco.map(c => c.name));
+  valori = { ...valori };
+  elenco.forEach(c => {
+    if (c.notnull && !c.pk && c.dflt_value === null && (valori[c.name] === undefined || valori[c.name] === null)) {
+      valori[c.name] = /INT|REAL|NUM/i.test(c.type || '') ? 0 : '';
+    }
+  });
   const chiavi = Object.keys(valori).filter(k => colonne.has(k) && valori[k] !== undefined);
   if (!chiavi.length) throw new Error(`Tabella ${tabella} non trovata o senza colonne compatibili`);
   return env.DB.prepare(`INSERT INTO ${tabella} (${chiavi.join(', ')}) VALUES (${chiavi.map(() => '?').join(', ')})`).bind(...chiavi.map(k => valori[k])).run();
@@ -58,7 +67,6 @@ export async function handleIscrizionePost(request, env, settings = {}) {
     const dataNascita = g('data_nascita_minore');
     const luogoNascita = g('luogo_nascita_minore');
     const note = g('note');
-    const corsoId = parseInt(g('corso_id') || '1', 10);
 
     const nomeTutore = g('nome_tutore');
     const cognomeTutore = g('cognome_tutore');
@@ -91,7 +99,7 @@ export async function handleIscrizionePost(request, env, settings = {}) {
       if (esistente) {
         tutoreId = esistente.id;
       } else {
-        const r = await inserisciAdattivo(env, 'tutori', { nome: nomeTutore, cognome: cognomeTutore, codice_fiscale: cfTutore, email: emailTutore, telefono: telefonoTutore, indirizzo_residenza: indirizzoTutore });
+        const r = await inserisciAdattivo(env, 'tutori', { nome: nomeTutore, cognome: cognomeTutore, codice_fiscale: cfTutore, email: emailTutore, telefono: telefonoTutore, residenza_indirizzo: indirizzoTutore, indirizzo_residenza: indirizzoTutore });
         tutoreId = r.meta.last_row_id;
       }
     }
@@ -106,32 +114,20 @@ export async function handleIscrizionePost(request, env, settings = {}) {
       giaPresente = true;
     } else {
       const tipo = minorenne ? 'minore' : 'ordinario';
-      const noteSocio = [note, indirizzo && !minorenne ? `Residenza: ${indirizzo}` : '', testoExtra ? `Risposte aggiuntive: ${testoExtra}` : ''].filter(Boolean).join(' · ');
-      const r = await inserisciAdattivo(env, 'soci', { tipo_socio: tipo, stato_richiesta: 'in_attesa', stato_ammissione: 'in_attesa', nome, cognome, codice_fiscale: cf, data_nascita: dataNascita, luogo_nascita: luogoNascita, email, telefono, tutore_id: tutoreId, note_interne: noteSocio, indirizzo_residenza: !minorenne && indirizzo ? indirizzo : null });
+      // Residenza nel Libro Soci (colonna residenza_indirizzo): per un minore si usa quella del genitore/tutore
+      const noteSocio = [note, minorenne && indirizzo ? `Residenza indicata dal genitore/tutore: ${indirizzo}` : '', testoExtra ? `Risposte aggiuntive: ${testoExtra}` : ''].filter(Boolean).join(' · ');
+      const r = await inserisciAdattivo(env, 'soci', { tipo_socio: tipo, stato_richiesta: 'in_attesa', stato_ammissione: 'in_attesa', nome, cognome, codice_fiscale: cf, data_nascita: dataNascita, luogo_nascita: luogoNascita, email, telefono, tutore_id: tutoreId, note_interne: noteSocio, residenza_indirizzo: indirizzo });
       socioId = r.meta.last_row_id;
     }
 
-    // 3. Iscrizione al laboratorio (facoltativa)
-    if (g('iscrizione_corso') === 'si') {
-      try {
-        await env.DB.prepare("INSERT INTO iscrizioni_corsi (socio_id, corso_id, stato_pagamento, note) VALUES (?, ?, 'in_attesa', ?)")
-          .bind(socioId, corsoId, note).run();
-      } catch (err) { console.error('Iscrizione corso non salvata:', err); }
-    }
+    // 3. Laboratori e deleghe al ritiro non fanno parte della domanda di ammissione:
+    //    si raccolgono con i moduli dei laboratori creati nel Form Builder 5.1.
 
-    // 4. Delega al ritiro (solo minorenni)
-    if (minorenne && g('delegato_nome')) {
-      try {
-        await env.DB.prepare("INSERT INTO deleghe_ritiro (socio_id, nome_delegato, telefono_delegato, grado_parentela) VALUES (?, ?, ?, 'Delegato')")
-          .bind(socioId, g('delegato_nome'), g('delegato_tel')).run();
-      } catch (err) { console.error('Delega non salvata:', err); }
-    }
-
-    // 5. Consensi (letti da 1.2 Libro Soci e 1.4 Registro Minori)
+    // 4. Consensi (letti da 1.2 Libro Soci e 1.4 Registro Minori)
     await salvaConsensiDaWizard(env, socioId, f);
-    await notificaInvio(env, settings, { titolo: 'Domanda di ammissione a socio', imp: schema.impostazioni || {}, nominativo: `${nome} ${cognome}`, emailMittente: email, righe: [['Tipo di domanda', minorenne ? 'Socio minorenne (con genitore/tutore)' : 'Socio maggiorenne'], ['Nominativo', `${nome} ${cognome}`], ['Genitore/Tutore', minorenne ? `${nomeTutore} ${cognomeTutore}` : ''], ['Email di contatto', email], ['Telefono', telefono], ['Già presente in archivio', giaPresente ? 'Sì, stesso codice fiscale' : '']], link: new URL(request.url).origin + '/admin?view=1-1', testoRicevuta: 'La domanda di ammissione è stata ricevuta e sarà esaminata dal Consiglio Direttivo di {nome_aps}. Dopo la delibera ti contatteremo ai recapiti indicati.' });
+    await notificaInvio(env, settings, { titolo: 'Domanda di ammissione a socio', imp: schema.impostazioni || {}, nominativo: `${nome} ${cognome}`, emailMittente: email, righe: [['Tipo di domanda', minorenne ? 'Socio minorenne (con genitore/tutore)' : 'Socio maggiorenne'], ['Nominativo', `${nome} ${cognome}`], ['Genitore/Tutore', minorenne ? `${nomeTutore} ${cognomeTutore}` : ''], ['Email di contatto', email], ['Telefono', telefono], ['Liberatoria foto/video', g('consenso_foto') === 'si' ? 'Sì' : (g('consenso_foto') === 'no' ? 'NO' : 'Non indicata')], ['Già presente in archivio', giaPresente ? 'Sì, stesso codice fiscale' : '']], link: new URL(request.url).origin + '/admin?view=1-1', testoRicevuta: 'La domanda di ammissione è stata ricevuta e sarà esaminata dal Consiglio Direttivo di {nome_aps}. Dopo la delibera ti contatteremo ai recapiti indicati.' });
 
-    // 6. Risposte ai campi aggiunti dal Form Builder (registro completo, anche per domande ripetute)
+    // 5. Risposte ai campi aggiunti dal Form Builder (registro completo, anche per domande ripetute)
     if (Object.keys(extra.dati).length) {
       try {
         await env.DB.prepare("INSERT INTO moduli_risposte (slug, versione, dati_json, nominativo, email, stato, socio_id) VALUES ('iscrizione', NULL, ?, ?, ?, 'nuova', ?)")
