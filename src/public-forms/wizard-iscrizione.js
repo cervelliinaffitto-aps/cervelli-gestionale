@@ -29,6 +29,15 @@ export async function renderWizardIscrizione(env, settings = {}) {
   });
 }
 
+// Inserimento "a prova di schema": scrive solo nelle colonne che esistono davvero nella tabella D1
+async function inserisciAdattivo(env, tabella, valori) {
+  const info = await env.DB.prepare(`PRAGMA table_info(${tabella})`).all();
+  const colonne = new Set((info.results || []).map(c => c.name));
+  const chiavi = Object.keys(valori).filter(k => colonne.has(k) && valori[k] !== undefined);
+  if (!chiavi.length) throw new Error(`Tabella ${tabella} non trovata o senza colonne compatibili`);
+  return env.DB.prepare(`INSERT INTO ${tabella} (${chiavi.join(', ')}) VALUES (${chiavi.map(() => '?').join(', ')})`).bind(...chiavi.map(k => valori[k])).run();
+}
+
 // Elaborazione POST sul database Cloudflare D1
 export async function handleIscrizionePost(request, env, settings = {}) {
   try {
@@ -82,9 +91,7 @@ export async function handleIscrizionePost(request, env, settings = {}) {
       if (esistente) {
         tutoreId = esistente.id;
       } else {
-        const r = await env.DB.prepare(
-          'INSERT INTO tutori (nome, cognome, codice_fiscale, email, telefono, indirizzo_residenza) VALUES (?, ?, ?, ?, ?, ?)'
-        ).bind(nomeTutore, cognomeTutore, cfTutore, emailTutore, telefonoTutore, indirizzoTutore).run();
+        const r = await inserisciAdattivo(env, 'tutori', { nome: nomeTutore, cognome: cognomeTutore, codice_fiscale: cfTutore, email: emailTutore, telefono: telefonoTutore, indirizzo_residenza: indirizzoTutore });
         tutoreId = r.meta.last_row_id;
       }
     }
@@ -100,23 +107,8 @@ export async function handleIscrizionePost(request, env, settings = {}) {
     } else {
       const tipo = minorenne ? 'minore' : 'ordinario';
       const noteSocio = [note, indirizzo && !minorenne ? `Residenza: ${indirizzo}` : '', testoExtra ? `Risposte aggiuntive: ${testoExtra}` : ''].filter(Boolean).join(' · ');
-      let r;
-      try {
-        r = await env.DB.prepare(`
-          INSERT INTO soci (tipo_socio, stato_richiesta, stato_ammissione, nome, cognome, codice_fiscale, data_nascita, luogo_nascita, email, telefono, tutore_id, note_interne)
-          VALUES (?, 'in_attesa', 'in_attesa', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).bind(tipo, nome, cognome, cf, dataNascita, luogoNascita, email, telefono, tutoreId, noteSocio).run();
-      } catch (_) {
-        // Se in D1 la colonna stato_ammissione non esiste, inserisce senza
-        r = await env.DB.prepare(`
-          INSERT INTO soci (tipo_socio, stato_richiesta, nome, cognome, codice_fiscale, data_nascita, luogo_nascita, email, telefono, tutore_id, note_interne)
-          VALUES (?, 'in_attesa', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).bind(tipo, nome, cognome, cf, dataNascita, luogoNascita, email, telefono, tutoreId, noteSocio).run();
-      }
+      const r = await inserisciAdattivo(env, 'soci', { tipo_socio: tipo, stato_richiesta: 'in_attesa', stato_ammissione: 'in_attesa', nome, cognome, codice_fiscale: cf, data_nascita: dataNascita, luogo_nascita: luogoNascita, email, telefono, tutore_id: tutoreId, note_interne: noteSocio, indirizzo_residenza: !minorenne && indirizzo ? indirizzo : null });
       socioId = r.meta.last_row_id;
-      if (!minorenne && indirizzo) {
-        try { await env.DB.prepare('UPDATE soci SET indirizzo_residenza = ? WHERE id = ?').bind(indirizzo, socioId).run(); } catch (_) {}
-      }
     }
 
     // 3. Iscrizione al laboratorio (facoltativa)
@@ -155,6 +147,7 @@ export async function handleIscrizionePost(request, env, settings = {}) {
   } catch (err) {
     console.error('Errore iscrizione pubblica:', err);
     return paginaMessaggio(settings, 'Si è verificato un problema', '⚠️', '#ef4444',
-      'Non è stato possibile salvare la domanda. Riprova tra qualche minuto o scrivici' + (settings.email_contatto ? ` a <strong>${esc(settings.email_contatto)}</strong>` : '') + '.', 500);
+      'Non è stato possibile salvare la domanda. Riprova tra qualche minuto o scrivici' + (settings.email_contatto ? ` a <strong>${esc(settings.email_contatto)}</strong>` : '') + '.' +
+      `<br><span style="display:block;margin-top:1rem;font-size:.75rem;opacity:.65;">Codice tecnico per la segreteria: ${esc(String((err && err.message) || err).slice(0, 220))}</span>`, 500);
   }
 }
