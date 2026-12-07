@@ -404,7 +404,7 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
         };
         mostraConsenso('dtlConsStatuto', cons && cons.consenso_statuto, 'Confermato', 'Mancante');
         mostraConsenso('dtlConsPrivacy', cons && cons.consenso_privacy, 'Acconsentito', 'Mancante');
-        mostraConsenso('dtlLiberatoriaFoto', cons && cons.consenso_foto, 'Acconsentito', 'Negata o mancante');
+        mostraConsenso('dtlLiberatoriaFoto', cons && cons.consenso_foto, 'Acconsentito', 'Negata'); if (cons && Number(cons.consenso_foto) === -1) { document.getElementById('dtlLiberatoriaFoto').textContent = '? Non indicata'; document.getElementById('dtlLiberatoriaFoto').style.color = '#f59e0b'; }
         var boxQuote = document.getElementById('dtlQuote');
         var quoteSocio = s._quote || [];
         var annoOggi = new Date().getFullYear();
