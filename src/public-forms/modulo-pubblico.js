@@ -4,6 +4,7 @@
 // - renderFormSchema: disegna qualsiasi modulo a passi partendo dal suo schema
 // - /modulo/<codice>: moduli liberi pubblicati, risposte salvate in moduli_risposte
 import { caricaModulo, etichetteCampi, valoreLeggibile } from '../area5-builder/5-1-form-builder.js';
+import { notificaInvio } from '../shared/notifiche-email.js';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -343,6 +344,7 @@ export async function handleModuloPubblicoPost(request, env, slug, settings = {}
     const campoEmail = etichetteCampi(m.schema).find(c => c.tipo === 'email' && dati[c.chiave]);
     await env.DB.prepare("INSERT INTO moduli_risposte (slug, versione, dati_json, nominativo, email, stato) VALUES (?, ?, ?, ?, ?, 'nuova')")
       .bind(m.slug, m.versione, JSON.stringify(dati), nominativo, campoEmail ? String(dati[campoEmail.chiave]).toLowerCase() : null).run();
+    await notificaInvio(env, settings, { titolo: m.titolo, imp, nominativo, emailMittente: campoEmail ? String(dati[campoEmail.chiave]) : '', righe: etichetteCampi(m.schema).map(c => [c.etichetta, valoreLeggibile(c, dati[c.chiave])]), link: new URL(request.url).origin + '/admin?view=5-1&risposte=' + encodeURIComponent(m.slug) });
     return grazie();
   } catch (err) {
     console.error('Errore modulo pubblico:', err);
