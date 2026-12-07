@@ -6,6 +6,7 @@
 import { salvaConsensiDaWizard } from '../area1-soci/1-4-registro-minori.js';
 import { caricaSchemaModulo } from '../area5-builder/5-1-form-builder.js';
 import { esc, paginaMessaggio, renderFormSchema, leggiRisposte, riassuntoRisposte } from './modulo-pubblico.js';
+import { notificaInvio } from '../shared/notifiche-email.js';
 
 const SOTTOTITOLO = 'Modulo Ufficiale Iscrizione Socio & Laboratori';
 
@@ -136,6 +137,7 @@ export async function handleIscrizionePost(request, env, settings = {}) {
 
     // 5. Consensi (letti da 1.2 Libro Soci e 1.4 Registro Minori)
     await salvaConsensiDaWizard(env, socioId, f);
+    await notificaInvio(env, settings, { titolo: 'Domanda di ammissione a socio', imp: schema.impostazioni || {}, nominativo: `${nome} ${cognome}`, emailMittente: email, righe: [['Tipo di domanda', minorenne ? 'Socio minorenne (con genitore/tutore)' : 'Socio maggiorenne'], ['Nominativo', `${nome} ${cognome}`], ['Genitore/Tutore', minorenne ? `${nomeTutore} ${cognomeTutore}` : ''], ['Email di contatto', email], ['Telefono', telefono], ['Già presente in archivio', giaPresente ? 'Sì, stesso codice fiscale' : '']], link: new URL(request.url).origin + '/admin?view=1-1', testoRicevuta: 'La domanda di ammissione è stata ricevuta e sarà esaminata dal Consiglio Direttivo di {nome_aps}. Dopo la delibera ti contatteremo ai recapiti indicati.' });
 
     // 6. Risposte ai campi aggiunti dal Form Builder (registro completo, anche per domande ripetute)
     if (Object.keys(extra.dati).length) {
