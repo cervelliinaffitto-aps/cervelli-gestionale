@@ -103,34 +103,11 @@ export const SCHEMA_ISCRIZIONE_DEFAULT = {
       ]
     },
     {
-      id: 'quota', sistema: true, visibile: 'sempre',
-      titolo: 'Laboratorio e Quota Sociale',
-      descrizione: 'La quota associativa si versa dopo l\'accettazione della domanda da parte del Consiglio Direttivo.',
+      id: 'note', sistema: true, rimovibile: true, visibile: 'sempre',
+      titolo: 'Note',
+      descrizione: 'Eventuali informazioni utili per la segreteria.',
       campi: [
-        sys('iscrizione_corso', 'Cosa desideri?', 'scelta', {
-          opzioniBloccate: true, larghezza: 'piena',
-          opzioni: [
-            { valore: 'si', etichetta: 'Ammissione a socio + iscrizione al laboratorio' },
-            { valore: 'no', etichetta: 'Solo ammissione a socio' }
-          ]
-        }),
-        sys('metodo_pagamento', 'Modalità di Pagamento Preferita', 'scelta', {
-          opzioni: [
-            { valore: 'bonifico', etichetta: 'Bonifico Bancario' },
-            { valore: 'satispay', etichetta: 'Satispay' },
-            { valore: 'contanti', etichetta: 'Contanti in Sede' }
-          ]
-        })
-      ]
-    },
-    {
-      id: 'note', sistema: true, visibile: 'sempre',
-      titolo: 'Deleghe Ritiro & Note',
-      descrizione: 'Eventuale persona maggiorenne autorizzata a ritirare il minore al termine della lezione.',
-      campi: [
-        sys('delegato_nome', 'Nome e Cognome Delegato', 'testo', { visibile: 'minore', placeholder: 'es. Maria Bianchi' }),
-        sys('delegato_tel', 'Telefono Delegato', 'telefono', { visibile: 'minore', placeholder: 'Cellulare delegato' }),
-        sys('note', 'Note Utili (allergie o necessità particolari)', 'testo_lungo', { placeholder: 'Nessuna nota', larghezza: 'piena' })
+        sys('note', 'Note Utili (allergie o necessità particolari)', 'testo_lungo', { rimovibile: true, placeholder: 'Nessuna nota', larghezza: 'piena' })
       ]
     },
     {
@@ -141,7 +118,14 @@ export const SCHEMA_ISCRIZIONE_DEFAULT = {
       campi: [
         sys('consenso_statuto', 'Dichiaro di aver preso visione dello Statuto Sociale dell\'APS e chiedo l\'ammissione a socio.', 'conferma', { obbligatorio: true, bloccaObbligatorio: true, larghezza: 'piena', etichettaMinore: 'In qualità di genitore / tutore legale dichiaro di aver preso visione dello Statuto Sociale dell\'APS e chiedo l\'ammissione del minore a socio.' }),
         sys('consenso_privacy', 'Ho letto l\'Informativa Privacy (Reg. UE 2016/679 - GDPR) e acconsento al trattamento dei dati per la gestione associativa e il tesseramento UILT.', 'conferma', { obbligatorio: true, bloccaObbligatorio: true, larghezza: 'piena' }),
-        sys('consenso_foto', 'Autorizzo l\'uso di foto e riprese video durante saggi e laboratori, a scopi esclusivamente istituzionali e promozionali dell\'APS (facoltativo).', 'conferma', { larghezza: 'piena' })
+        sys('consenso_foto', 'Liberatoria per foto e riprese video', 'scelta_singola', {
+          obbligatorio: true, bloccaObbligatorio: true, opzioniBloccate: true, larghezza: 'piena',
+          aiuto: 'La risposta è obbligatoria: scegli Sì oppure No. Il consenso è facoltativo e revocabile in qualsiasi momento.',
+          opzioni: [
+            { valore: 'si', etichetta: '✅ Sì, autorizzo', descrizione: 'Uso di foto e riprese video durante saggi, laboratori e spettacoli, a scopi esclusivamente istituzionali e promozionali dell\'APS.' },
+            { valore: 'no', etichetta: '🚫 No, non autorizzo', descrizione: 'Le immagini non verranno pubblicate né utilizzate.' }
+          ]
+        })
       ]
     }
   ]
@@ -178,6 +162,16 @@ export const SCHEMA_MODELLO_BASE = {
 const SCHEMA_VUOTO = { versioneSchema: 1, impostazioni: {}, passi: [{ id: 'privacy', sistema: false, visibile: 'sempre', titolo: 'Privacy & Invio', descrizione: '', campi: [campoPrivacy()] }] };
 
 const DEFAULTS_SISTEMA = { iscrizione: SCHEMA_ISCRIZIONE_DEFAULT };
+
+// Nomi leggibili degli elementi di sistema che l'utente può togliere e rimettere dal Form Builder
+function mappaRimovibili(slug) {
+  const m = {};
+  ((DEFAULTS_SISTEMA[slug] || {}).passi || []).forEach(p => {
+    if (p.rimovibile) m['passo:' + p.id] = 'Sezione “' + p.titolo + '”';
+    p.campi.forEach(c => { if (c.rimovibile) m[c.chiave] = 'Campo “' + c.etichetta.slice(0, 50) + '”'; });
+  });
+  return m;
+}
 
 function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -259,9 +253,15 @@ function normalizzaSistema(slug, input) {
   const chiaviUsate = new Set();
   base.passi.forEach(p => p.campi.forEach(c => chiaviUsate.add(c.chiave)));
   const visLibera = (v) => (VISIBILITA_SISTEMA[v] ? v : 'sempre');
+  // Elementi di sistema "rimovibili" tolti dall'utente (campo: chiave; sezione: 'passo:<id>')
+  const ammessiRimozione = new Set();
+  base.passi.forEach(p => { if (p.rimovibile) ammessiRimozione.add('passo:' + p.id); p.campi.forEach(c => { if (c.rimovibile) ammessiRimozione.add(c.chiave); }); });
+  const rimossi = [...new Set((Array.isArray(input && input.rimossi) ? input.rimossi : []).map(String).filter(k => ammessiRimozione.has(k)))];
+  const tolto = (k) => rimossi.includes(k);
   const passiFinali = [];
   passiIn.forEach(pIn => {
     const pBase = base.passi.find(b => b.id === pIn.id && b.sistema);
+    if (pBase && tolto('passo:' + pBase.id)) return;
     if (pBase) {
       const passo = clone(pBase);
       passo.titolo = txt(pIn.titolo, 200) || pBase.titolo;
@@ -271,6 +271,7 @@ function normalizzaSistema(slug, input) {
       const campi = [];
       (Array.isArray(pIn.campi) ? pIn.campi.slice(0, 60) : []).forEach(cIn => {
         const cBase = pBase.campi.find(b => b.chiave === cIn.chiave);
+        if (cBase && tolto(cBase.chiave)) return;
         if (cBase) {
           const c = clone(cBase);
           c.etichetta = txt(cIn.etichetta, 1000) || cBase.etichetta;
@@ -299,7 +300,7 @@ function normalizzaSistema(slug, input) {
           campi.push(c);
         }
       });
-      pBase.campi.forEach(cb => { if (!campi.find(c => c.chiave === cb.chiave)) campi.push(clone(cb)); });
+      pBase.campi.forEach(cb => { if (!tolto(cb.chiave) && !campi.find(c => c.chiave === cb.chiave)) campi.push(clone(cb)); });
       passo.campi = campi;
       if (!passiFinali.find(p => p.id === passo.id)) passiFinali.push(passo);
     } else if (!pIn.sistema) {
@@ -316,14 +317,17 @@ function normalizzaSistema(slug, input) {
     }
   });
   base.passi.forEach((pb, idx) => {
-    if (!passiFinali.find(p => p.id === pb.id)) passiFinali.splice(Math.min(idx, passiFinali.length), 0, clone(pb));
+    if (tolto('passo:' + pb.id) || passiFinali.find(p => p.id === pb.id)) return;
+    const nuovo = clone(pb);
+    nuovo.campi = nuovo.campi.filter(c => !tolto(c.chiave));
+    passiFinali.splice(Math.min(idx, passiFinali.length), 0, nuovo);
   });
   const primo = passiFinali.findIndex(p => p.id === 'percorso');
   if (primo > 0) passiFinali.unshift(passiFinali.splice(primo, 1)[0]);
   const ultimo = passiFinali.findIndex(p => p.id === 'consensi');
   if (ultimo > -1 && ultimo !== passiFinali.length - 1) passiFinali.push(passiFinali.splice(ultimo, 1)[0]);
   const impS = (input && input.impostazioni) || {};
-  return { versioneSchema: 1, impostazioni: { emailNotifica: txt(impS.emailNotifica, 300), ricevuta: impS.ricevuta === true }, passi: passiFinali };
+  return { versioneSchema: 1, impostazioni: { emailNotifica: txt(impS.emailNotifica, 300), ricevuta: impS.ricevuta === true }, rimossi, passi: passiFinali };
 }
 
 function normalizzaLibero(input) {
@@ -1033,7 +1037,8 @@ async function vistaEditor(env, settings, url, modulo) {
   const imp = modulo.schema.impostazioni || {};
   const datiJson = JSON.stringify({
     schema: modulo.schema, tipi: TIPI_CAMPO, visibilita: sistema ? VISIBILITA_SISTEMA : VISIBILITA_LIBERA,
-    sistema, nomeAps: settings.nome_aps || 'la nostra APS', testoInvio: imp.testoInvio || ''
+    sistema, nomeAps: settings.nome_aps || 'la nostra APS', testoInvio: imp.testoInvio || '',
+    rimovibili: sistema ? mappaRimovibili(modulo.slug) : {}
   }).replace(/</g, '\\u003c');
 
   return `${stili(colore)}
@@ -1245,21 +1250,30 @@ function clientEditor() {
   function opzioniSelect(sel, mappa, val) { sel.innerHTML = Object.keys(mappa).map(function (k) { return '<option value="' + k + '"' + (k === val ? ' selected' : '') + '>' + e(mappa[k]) + '</option>'; }).join(''); }
   function bloccato(id) { return D.sistema && (id === 'percorso' || id === 'consensi'); }
   function puoSpostarePasso(i, d) { var j = i + d; if (j < 0 || j >= S.passi.length) return false; return !bloccato(S.passi[i].id) && !bloccato(S.passi[j].id); }
-  function haProtetti(p) { return p.campi.some(function (c) { return c.sistema; }); }
+  function haProtetti(p) { return p.campi.some(function (c) { return c.sistema && !c.rimovibile; }); }
+  function puoEliminarePasso(p) { return (!p.sistema || p.rimovibile) && !haProtetti(p); }
+  function segnaRimosso(k) { if (!S.rimossi) S.rimossi = []; if (D.rimovibili[k] && S.rimossi.indexOf(k) < 0) S.rimossi.push(k); }
+  function barraRimossi() {
+    var r = (S.rimossi || []).filter(function (k) { return D.rimovibili[k]; });
+    if (!D.sistema || !r.length) return '';
+    return '<div class="fb-card" style="border-style:dashed;"><div class="fb-passo-num">Elementi di sistema tolti dal modulo</div>' +
+      '<p class="fb-passo-desc">Non compaiono nella pagina pubblica. Puoi rimetterli quando vuoi: il modulo viene salvato e ricaricato.</p>' +
+      r.map(function (k) { return '<button type="button" class="fb-btn fb-btn-mini" style="margin:0.3rem 0.4rem 0 0;" data-rimetti="' + e(k) + '">↩ Rimetti ' + e(D.rimovibili[k]) + '</button>'; }).join('') + '</div>';
+  }
 
   function renderEditor() {
-    $('fb-editor').innerHTML = S.passi.map(function (p, i) {
+    $('fb-editor').innerHTML = barraRimossi() + S.passi.map(function (p, i) {
       var campi = p.campi.map(function (c, k) {
         return '<div class="fb-campo">' +
           '<div class="fb-campo-main"><div class="fb-campo-label">' + e(nomeAps(c.etichetta)) + '</div>' +
           '<div class="fb-campo-meta">' + e(TIPI[c.tipo] || c.tipo) + (D.sistema ? ' · ' + e(VIS[c.visibile] || 'Sempre') : '') +
-          (c.sistema ? '<span class="fb-badge fb-badge-sys">' + (D.sistema ? 'sistema' : 'protetto') + '</span>' : '') +
+          (c.sistema ? '<span class="fb-badge fb-badge-sys">' + (D.sistema ? (c.rimovibile ? 'sistema · rimovibile' : 'sistema') : 'protetto') + '</span>' : '') +
           (c.obbligatorio ? '<span class="fb-badge fb-badge-req">obbligatorio</span>' : '') + '</div></div>' +
           '<div class="fb-tools">' +
           '<button type="button" class="fb-btn fb-btn-mini" data-az="c-su" data-p="' + i + '" data-c="' + k + '"' + (k === 0 ? ' disabled' : '') + ' title="Sposta su">↑</button>' +
           '<button type="button" class="fb-btn fb-btn-mini" data-az="c-giu" data-p="' + i + '" data-c="' + k + '"' + (k === p.campi.length - 1 ? ' disabled' : '') + ' title="Sposta giù">↓</button>' +
           '<button type="button" class="fb-btn fb-btn-mini" data-az="c-mod" data-p="' + i + '" data-c="' + k + '" title="Modifica">✏️</button>' +
-          (c.sistema ? '' : '<button type="button" class="fb-btn fb-btn-mini fb-btn-danger" data-az="c-del" data-p="' + i + '" data-c="' + k + '" title="Elimina">🗑️</button>') +
+          (c.sistema && !c.rimovibile ? '' : '<button type="button" class="fb-btn fb-btn-mini fb-btn-danger" data-az="c-del" data-p="' + i + '" data-c="' + k + '" title="Elimina">🗑️</button>') +
           '</div></div>';
       }).join('');
       return '<div class="fb-card">' +
@@ -1271,7 +1285,7 @@ function clientEditor() {
         '<button type="button" class="fb-btn fb-btn-mini" data-az="p-su" data-p="' + i + '"' + (puoSpostarePasso(i, -1) ? '' : ' disabled') + ' title="Sposta su">↑</button>' +
         '<button type="button" class="fb-btn fb-btn-mini" data-az="p-giu" data-p="' + i + '"' + (puoSpostarePasso(i, 1) ? '' : ' disabled') + ' title="Sposta giù">↓</button>' +
         '<button type="button" class="fb-btn fb-btn-mini" data-az="p-mod" data-p="' + i + '" title="Modifica sezione">✏️</button>' +
-        (p.sistema || haProtetti(p) ? '' : '<button type="button" class="fb-btn fb-btn-mini fb-btn-danger" data-az="p-del" data-p="' + i + '" title="Elimina sezione">🗑️</button>') +
+        (puoEliminarePasso(p) ? '<button type="button" class="fb-btn fb-btn-mini fb-btn-danger" data-az="p-del" data-p="' + i + '" title="Elimina sezione">🗑️</button>' : '') +
         '</div></div>' + campi +
         '<button type="button" class="fb-btn fb-btn-mini" style="margin-top:0.6rem;" data-az="c-add" data-p="' + i + '">＋ Aggiungi campo</button>' +
         '</div>';
@@ -1431,6 +1445,13 @@ function clientEditor() {
 
   // ---- Azioni editor (delegazione: nessun ID dentro onclick) ----
   $('fb-editor').addEventListener('click', function (ev) {
+    var rb = ev.target.closest('[data-rimetti]');
+    if (rb) {
+      var k = rb.getAttribute('data-rimetti');
+      if (!confirm('Rimettere ' + (D.rimovibili[k] || 'l\'elemento') + ' nel modulo? Le altre modifiche in corso vengono salvate insieme.')) return;
+      S.rimossi = (S.rimossi || []).filter(function (x) { return x !== k && !(k.indexOf('passo:') === 0 && D.rimovibili[x] && x.indexOf('passo:') !== 0); });
+      sporco = false; $('fb-schema-json').value = JSON.stringify(S); $('fb-form-salva').submit(); return;
+    }
     var b = ev.target.closest('[data-az]'); if (!b || b.disabled) return;
     var az = b.getAttribute('data-az'), pi = +b.getAttribute('data-p'), ci = b.hasAttribute('data-c') ? +b.getAttribute('data-c') : null;
     var campi = S.passi[pi].campi, t;
@@ -1438,11 +1459,11 @@ function clientEditor() {
     else if (az === 'c-giu' && ci < campi.length - 1) { t = campi[ci + 1]; campi[ci + 1] = campi[ci]; campi[ci] = t; }
     else if (az === 'c-mod') { apriCampo(pi, ci); return; }
     else if (az === 'c-add') { apriCampo(pi, null); return; }
-    else if (az === 'c-del') { if (!confirm('Eliminare il campo "' + campi[ci].etichetta + '"? Le risposte già raccolte restano nel registro.')) return; campi.splice(ci, 1); }
+    else if (az === 'c-del') { if (!confirm('Eliminare il campo "' + campi[ci].etichetta + '"? Le risposte già raccolte restano nel registro.')) return; if (campi[ci].sistema) segnaRimosso(campi[ci].chiave); campi.splice(ci, 1); }
     else if (az === 'p-su' && puoSpostarePasso(pi, -1)) { t = S.passi[pi - 1]; S.passi[pi - 1] = S.passi[pi]; S.passi[pi] = t; }
     else if (az === 'p-giu' && puoSpostarePasso(pi, 1)) { t = S.passi[pi + 1]; S.passi[pi + 1] = S.passi[pi]; S.passi[pi] = t; }
     else if (az === 'p-mod') { apriPasso(pi); return; }
-    else if (az === 'p-del') { if (!confirm('Eliminare la sezione "' + S.passi[pi].titolo + '" con tutti i suoi campi?')) return; S.passi.splice(pi, 1); }
+    else if (az === 'p-del') { if (!puoEliminarePasso(S.passi[pi]) || !confirm('Eliminare la sezione "' + S.passi[pi].titolo + '" con tutti i suoi campi?')) return; if (S.passi[pi].sistema) { segnaRimosso('passo:' + S.passi[pi].id); S.passi[pi].campi.forEach(function (c) { if (c.sistema) segnaRimosso(c.chiave); }); } S.passi.splice(pi, 1); }
     else return;
     segnaSporco(); renderEditor();
   });
