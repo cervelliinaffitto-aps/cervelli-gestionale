@@ -51,12 +51,15 @@ export async function salvaConsensiDaWizard(env, socioId, formData) {
   try {
     await ensureConsensiTable(env);
     const s = (k) => (formData.get(k) ? 1 : 0);
+    // Liberatoria foto: 1 = Sì, 0 = NO esplicito, -1 = non indicata (si distingue il "no" dalla dimenticanza)
+    const vf = String(formData.get('consenso_foto') || '').toLowerCase();
+    const foto = vf === 'no' ? 0 : (vf ? 1 : -1);
     await env.DB.prepare(`
       INSERT INTO consensi_minori (socio_id, consenso_statuto, consenso_privacy, consenso_foto, modalita_raccolta, data_raccolta)
       VALUES (?, ?, ?, ?, 'online', ?)
       ON CONFLICT(socio_id) DO UPDATE SET consenso_statuto = excluded.consenso_statuto, consenso_privacy = excluded.consenso_privacy,
         consenso_foto = excluded.consenso_foto, modalita_raccolta = 'online', data_raccolta = excluded.data_raccolta, updated_at = CURRENT_TIMESTAMP
-    `).bind(socioId, s('consenso_statuto'), s('consenso_privacy'), s('consenso_foto'), oggiIso()).run();
+    `).bind(socioId, s('consenso_statuto'), s('consenso_privacy'), foto, oggiIso()).run();
   } catch (err) {
     console.error('Consensi wizard non salvati:', err);
   }
@@ -123,7 +126,7 @@ export async function handleMinoriPost(request, env, url) {
         ON CONFLICT(socio_id) DO UPDATE SET consenso_statuto = excluded.consenso_statuto, consenso_privacy = excluded.consenso_privacy,
           consenso_foto = excluded.consenso_foto, uscita_autonoma = excluded.uscita_autonoma, modalita_raccolta = excluded.modalita_raccolta,
           data_raccolta = excluded.data_raccolta, note = excluded.note, updated_at = CURRENT_TIMESTAMP
-      `).bind(socioId, chk('consenso_statuto'), chk('consenso_privacy'), chk('consenso_foto'), chk('uscita_autonoma'),
+      `).bind(socioId, chk('consenso_statuto'), chk('consenso_privacy'), ({ si: 1, no: 0 })[g('consenso_foto')] ?? -1, chk('uscita_autonoma'),
         g('modalita_raccolta') === 'cartaceo' ? 'cartaceo' : 'online', g('data_raccolta') || oggiIso(), g('note')).run();
 
       const tutoreId = g('tutore_id');
@@ -212,7 +215,7 @@ export function renderRegistroMinoriView(minori = [], deleghe = [], settings = {
           <div style="font-size:0.75rem;color:#71717a;">${esc(m.tutore_telefono || '')}</div>
         </td>
         <td style="padding:0.7rem;">${pill(consensiOk(m), 'Privacy e statuto OK', 'Consensi mancanti')}</td>
-        <td style="padding:0.7rem;">${pill(Number(m.consenso_foto) === 1, 'Foto sì', 'Foto NO', true)}</td>
+        <td style="padding:0.7rem;">${Number(m.consenso_foto) === -1 ? '<span style="font-size:0.72rem;font-weight:600;color:#a1a1aa;background:#a1a1aa1f;border:1px solid #a1a1aa55;padding:2px 8px;border-radius:999px;white-space:nowrap;">Foto: non indicata</span>' : pill(Number(m.consenso_foto) === 1, 'Foto sì', 'Foto NO')}</td>
         <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${Number(m.uscita_autonoma) === 1 ? 'Uscita autonoma' : (dlg ? dlg + ' delegat' + (dlg === 1 ? 'o' : 'i') : '<span style="color:#71717a;">Solo tutore</span>')}</td>
       </tr>`;
   }).join('');
@@ -310,7 +313,7 @@ export function renderRegistroMinoriView(minori = [], deleghe = [], settings = {
         <div style="display:grid;gap:0.5rem;">
           <label class="min-chk"><input type="checkbox" name="consenso_statuto" id="min-c-statuto"><span>Presa visione e accettazione dello Statuto e del Regolamento</span></label>
           <label class="min-chk"><input type="checkbox" name="consenso_privacy" id="min-c-privacy"><span>Informativa privacy e consenso al trattamento dei dati del minore (GDPR art. 8 e D.Lgs 196/2003 art. 2-quinquies)</span></label>
-          <label class="min-chk"><input type="checkbox" name="consenso_foto" id="min-c-foto"><span>Liberatoria per foto e video durante corsi e spettacoli</span></label>
+          <label class="min-chk" style="flex-wrap:wrap;"><span>Liberatoria per foto e video durante corsi e spettacoli</span><select name="consenso_foto" id="min-c-foto" style="margin-left:auto;"><option value="">Non indicata</option><option value="si">Sì, autorizza</option><option value="no">NO, non autorizza</option></select></label>
           <label class="min-chk"><input type="checkbox" name="uscita_autonoma" id="min-c-uscita"><span>Autorizzazione all'uscita autonoma al termine delle attività</span></label>
         </div>
         <div class="min-grid" style="margin-top:0.75rem;">
@@ -381,7 +384,7 @@ export function renderRegistroMinoriView(minori = [], deleghe = [], settings = {
         set('min-t-parentela', m.tutore_grado_parentela); set('min-t-tel', m.tutore_telefono); set('min-t-email', m.tutore_email);
         document.getElementById('min-c-statuto').checked = Number(m.consenso_statuto) === 1;
         document.getElementById('min-c-privacy').checked = Number(m.consenso_privacy) === 1;
-        document.getElementById('min-c-foto').checked = Number(m.consenso_foto) === 1;
+        document.getElementById('min-c-foto').value = Number(m.consenso_foto) === 1 ? 'si' : (Number(m.consenso_foto) === 0 ? 'no' : '');
         document.getElementById('min-c-uscita').checked = Number(m.uscita_autonoma) === 1;
         set('min-modalita', m.modalita_raccolta || 'cartaceo');
         set('min-data', m.data_raccolta ? String(m.data_raccolta).slice(0, 10) : new Date().toISOString().slice(0, 10));
@@ -406,7 +409,7 @@ export function renderRegistroMinoriView(minori = [], deleghe = [], settings = {
         var righe = D.minori.map(function (m) {
           var dl = deleghe(m.id).map(function (d) { return e(d.nome_delegato) + (d.grado_parentela ? ' (' + e(d.grado_parentela) + ')' : '') + (d.telefono_delegato ? ' ' + e(d.telefono_delegato) : ''); }).join('<br>');
           return '<tr><td>' + e(m.cognome) + ' ' + e(m.nome) + '</td><td>' + e(m.tutore_cognome || '') + ' ' + e(m.tutore_nome || '') + '<br>' + e(m.tutore_telefono || '') + '</td><td>' +
-            (Number(m.uscita_autonoma) === 1 ? '<b>Uscita autonoma autorizzata</b><br>' : '') + (dl || '—') + '</td><td>' + (Number(m.consenso_foto) === 1 ? 'Sì' : '<b>NO</b>') + '</td></tr>';
+            (Number(m.uscita_autonoma) === 1 ? '<b>Uscita autonoma autorizzata</b><br>' : '') + (dl || '—') + '</td><td>' + (Number(m.consenso_foto) === 1 ? 'Sì' : (Number(m.consenso_foto) === 0 ? '<b>NO</b>' : '<b>Non indicata</b>')) + '</td></tr>';
         }).join('');
         var s = document.getElementById('min-stampa');
         s.innerHTML = '<h2 style="margin:0 0 4px;font-family:sans-serif;">' + e(D.nomeAps) + ' — Elenco ritiri minori</h2><p style="margin:0 0 12px;font-family:sans-serif;font-size:11px;">Aggiornato al ' + new Date().toLocaleDateString('it-IT') + ' · Documento riservato: contiene dati di minori, da conservare a cura dei docenti e non esporre.</p>' +
