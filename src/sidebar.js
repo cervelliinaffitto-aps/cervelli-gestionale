@@ -456,7 +456,7 @@ export function renderSidebar(currentView = 'dashboard', settings = {}) {
               const isSubActive = (currentView === v.id) || 
                                   (v.id === '1-1' && currentView === 'domande') || 
                                   (v.id === '1-2' && currentView === 'libro-soci') || 
-                                  (v.id === '6-2' && (currentView === 'aspetto' || currentView === '5-2'));
+                                  (v.id === '6-2' && (currentView === 'aspetto' || currentView === '6-2'));
               return `
                 <a href="/admin?view=${v.id}" class="sub-item-link ${isSubActive ? 'is-active-sub' : ''}" style="${isSubActive ? `border-left: 2px solid ${area.colore}; padding-left: 0.5rem;` : ''}">
                   ${v.label}
