@@ -2,6 +2,7 @@
 // Archivio Universale Icone Lucide Vettoriali & Emoji Teatrali per Cervelli in Affitto APS
 // Modulo condiviso a zero query D1: utilizzabile da Sidebar, 5.2 Aspetto, Form Builder ed Eventi
 
+import { EMOJI_ESTESE, CATEGORIE_EMOJI_ESTESE } from './archivio-emoji-esteso.js';
 export const CATEGORIE_ICONE = [
   { id: 'tutte', label: 'Tutte' },
   { id: 'teatro', label: '🎭 Teatro & Palco' },
@@ -10,7 +11,8 @@ export const CATEGORIE_ICONE = [
   { id: 'corsi', label: '🎓 Corsi & Didattica' },
   { id: 'comunicazione', label: '📢 Web & Social' },
   { id: 'sistema', label: '⚙️ Strumenti & UI' },
-  { id: 'emoji', label: '⭐ Tutte le Emoji' }
+  { id: 'emoji', label: '⭐ Emoji Teatrali Scelte' },
+  ...CATEGORIE_EMOJI_ESTESE
 ];
 
 export const ARCHIVIO_ICONE = [
@@ -376,3 +378,7 @@ export function getIconSvg(iconIdOrEmoji, size = 20, color = 'currentColor') {
   // Fallback universale (cerchio neutro)
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg>`;
 }
+
+// Catalogo esteso: oltre 1500 emoji aggiunte in coda, senza doppioni rispetto a quelle scelte sopra
+const EMOJI_GIA_PRESENTI = new Set(ARCHIVIO_ICONE.filter(i => i.char).map(i => i.char));
+ARCHIVIO_ICONE.push(...EMOJI_ESTESE.filter(e => !EMOJI_GIA_PRESENTI.has(e.char)));
