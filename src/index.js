@@ -15,6 +15,7 @@ import { renderAspettoBrandView } from './area6-sistema/6-2-aspetto-brand.js';
 import { renderWizardIscrizione, handleIscrizionePost } from './public-forms/wizard-iscrizione.js';
 import { gestisciResetPassword } from './shared/reset-password.js';
 import { loadFormBuilderView, handleFormBuilderPost } from './area5-builder/5-1-form-builder.js';
+import { renderModuloPubblico, handleModuloPubblicoPost } from './public-forms/modulo-pubblico.js';
 
 const SESSION_COOKIE = "cervelli_admin_session";
 const PBKDF2_SALT = "cervelli-aps-security-salt-2026";
@@ -735,7 +736,7 @@ export default {
         return handleMinoriPost(request, env, url);
       }
       // Form Builder Dinamico POST (Sezione 5.1)
-      if (url.pathname.startsWith('/admin/form-builder/') && request.method === 'POST') {
+      if (url.pathname.startsWith('/admin/form-builder/')) {
         const user = await getAdminUserFromSession(request, env);
         if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
         return handleFormBuilderPost(request, env, url, user);
@@ -913,9 +914,16 @@ export default {
         return handleIscrizionePost(request, env, await caricaImpostazioni(env));
       }
       if (url.pathname === '/iscrizione' || url.pathname === '/') {
-        return new Response(renderWizardIscrizione({ nome: "Laboratorio Teatrale Ragazzi" }, await caricaImpostazioni(env)), {
+        return new Response(await renderWizardIscrizione(env, await caricaImpostazioni(env)), {
           headers: { 'Content-Type': 'text/html; charset=utf-8' }
         });
+      }
+      // Moduli pubblici creati con il Form Builder 5.1
+      if (url.pathname.startsWith('/modulo/')) {
+        const codice = url.pathname.slice(8).replace(/\/+$/, '').toLowerCase();
+        const impostazioni = await caricaImpostazioni(env);
+        if (request.method === 'POST') return handleModuloPubblicoPost(request, env, codice, impostazioni);
+        return renderModuloPubblico(env, codice, impostazioni);
       }
 
       return new Response("Pagina non trovata", { status: 404 });
