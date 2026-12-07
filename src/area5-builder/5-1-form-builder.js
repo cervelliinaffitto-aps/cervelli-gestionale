@@ -665,7 +665,8 @@ function stili(colore) {
     .fb-btn[disabled] { opacity:0.35; cursor:not-allowed; }
     .fb-card { background:#13141b; border:1px solid #272a37; border-radius:12px; padding:1rem 1.1rem; margin-bottom:0.9rem; }
     .fb-avviso { padding:0.8rem 1rem; border-radius:8px; font-size:0.88rem; margin-bottom:1rem; font-weight:600; }
-    .fb-avviso.ok { background:rgba(16,185,129,0.18); border:1px solid #10b981; color:#a7f3d0; }
+    .fb-avviso.ok { background:rgba(16,185,129,0.18); border:1px solid #10b981; color:#a7f3d0; animation:fbSvanisci 0.6s ease 10s forwards; overflow:hidden; }
+    @keyframes fbSvanisci { to { opacity:0; max-height:0; padding-top:0; padding-bottom:0; margin-bottom:0; border-width:0; } }
     .fb-avviso.err { background:rgba(239,68,68,0.16); border:1px solid #ef4444; color:#fecaca; }
     .fb-stato { display:inline-flex; align-items:center; gap:0.3rem; font-size:0.7rem; font-weight:700; padding:2px 9px; border-radius:999px; border:1px solid currentColor; white-space:nowrap; }
     .fb-badge { font-size:0.66rem; padding:1px 7px; border-radius:999px; border:1px solid #333645; color:#a1a1aa; margin-left:0.3rem; white-space:nowrap; }
