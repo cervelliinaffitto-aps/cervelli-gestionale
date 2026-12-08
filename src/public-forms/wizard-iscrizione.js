@@ -44,7 +44,17 @@ async function inserisciAdattivo(env, tabella, valori) {
   });
   const chiavi = Object.keys(valori).filter(k => colonne.has(k) && valori[k] !== undefined);
   if (!chiavi.length) throw new Error(`Tabella ${tabella} non trovata o senza colonne compatibili`);
-  return env.DB.prepare(`INSERT INTO ${tabella} (${chiavi.join(', ')}) VALUES (${chiavi.map(() => '?').join(', ')})`).bind(...chiavi.map(k => valori[k])).run();
+  // Chiave primaria TEXT senza valore (soci.id, tutori.id): D1 la lascerebbe NULL, rompendo i collegamenti.
+  // Si assegna il prossimo numero libero, scritto come testo ('12'), compatibile con consensi_minori.socio_id.
+  const pk = elenco.find(c => c.pk === 1);
+  if (pk && !/INT/i.test(pk.type || '') && (valori[pk.name] === undefined || valori[pk.name] === null || valori[pk.name] === '')) {
+    const m = await env.DB.prepare(`SELECT COALESCE(MAX(CAST(${pk.name} AS INTEGER)), 0) AS a, COALESCE(MAX(rowid), 0) AS b FROM ${tabella}`).first();
+    valori[pk.name] = String(Math.max(Number(m.a) || 0, Number(m.b) || 0) + 1);
+    if (!chiavi.includes(pk.name)) chiavi.push(pk.name);
+  }
+  const r = await env.DB.prepare(`INSERT INTO ${tabella} (${chiavi.join(', ')}) VALUES (${chiavi.map(() => '?').join(', ')})`).bind(...chiavi.map(k => valori[k])).run();
+  r.idNuovo = pk ? valori[pk.name] ?? r.meta.last_row_id : r.meta.last_row_id;
+  return r;
 }
 
 // Elaborazione POST sul database Cloudflare D1
@@ -100,7 +110,7 @@ export async function handleIscrizionePost(request, env, settings = {}) {
         tutoreId = esistente.id;
       } else {
         const r = await inserisciAdattivo(env, 'tutori', { nome: nomeTutore, cognome: cognomeTutore, codice_fiscale: cfTutore, email: emailTutore, telefono: telefonoTutore, residenza_indirizzo: indirizzoTutore, indirizzo_residenza: indirizzoTutore });
-        tutoreId = r.meta.last_row_id;
+        tutoreId = r.idNuovo;
       }
     }
 
@@ -116,8 +126,8 @@ export async function handleIscrizionePost(request, env, settings = {}) {
       const tipo = minorenne ? 'minore' : 'ordinario';
       // Residenza nel Libro Soci (colonna residenza_indirizzo): per un minore si usa quella del genitore/tutore
       const noteSocio = [note, minorenne && indirizzo ? `Residenza indicata dal genitore/tutore: ${indirizzo}` : '', testoExtra ? `Risposte aggiuntive: ${testoExtra}` : ''].filter(Boolean).join(' · ');
-      const r = await inserisciAdattivo(env, 'soci', { tipo_socio: tipo, stato_richiesta: 'in_attesa', stato_ammissione: 'in_attesa', nome, cognome, codice_fiscale: cf, data_nascita: dataNascita, luogo_nascita: luogoNascita, email, telefono, tutore_id: tutoreId, note_interne: noteSocio, residenza_indirizzo: indirizzo });
-      socioId = r.meta.last_row_id;
+      const r = await inserisciAdattivo(env, 'soci', { tipo_socio: tipo, tipologia_socio: tipo, is_minore: minorenne ? 1 : 0, stato_richiesta: 'in_attesa', stato_ammissione: 'in_attesa', nome, cognome, codice_fiscale: cf, data_nascita: dataNascita, luogo_nascita: luogoNascita, email, telefono, tutore_id: tutoreId, note_interne: noteSocio, residenza_indirizzo: indirizzo });
+      socioId = r.idNuovo;
     }
 
     // 3. Laboratori e deleghe al ritiro non fanno parte della domanda di ammissione:
