@@ -1,10 +1,155 @@
 // src/shared/notifiche-email.js
-// Avvisi automatici via Resend quando arriva una domanda di ammissione o una risposta a un modulo del Form Builder 5.1.
-// Usa gli stessi secret del reset password: RESEND_API_KEY e RESEND_FROM. Facoltativo: EMAIL_NOTIFICHE (indirizzo di riserva).
-// Un errore di invio non blocca MAI il salvataggio della domanda: viene solo scritto nei log del Worker.
+// MOTORE EMAIL del gestionale (Progetto tecnico 08/12/2026, Fase 1).
+// - Nessun testo di email è scritto qui: oggetti e contenuti stanno nella tabella D1 `email_template` (gestiti da 5.2).
+// - Quale template parte, per quale evento e verso chi, sta in `email_regole` (scheda "Email automatiche" di 5.1).
+// - Ogni tentativo di invio viene scritto in `email_invii` (registro: nessuna cancellazione automatica).
+// - Secret usati: RESEND_API_KEY e RESEND_FROM. Facoltativo: EMAIL_NOTIFICHE (indirizzo di riserva della segreteria).
+// - Un errore di invio non blocca MAI il salvataggio della domanda o della risposta.
 
 const EMAIL_OK = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const NOME_APS = (settings) => settings.nome_aps || 'Cervelli in Affitto APS';
+
+/* ============================================================
+   1. CATALOGHI (letti anche da 5.1 e 5.2: non duplicarli altrove)
+   ============================================================ */
+
+export const EVENTI_EMAIL = {
+  invio_ricevuto:      { nome: 'Nuovo invio di un modulo',          ambito: 'modulo',  descrizione: 'Parte quando qualcuno invia un modulo pubblico.' },
+  domanda_approvata:   { nome: 'Domanda di ammissione approvata',   ambito: 'sistema', descrizione: 'Parte dalla delibera in 1.1 quando la domanda è accolta.' },
+  domanda_respinta:    { nome: 'Domanda di ammissione respinta',    ambito: 'sistema', descrizione: 'Parte dalla delibera in 1.1 quando la domanda non è accolta.' },
+  tessera_rinnovata:   { nome: 'Tessera rinnovata',                 ambito: 'sistema', descrizione: 'Parte da 1.5 quando una tessera viene rinnovata.' },
+  tessera_in_scadenza: { nome: 'Promemoria scadenza tessera',       ambito: 'sistema', descrizione: 'Parte da 1.5 per ricordare il rinnovo.' },
+  reset_password:      { nome: 'Reimpostazione password',           ambito: 'sistema', descrizione: 'Parte dalla pagina di accesso. Non scollegabile.', bloccato: true }
+};
+
+export const DESTINATARI_EMAIL = {
+  compilante: 'Chi ha compilato',
+  tutore:     'Genitore / tutore',
+  segreteria: 'Segreteria (indirizzi del modulo o email dell\'APS)',
+  indirizzi:  'Indirizzi specifici'
+};
+
+export const VARIABILI_EMAIL = [
+  ['nome_aps', 'Nome dell\'associazione'], ['nome', 'Nome'], ['cognome', 'Cognome'], ['nominativo', 'Nome e cognome'],
+  ['email', 'Email di chi ha compilato'], ['titolo_modulo', 'Titolo del modulo'], ['data_invio', 'Data e ora dell\'invio'],
+  ['riepilogo', 'Tabella con le risposte'], ['messaggio_conferma', 'Messaggio di ringraziamento scritto in 5.1'],
+  ['link_gestionale', 'Link al gestionale (solo verso la segreteria)'], ['numero_tessera', 'Numero tessera'],
+  ['quota', 'Importo quota'], ['metodo_pagamento', 'Metodo di pagamento'], ['data_delibera', 'Data della delibera'],
+  ['scadenza_tessera', 'Scadenza tessera'], ['link', 'Link dell\'azione (es. reimpostazione password)'],
+  ['campo:CHIAVE', 'Qualsiasi campo del modulo (sostituisci CHIAVE)']
+];
+
+// Tipi di blocco dell'editor 5.2
+export const BLOCCHI_EMAIL = {
+  titolo: 'Titolo', paragrafo: 'Paragrafo', riepilogo: 'Riepilogo risposte',
+  pulsante: 'Pulsante', riquadro: 'Riquadro informativo', separatore: 'Separatore'
+};
+
+// Template di sistema: precaricati una volta sola (INSERT OR IGNORE), poi modificabili da 5.2 e mai sovrascritti.
+// Regola GDPR: nessun nominativo nell'oggetto (potrebbe essere un minore).
+export const TEMPLATE_SISTEMA = {
+  'avviso-segreteria-generico': {
+    nome: 'Avviso alla segreteria (generico)', categoria: 'sistema',
+    oggetto: '📥 Nuovo invio – {{titolo_modulo}}',
+    blocchi: [
+      { t: 'titolo', testo: '📥 Nuovo invio: {{titolo_modulo}}' },
+      { t: 'paragrafo', testo: 'Ricevuto il {{data_invio}}.' },
+      { t: 'riepilogo' },
+      { t: 'pulsante', testo: 'Apri nel gestionale', url: '{{link_gestionale}}' }
+    ]
+  },
+  'ricevuta-generica': {
+    nome: 'Ricevuta a chi compila (generica)', categoria: 'sistema',
+    oggetto: 'Abbiamo ricevuto la tua richiesta – {{nome_aps}}',
+    blocchi: [
+      { t: 'titolo', testo: '✓ {{titolo_modulo}}' },
+      { t: 'paragrafo', testo: '{{messaggio_conferma}}' },
+      { t: 'paragrafo', testo: 'Riepilogo di quanto ci hai inviato:' },
+      { t: 'riepilogo' }
+    ]
+  },
+  'ricevuta-domanda-socio': {
+    nome: 'Ricevuta domanda di ammissione', categoria: 'soci',
+    oggetto: 'Domanda di ammissione ricevuta – {{nome_aps}}',
+    blocchi: [
+      { t: 'titolo', testo: '✓ Domanda di ammissione ricevuta' },
+      { t: 'paragrafo', testo: 'La domanda di ammissione è stata ricevuta e sarà esaminata dal Consiglio Direttivo di {{nome_aps}}. Dopo la delibera ti contatteremo ai recapiti indicati.' },
+      { t: 'paragrafo', testo: 'Riepilogo di quanto ci hai inviato:' },
+      { t: 'riepilogo' }
+    ]
+  },
+  'ammissione-approvata': {
+    nome: 'Ammissione approvata', categoria: 'soci',
+    oggetto: 'Benvenuto in {{nome_aps}}!',
+    blocchi: [
+      { t: 'titolo', testo: '🎭 Benvenuto in {{nome_aps}}!' },
+      { t: 'paragrafo', testo: 'Il Consiglio Direttivo ha accolto la domanda di ammissione di {{nominativo}} con delibera del {{data_delibera}}.' },
+      { t: 'riquadro', tono: 'ok', testo: 'Numero tessera: {{numero_tessera}} · Quota: {{quota}} ({{metodo_pagamento}}) · Valida fino al {{scadenza_tessera}}' }
+    ]
+  },
+  'ammissione-respinta': {
+    nome: 'Ammissione non accolta', categoria: 'soci',
+    oggetto: 'Esito della domanda di ammissione – {{nome_aps}}',
+    blocchi: [
+      { t: 'titolo', testo: 'Esito della domanda di ammissione' },
+      { t: 'paragrafo', testo: 'Ti informiamo che il Consiglio Direttivo, nella seduta del {{data_delibera}}, non ha accolto la domanda di ammissione di {{nominativo}}.' },
+      { t: 'paragrafo', testo: 'Ai sensi dello Statuto e dell\'art. 23 del D.Lgs. 117/2017 puoi chiedere che sull\'istanza si pronunci l\'Assemblea, entro 60 giorni da questa comunicazione.' }
+    ]
+  },
+  'tessera-rinnovata': {
+    nome: 'Tessera rinnovata', categoria: 'soci',
+    oggetto: 'Tessera rinnovata – {{nome_aps}}',
+    blocchi: [
+      { t: 'titolo', testo: '🪪 Tessera rinnovata' },
+      { t: 'paragrafo', testo: 'Grazie! La tessera di {{nominativo}} è stata rinnovata.' },
+      { t: 'riquadro', tono: 'ok', testo: 'Numero tessera: {{numero_tessera}} · Quota: {{quota}} ({{metodo_pagamento}}) · Valida fino al {{scadenza_tessera}}' }
+    ]
+  },
+  'promemoria-scadenza': {
+    nome: 'Promemoria scadenza tessera', categoria: 'soci',
+    oggetto: 'La tua tessera sta per scadere – {{nome_aps}}',
+    blocchi: [
+      { t: 'titolo', testo: '⏳ La tessera sta per scadere' },
+      { t: 'paragrafo', testo: 'La tessera n. {{numero_tessera}} di {{nominativo}} scade il {{scadenza_tessera}}. Rinnovala per continuare a partecipare alle attività di {{nome_aps}}.' }
+    ]
+  },
+  'reset-password': {
+    nome: 'Reimpostazione password', categoria: 'sistema',
+    oggetto: 'Reimposta la password – {{nome_aps}}',
+    blocchi: [
+      { t: 'titolo', testo: '🔑 Reimposta la password' },
+      { t: 'paragrafo', testo: 'Ciao {{nome}}, abbiamo ricevuto una richiesta di reimpostazione della password del gestionale.' },
+      { t: 'pulsante', testo: 'Scegli una nuova password', url: '{{link}}' },
+      { t: 'riquadro', tono: 'attenzione', testo: 'Il link vale 30 minuti e si può usare una sola volta. Se non sei stato tu, ignora questa email: la password resta invariata.' }
+    ]
+  }
+};
+
+/* ============================================================
+   2. TABELLE D1 (create alla prima necessità, una volta per istanza)
+   ============================================================ */
+
+let tabellePronte = false;
+
+export async function assicuraTabelleEmail(env) {
+  if (tabellePronte) return;
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS email_template (id INTEGER PRIMARY KEY AUTOINCREMENT, codice TEXT UNIQUE NOT NULL, nome TEXT NOT NULL, categoria TEXT DEFAULT 'generale', oggetto TEXT NOT NULL, blocchi_json TEXT NOT NULL, tipo TEXT DEFAULT 'libero', stato TEXT DEFAULT 'attivo', versione INTEGER DEFAULT 1, aggiornato_il TEXT DEFAULT (datetime('now')), aggiornato_da TEXT)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS email_template_storico (id INTEGER PRIMARY KEY AUTOINCREMENT, codice TEXT NOT NULL, versione INTEGER NOT NULL, oggetto TEXT NOT NULL, blocchi_json TEXT NOT NULL, salvato_il TEXT DEFAULT (datetime('now')), salvato_da TEXT)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS email_regole (id INTEGER PRIMARY KEY AUTOINCREMENT, ambito TEXT NOT NULL, evento TEXT NOT NULL, destinatario TEXT NOT NULL, indirizzi TEXT DEFAULT '', template_codice TEXT NOT NULL, attiva INTEGER DEFAULT 1, UNIQUE (ambito, evento, destinatario))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS email_invii (id INTEGER PRIMARY KEY AUTOINCREMENT, evento TEXT, ambito TEXT, template_codice TEXT, risposta_id INTEGER, socio_id INTEGER, destinatario TEXT, oggetto TEXT, esito TEXT, resend_id TEXT, errore TEXT, inviato_il TEXT DEFAULT (datetime('now')))"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_email_invii_data ON email_invii (inviato_il)"),
+    ...Object.entries(TEMPLATE_SISTEMA).map(([codice, t]) =>
+      env.DB.prepare("INSERT OR IGNORE INTO email_template (codice, nome, categoria, oggetto, blocchi_json, tipo, stato, versione, aggiornato_da) VALUES (?, ?, ?, ?, ?, 'sistema', 'attivo', 1, 'sistema')")
+        .bind(codice, t.nome, t.categoria, t.oggetto, JSON.stringify(t.blocchi)))
+  ]);
+  tabellePronte = true;
+}
+
+/* ============================================================
+   3. INVIO RESEND
+   ============================================================ */
 
 function elencoIndirizzi(...fonti) {
   for (const fonte of fonti) {
@@ -14,8 +159,10 @@ function elencoIndirizzi(...fonti) {
   return [];
 }
 
-export async function inviaEmail(env, { a, oggetto, html, rispondiA }) {
-  if (!env.RESEND_API_KEY || !a || !a.length) return false;
+// Invio con esito dettagliato: { ok, id, errore }
+export async function inviaEmailDettagliato(env, { a, oggetto, html, rispondiA }) {
+  if (!env.RESEND_API_KEY) return { ok: false, errore: 'RESEND_API_KEY mancante' };
+  if (!a || !a.length) return { ok: false, errore: 'Nessun destinatario valido' };
   try {
     const corpo = { from: env.RESEND_FROM || 'Gestionale Cervelli in Affitto <onboarding@resend.dev>', to: a, subject: String(oggetto).slice(0, 180), html };
     if (rispondiA && EMAIL_OK.test(rispondiA)) corpo.reply_to = rispondiA;
@@ -24,66 +171,191 @@ export async function inviaEmail(env, { a, oggetto, html, rispondiA }) {
       headers: { 'Authorization': `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(corpo)
     });
-    if (!res.ok) console.error('Resend: invio non riuscito', res.status, await res.text());
-    return res.ok;
+    const testo = await res.text();
+    if (!res.ok) { console.error('Resend: invio non riuscito', res.status, testo); return { ok: false, errore: `Resend ${res.status}: ${testo.slice(0, 300)}` }; }
+    let id = null; try { id = JSON.parse(testo).id || null; } catch (_) {}
+    return { ok: true, id };
   } catch (err) {
     console.error('Resend: errore di rete', err);
-    return false;
+    return { ok: false, errore: 'Errore di rete: ' + String(err && err.message || err).slice(0, 200) };
   }
 }
 
-function cornice(settings, titolo, contenuto) {
-  const colore = /^#[0-9a-f]{6}$/i.test(settings.colore_primario || '') ? settings.colore_primario : '#6B21A8';
-  const nomeAps = esc(settings.nome_aps || 'Cervelli in Affitto APS');
+// Compatibilità con il codice esistente: restituisce true/false
+export async function inviaEmail(env, dati) {
+  return (await inviaEmailDettagliato(env, dati)).ok;
+}
+
+/* ============================================================
+   4. IMPAGINAZIONE A BLOCCHI (usata anche dall'anteprima di 5.2)
+   ============================================================ */
+
+function coloreValido(c, riserva) { return /^#[0-9a-f]{6}$/i.test(c || '') ? c : riserva; }
+
+function tabellaRiepilogo(righe) {
+  const valide = (righe || []).filter(r => r && r[1] !== undefined && r[1] !== null && String(r[1]).trim() !== '').slice(0, 60);
+  if (!valide.length) return '';
+  return `<table style="width:100%;border-collapse:collapse;margin:8px 0 16px;">${valide.map(([k, v]) =>
+    `<tr><td style="padding:6px 8px;border-bottom:1px solid #f0f0f2;color:#71717a;width:40%;vertical-align:top;">${esc(k)}</td><td style="padding:6px 8px;border-bottom:1px solid #f0f0f2;font-weight:bold;">${esc(v)}</td></tr>`).join('')}</table>`;
+}
+
+// Sostituisce {{variabile}} e {{campo:chiave}}; le variabili sconosciute diventano vuote
+export function sostituisciVariabili(testo, variabili) {
+  return String(testo ?? '').replace(/\{\{\s*([a-z_]+(?::[a-zA-Z0-9_\-]+)?)\s*\}\}/g, (_, nome) => {
+    if (nome.startsWith('campo:')) { const v = (variabili.campi || {})[nome.slice(6)]; return v == null ? '' : String(v); }
+    const v = variabili[nome];
+    return v == null || typeof v === 'object' ? '' : String(v);
+  });
+}
+
+function paragrafoHtml(testo, variabili) {
+  // {{riepilogo}} dentro un paragrafo diventa la tabella; il resto è testo protetto
+  return String(testo ?? '').split(/\{\{\s*riepilogo\s*\}\}/).map(p => {
+    const t = esc(sostituisciVariabili(p, variabili)).replace(/\n/g, '<br>');
+    return t.trim() ? `<p style="margin:0 0 12px;">${t}</p>` : '';
+  }).join(tabellaRiepilogo(variabili.righe));
+}
+
+export function impaginaEmail(settings, blocchi, variabili) {
+  const colore = coloreValido(settings.colore_primario, '#6B21A8');
+  const nomeAps = esc(NOME_APS(settings));
+  const toni = { info: ['#eff6ff', '#1e40af'], ok: ['#f0fdf4', '#166534'], attenzione: ['#fffbeb', '#92400e'] };
+  const corpo = (Array.isArray(blocchi) ? blocchi : []).map(b => {
+    switch (b && b.t) {
+      case 'titolo': { const t = esc(sostituisciVariabili(b.testo, variabili)); return t.trim() ? `<h2 style="margin:0 0 12px;font-size:18px;">${t}</h2>` : ''; }
+      case 'paragrafo': return paragrafoHtml(b.testo, variabili);
+      case 'riepilogo': return tabellaRiepilogo(variabili.righe);
+      case 'pulsante': {
+        const url = sostituisciVariabili(b.url, variabili).trim();
+        if (!/^https?:\/\//i.test(url)) return ''; // senza link valido il pulsante non compare
+        return `<p style="margin:4px 0 16px;"><a href="${esc(url)}" style="display:inline-block;background:${colore};color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold;">${esc(sostituisciVariabili(b.testo, variabili) || 'Apri')}</a></p>`;
+      }
+      case 'riquadro': { const [sf, tx] = toni[b.tono] || toni.info; const t = esc(sostituisciVariabili(b.testo, variabili)).replace(/\n/g, '<br>'); return t.trim() ? `<div style="background:${sf};color:${tx};border-radius:8px;padding:12px 14px;margin:0 0 14px;">${t}</div>` : ''; }
+      case 'separatore': return '<hr style="border:none;border-top:1px solid #e4e4e7;margin:16px 0;">';
+      default: return '';
+    }
+  }).join('\n');
+  const logo = /^https:\/\//i.test(settings.logo_url || '') ? `<img src="${esc(settings.logo_url)}" alt="" height="36" style="height:36px;vertical-align:middle;margin-right:10px;border:0;">` : '🎭 ';
   return `<div style="font-family:Arial,Helvetica,sans-serif;background:#f4f4f5;padding:24px;">
   <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e4e4e7;">
-    <div style="background:${colore};color:#ffffff;padding:16px 22px;font-weight:bold;font-size:16px;">🎭 ${nomeAps}</div>
-    <div style="padding:22px;color:#18181b;font-size:14px;line-height:1.55;">
-      <h2 style="margin:0 0 12px;font-size:18px;">${titolo}</h2>
-      ${contenuto}
-    </div>
+    <div style="background:${colore};color:#ffffff;padding:14px 22px;font-weight:bold;font-size:16px;">${logo}${nomeAps}</div>
+    <div style="padding:22px;color:#18181b;font-size:14px;line-height:1.55;">${corpo}</div>
     <div style="padding:12px 22px;background:#fafafa;color:#71717a;font-size:11px;">Messaggio automatico inviato dal gestionale di ${nomeAps}. I dati sono trattati secondo l'Informativa Privacy (Reg. UE 2016/679).</div>
   </div></div>`;
 }
 
-function tabella(righe) {
-  return `<table style="width:100%;border-collapse:collapse;margin:8px 0 16px;">${righe.map(([k, v]) =>
-    `<tr><td style="padding:6px 8px;border-bottom:1px solid #f0f0f2;color:#71717a;width:40%;vertical-align:top;">${esc(k)}</td><td style="padding:6px 8px;border-bottom:1px solid #f0f0f2;font-weight:bold;">${esc(v)}</td></tr>`).join('')}</table>`;
+/* ============================================================
+   5. EVENTI
+   ============================================================ */
+
+async function caricaTemplate(env, codice) {
+  const r = await env.DB.prepare("SELECT codice, oggetto, blocchi_json, stato FROM email_template WHERE codice = ?").bind(codice).first();
+  if (!r) return null;
+  let blocchi = []; try { blocchi = JSON.parse(r.blocchi_json); } catch (_) {}
+  return { codice: r.codice, oggetto: r.oggetto, blocchi, attivo: r.stato === 'attivo' };
+}
+
+async function registra(env, voce) {
+  try {
+    await env.DB.prepare("INSERT INTO email_invii (evento, ambito, template_codice, risposta_id, socio_id, destinatario, oggetto, esito, resend_id, errore) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(voce.evento || null, voce.ambito || null, voce.template || null, voce.risposta_id || null, voce.socio_id || null,
+        (voce.destinatario || '').slice(0, 500), (voce.oggetto || '').slice(0, 200), voce.esito, voce.resend_id || null, (voce.errore || '').slice(0, 500) || null).run();
+  } catch (err) { console.error('Registro invii non scritto:', err); }
+}
+
+function regoleDiRiserva(evento, ambito, imp) {
+  // Usate solo se per quell'ambito/evento non è configurata nessuna regola: nessun avviso va perso.
+  if (evento !== 'invio_ricevuto') return [];
+  const regole = [{ destinatario: 'segreteria', template_codice: 'avviso-segreteria-generico', indirizzi: '' }];
+  if (imp.ricevuta === true) regole.push({ destinatario: 'compilante', template_codice: ambito === 'iscrizione' ? 'ricevuta-domanda-socio' : 'ricevuta-generica', indirizzi: '' });
+  return regole;
 }
 
 /**
- * Avvisa la segreteria e, se attivato nel modulo, manda la ricevuta a chi ha compilato.
- * dati: { titolo, imp, nominativo, emailMittente, righe: [[etichetta, valore]], link, testoRicevuta }
+ * Punto unico di invio per tutte le aree.
+ * opz = {
+ *   evento: chiave di EVENTI_EMAIL, ambito: slug del modulo oppure 'sistema',
+ *   imp: impostazioni del modulo (emailNotifica, ricevuta, messaggioConferma),
+ *   contesto: { nome, cognome, nominativo, email, email_tutore, titolo_modulo, link_gestionale, numero_tessera, quota,
+ *               metodo_pagamento, data_delibera, scadenza_tessera, link, campi: {chiave: valore} },
+ *   righe: [[etichetta, valore, riservato?]]  (riservato=true → solo verso la segreteria),
+ *   risposta_id, socio_id
+ * }
+ * Restituisce il numero di email inviate. Non lancia mai errori.
+ */
+export async function inviaEvento(env, settings = {}, opz = {}) {
+  let inviate = 0;
+  try {
+    await assicuraTabelleEmail(env);
+    const evento = opz.evento, ambito = opz.ambito || 'sistema', imp = opz.imp || {}, ctx = opz.contesto || {};
+    const res = await env.DB.prepare("SELECT destinatario, indirizzi, template_codice FROM email_regole WHERE ambito = ? AND evento = ? AND attiva = 1").bind(ambito, evento).all();
+    const configurate = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_regole WHERE ambito = ? AND evento = ?").bind(ambito, evento).first();
+    // Se esistono regole (anche tutte spente) si rispetta la scelta fatta in 5.1; altrimenti si usano quelle di riserva
+    const regole = (configurate && configurate.n > 0) ? (res.results || []) : regoleDiRiserva(evento, ambito, imp);
+
+    const segreteria = elencoIndirizzi(imp.emailNotifica, env.EMAIL_NOTIFICHE, settings.email_contatto);
+    const nominativo = ctx.nominativo || [ctx.nome, ctx.cognome].filter(Boolean).join(' ');
+    const base = {
+      nome_aps: NOME_APS(settings), nome: ctx.nome || '', cognome: ctx.cognome || '', nominativo, email: ctx.email || '',
+      titolo_modulo: ctx.titolo_modulo || '', data_invio: new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome' }),
+      messaggio_conferma: String(imp.messaggioConferma || 'Grazie! La tua richiesta è stata ricevuta da {nome_aps}: ti contatteremo ai recapiti indicati.').replace(/\{nome_aps\}/g, NOME_APS(settings)),
+      numero_tessera: ctx.numero_tessera || '', quota: ctx.quota || '', metodo_pagamento: ctx.metodo_pagamento || '',
+      data_delibera: ctx.data_delibera || '', scadenza_tessera: ctx.scadenza_tessera || '', link: ctx.link || '', campi: ctx.campi || {}
+    };
+
+    for (const regola of regole) {
+      const versoSegreteria = regola.destinatario === 'segreteria' || regola.destinatario === 'indirizzi';
+      const a = regola.destinatario === 'segreteria' ? segreteria
+        : regola.destinatario === 'indirizzi' ? elencoIndirizzi(regola.indirizzi)
+        : regola.destinatario === 'tutore' ? elencoIndirizzi(ctx.email_tutore || ctx.email)
+        : elencoIndirizzi(ctx.email);
+      const voce = { evento, ambito, template: regola.template_codice, risposta_id: opz.risposta_id, socio_id: opz.socio_id, destinatario: a.join(', ') };
+      const tpl = await caricaTemplate(env, regola.template_codice);
+      if (!tpl) { await registra(env, { ...voce, esito: 'errore', errore: 'Template inesistente: ' + regola.template_codice }); continue; }
+      if (!tpl.attivo) { await registra(env, { ...voce, esito: 'saltata', errore: 'Template disattivato' }); continue; }
+      if (!a.length) { await registra(env, { ...voce, esito: 'saltata', errore: 'Nessun indirizzo email valido' }); continue; }
+      const variabili = {
+        ...base,
+        link_gestionale: versoSegreteria ? (ctx.link_gestionale || '') : '',
+        righe: (opz.righe || []).filter(r => versoSegreteria || !r[2])
+      };
+      const oggetto = sostituisciVariabili(tpl.oggetto, variabili);
+      const esito = await inviaEmailDettagliato(env, {
+        a, oggetto, html: impaginaEmail(settings, tpl.blocchi, variabili),
+        rispondiA: versoSegreteria ? ctx.email : segreteria[0]
+      });
+      await registra(env, { ...voce, oggetto, esito: esito.ok ? 'inviata' : 'errore', resend_id: esito.id, errore: esito.errore });
+      if (esito.ok) inviate++;
+    }
+  } catch (err) {
+    console.error('Motore email: evento non gestito', opz && opz.evento, err);
+  }
+  return inviate;
+}
+
+/* ============================================================
+   6. COMPATIBILITÀ (chiamata oggi da modulo-pubblico.js e wizard-iscrizione.js)
+   ============================================================ */
+
+function ambitoDaLink(link) {
+  const s = String(link || '');
+  const m = s.match(/[?&]risposte=([^&#]+)/);
+  if (m) return decodeURIComponent(m[1]);
+  if (/view=1-1\b/.test(s)) return 'iscrizione';
+  return 'sistema';
+}
+
+/**
+ * dati: { titolo, imp, nominativo, emailMittente, righe, link, ambito?, testoRicevuta? (non più usato: il testo sta nel template) }
  */
 export async function notificaInvio(env, settings = {}, dati = {}) {
-  try {
-    const imp = dati.imp || {};
-    const righe = (dati.righe || []).filter(r => r && r[1] !== undefined && r[1] !== null && String(r[1]).trim() !== '').slice(0, 60);
-    const nominativo = dati.nominativo || 'Nuovo invio';
-    const destinatari = elencoIndirizzi(imp.emailNotifica, env.EMAIL_NOTIFICHE, settings.email_contatto);
-    const invii = [];
-    if (destinatari.length) {
-      invii.push(inviaEmail(env, {
-        a: destinatari,
-        oggetto: `📥 ${dati.titolo || 'Modulo'}: ${nominativo}`,
-        rispondiA: dati.emailMittente,
-        html: cornice(settings, `📥 Nuovo invio: ${esc(dati.titolo || 'Modulo')}`,
-          tabella(righe) + (dati.link ? `<p style="margin:0;"><a href="${esc(dati.link)}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold;">Apri nel gestionale</a></p>` : ''))
-      }));
-    }
-    const mittente = String(dati.emailMittente || '').trim().toLowerCase();
-    if (imp.ricevuta === true && EMAIL_OK.test(mittente)) {
-      const testo = String(dati.testoRicevuta || imp.messaggioConferma || 'Grazie! La tua richiesta è stata ricevuta da {nome_aps}: ti contatteremo ai recapiti indicati.')
-        .replace(/\{nome_aps\}/g, settings.nome_aps || 'Cervelli in Affitto APS');
-      invii.push(inviaEmail(env, {
-        a: [mittente],
-        oggetto: `Abbiamo ricevuto la tua richiesta – ${settings.nome_aps || 'Cervelli in Affitto APS'}`,
-        rispondiA: destinatari[0],
-        html: cornice(settings, `✓ ${esc(dati.titolo || 'Richiesta ricevuta')}`, `<p>${esc(testo)}</p><p style="color:#71717a;margin-bottom:4px;">Riepilogo di quanto ci hai inviato:</p>` + tabella(righe))
-      }));
-    }
-    await Promise.all(invii);
-  } catch (err) {
-    console.error('Notifica email non inviata:', err);
-  }
+  const nominativo = dati.nominativo || '';
+  const [nome, ...resto] = nominativo.split(' ');
+  return inviaEvento(env, settings, {
+    evento: 'invio_ricevuto',
+    ambito: dati.ambito || ambitoDaLink(dati.link),
+    imp: dati.imp || {},
+    contesto: { nome, cognome: resto.join(' '), nominativo, email: String(dati.emailMittente || '').trim(), titolo_modulo: dati.titolo || 'Modulo', link_gestionale: dati.link || '' },
+    righe: dati.righe || []
+  });
 }
