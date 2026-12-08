@@ -16,6 +16,7 @@ import { renderWizardIscrizione, handleIscrizionePost } from './public-forms/wiz
 import { gestisciResetPassword } from './shared/reset-password.js';
 import { loadFormBuilderView, handleFormBuilderPost } from './area5-builder/5-1-form-builder.js';
 import { renderModuloPubblico, handleModuloPubblicoPost } from './public-forms/modulo-pubblico.js';
+import { loadTemplateEmailView, handleTemplateEmailPost } from './area5-builder/5-2-template-email.js';
 
 const SESSION_COOKIE = "cervelli_admin_session";
 const PBKDF2_SALT = "cervelli-aps-security-salt-2026";
@@ -741,6 +742,12 @@ export default {
         if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
         return handleFormBuilderPost(request, env, url, user);
       }
+      // Template Email (Sezione 5.2)
+      if (url.pathname.startsWith('/admin/email-template/')) {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+        return handleTemplateEmailPost(request, env, url, user, await caricaImpostazioni(env));
+      }
 
       // Registro Volontari POST (Sezione 1.3)
       if (url.pathname.startsWith('/admin/volontari/') && request.method === 'POST') {
@@ -886,6 +893,8 @@ export default {
           contentHtml = await loadRegistroMinoriView(env, settings, url.searchParams.get('msg') || '');
           } else if (view === 'form-builder' || view === '5-1') {
           contentHtml = await loadFormBuilderView(env, settings, url);          
+          } else if (view === 'email-templates' || view === '5-2') {
+          contentHtml = await loadTemplateEmailView(env, settings, url);
           } else if (view === 'quote' || view === '1-5') {
           contentHtml = await loadTessereQuoteView(env, settings, url);
           } else if (view === 'aspetto' || view === '6-2') {
