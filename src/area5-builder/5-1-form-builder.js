@@ -1,3 +1,4 @@
+import { leggibileSu } from '../shared/aspetto-temi.js';
 // src/area5-builder/5-1-form-builder.js
 // Sezione 5.1 - Form Builder Dinamico: la "fabbrica dei moduli"
 // - Cartelle stile HUB (icona, colore, nome) create e gestite dalla pagina; ogni cartella si apre in un popup.
@@ -749,13 +750,15 @@ async function vistaElenco(env, settings, url) {
     const boz = dentro.filter(m => m.stato === 'bozza').length;
     const nuove = dentro.reduce((s, m) => s + (m.risposte.nuove || 0), 0);
     return `
-      <div class="fb-cartella" data-apri-cartella="${c.id}" tabindex="0" role="button" aria-label="Apri cartella ${esc(c.nome)}" style="--cc:${esc(c.colore || colore)};">
-        ${c.virtuale ? '' : `<button type="button" class="fb-cartella-mod" data-mod-cartella="${c.id}" title="Modifica cartella" aria-label="Modifica cartella">✏️</button>`}
+      <div class="fb-cartella-cella" style="--cc:${esc(c.colore || colore)};--cct:${leggibileSu(c.colore || colore, '#1a1b24')};--cctl:${leggibileSu(c.colore || colore, '#f1f5f9')};">
+      <div class="fb-cartella" data-apri-cartella="${c.id}" tabindex="0" role="button">
         <div class="fb-cartella-icona">${esc(c.icona || '📁')}</div>
         <div class="fb-cartella-nome">${esc(c.nome)}</div>
         <div class="fb-cartella-info">${dentro.length} ${dentro.length === 1 ? 'modulo' : 'moduli'}${pub ? ` · ${pub} pubblicat${pub === 1 ? 'o' : 'i'}` : ''}${boz ? ` · ${boz} bozz${boz === 1 ? 'a' : 'e'}` : ''}</div>
         ${nuove ? `<span class="fb-cartella-nuove">${nuove} nuov${nuove === 1 ? 'a risposta' : 'e risposte'}</span>` : ''}
         <div class="fb-cartella-apri">Apri cartella →</div>
+      </div>
+      ${c.virtuale ? '' : `<button type="button" class="fb-cartella-mod" data-mod-cartella="${c.id}" title="Modifica cartella" aria-label="Modifica la cartella ${esc(c.nome)}">✏️</button>`}
       </div>`;
   }).join('');
 
@@ -776,7 +779,9 @@ async function vistaElenco(env, settings, url) {
     .fb-cartella-icona { width:46px; height:46px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:1.55rem; background:color-mix(in srgb, var(--cc) 22%, transparent); }
     .fb-cartella-nome { font-family:'Outfit',sans-serif; font-weight:600; color:#fff; font-size:1.05rem; margin-top:0.35rem; }
     .fb-cartella-info { color:#a1a1aa; font-size:0.8rem; }
-    .fb-cartella-apri { margin-top:auto; padding-top:0.5rem; font-size:0.8rem; font-weight:600; color:var(--cc); filter:brightness(1.35); }
+    .fb-cartella-cella { position:relative; display:flex; }
+    .fb-cartella-cella > .fb-cartella { flex:1; }
+    .fb-cartella-apri { margin-top:auto; padding-top:0.5rem; font-size:0.8rem; font-weight:600; color:var(--cct); }
     .fb-cartella-mod { position:absolute; top:0.7rem; right:0.7rem; background:transparent; border:1px solid transparent; border-radius:6px; cursor:pointer; padding:0.2rem 0.35rem; font-size:0.8rem; opacity:0.55; }
     .fb-cartella-mod:hover { opacity:1; border-color:#333645; }
     .fb-cartella-nuove { align-self:flex-start; font-size:0.7rem; font-weight:700; color:#fff; background:#dc2626; border-radius:999px; padding:1px 8px; }
@@ -794,7 +799,7 @@ async function vistaElenco(env, settings, url) {
     body.light-theme .fb-cartella { background:#fff; border-color:#e4e4e7; border-top-color:var(--cc); }
     body.light-theme .fb-cartella-nome, body.light-theme .fb-riga-nome { color:#18181b; }
     body.light-theme .fb-cartella-info, body.light-theme .fb-riga-meta { color:#52525b; }
-    body.light-theme .fb-cartella-apri { filter:none; }
+    body.light-theme .fb-cartella-apri { color:var(--cctl); }
     body.light-theme .fb-riga { background:#f8f8fa; border-color:#e4e4e7; }
     body.light-theme .fb-emoji button, body.light-theme .fb-colori button { background:#f4f4f5; border-color:#d4d4d8; }
   </style>

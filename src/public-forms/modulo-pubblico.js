@@ -5,6 +5,7 @@
 // - /modulo/<codice>: moduli liberi pubblicati, risposte salvate in moduli_risposte
 import { caricaModulo, etichetteCampi, valoreLeggibile } from '../area5-builder/5-1-form-builder.js';
 import { notificaInvio } from '../shared/notifiche-email.js';
+import { applicaTema, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, scriptCambiaTemaPubblico } from '../shared/aspetto-temi.js';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -12,64 +13,75 @@ export function esc(v) {
 export const conNomeAps = (t, settings) => String(t || '').split('{nome_aps}').join(settings.nome_aps || 'Cervelli in Affitto APS');
 
 export function testaPagina(titolo, settings) {
-  const primario = settings.colore_primario || '#D98295';
+  // Le due tavolozze (6.2) sono entrambe nella pagina: il cambio tema è istantaneo, senza ricaricare
+  const S = applicaTema(settings, 'scuro'), C = applicaTema(settings, 'chiaro');
   return `<!DOCTYPE html>
 <html lang="it">
 <head>
+  ${testaAccessibile(settings, 'pubblico')}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex">
   <title>${esc(titolo)} - ${esc(settings.nome_aps || 'Cervelli in Affitto APS')}</title>
-  <script>
-    if (localStorage.getItem('gestionale_theme') === 'light') document.documentElement.classList.add('light-theme');
-  </script>
   <style>
     :root {
-      --primary: ${primario};
+      --primary: ${S.colore_primario}; --primary-testo: ${S.testo_primario}; --su-primary: ${S.su_primario};
       --bg: #121214; --bg-head: #09090b; --card: #1a1a1e; --field: #121214;
-      --text: #f4f4f5; --muted: #a1a1aa; --border: #27272a; --btn2: #27272a; --btn2-text: #fff;
+      --text: ${S.colore_testo_primario}; --muted: ${S.testo_secondario_leggibile}; --border: #27272a; --btn2: #27272a; --btn2-text: #fff;
       --green: #16a34a; --red: #ef4444; --shadow: 0 8px 24px rgba(0,0,0,0.4);
     }
     html.light-theme {
+      --primary: ${C.colore_primario}; --primary-testo: ${C.testo_primario}; --su-primary: ${C.su_primario};
       --bg: #f8fafc; --bg-head: #ffffff; --card: #ffffff; --field: #ffffff;
-      --text: #0f172a; --muted: #475569; --border: #e2e8f0; --btn2: #f1f5f9; --btn2-text: #334155;
+      --text: ${C.colore_testo_primario}; --muted: ${C.testo_secondario_leggibile}; --border: #94a3b8; --btn2: #f1f5f9; --btn2-text: #334155;
       --shadow: 0 4px 16px rgba(15,23,42,0.08);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; transition: background .2s, color .2s; }
-    header { background: var(--bg-head); border-bottom: 1px solid var(--border); padding: 1rem 3.5rem; position: relative; text-align: center; }
-    header .logo { height: 46px; width: auto; display: block; margin: 0 auto .4rem; }
-    header h1 { font-size: 1.2rem; color: var(--primary); text-transform: uppercase; letter-spacing: 1px; }
-    header p { font-size: .85rem; color: var(--muted); margin-top: .25rem; }
-    .theme-btn { position: absolute; top: 1rem; right: 1rem; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 1.05rem; padding: 0; }
+    header { background: var(--bg-head); border-bottom: 1px solid var(--border); padding: .75rem 1rem 1rem; text-align: center; }
+    header .strumenti { display: flex; justify-content: flex-end; align-items: center; gap: .4rem; margin-bottom: .25rem; }
+    header .logo { width: auto; max-width: 90%; object-fit: contain; display: block; margin: 0 auto .4rem; }
+    header .logo-chiaro { display: none; } html.light-theme header .logo-chiaro { display: block; } html.light-theme header .logo-scuro { display: none; }
+    header h1 { font-size: 1.25rem; color: var(--primary-testo); text-transform: uppercase; letter-spacing: 1px; }
+    header p { font-size: .95rem; color: var(--muted); margin-top: .25rem; }
+    .theme-btn { width: 2.25rem; height: 2.25rem; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 1.05rem; padding: 0; }
     .theme-btn:hover { border-color: var(--primary); }
     .theme-btn .sun { display: none; } .theme-btn .moon { display: inline; }
     html.light-theme .theme-btn .sun { display: inline; } html.light-theme .theme-btn .moon { display: none; }
     main { flex: 1; max-width: 680px; width: 100%; margin: 1.5rem auto; padding: 0 1rem; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.75rem; box-shadow: var(--shadow); }
     h2 { font-size: 1.2rem; margin-bottom: .5rem; color: var(--text); }
-    p.desc { font-size: .85rem; color: var(--muted); margin-bottom: 1.25rem; line-height: 1.45; }
+    p.desc { font-size: .95rem; color: var(--muted); margin-bottom: 1.25rem; line-height: 1.5; }
+    .nota-obbl { font-size: .9rem; color: var(--muted); margin-bottom: 1rem; }
+    fieldset { border: 0; min-width: 0; } legend { display: block; font-size: .95rem; font-weight: 600; margin-bottom: .45rem; color: var(--text); padding: 0; }
+    .errore-passo { display: none; background: rgba(239,68,68,0.12); border: 1px solid var(--red); color: #fca5a5; border-radius: 8px; padding: .75rem .9rem; margin: 0 0 1rem; font-size: .95rem; line-height: 1.45; }
+    html.light-theme .errore-passo { background: #fee2e2; color: #991b1b; }
+    .errore-passo.visibile { display: block; }
+    [aria-invalid="true"] { border-color: var(--red) !important; box-shadow: 0 0 0 2px rgba(239,68,68,0.35); }
     .form-group { margin-bottom: 1rem; }
-    label { display: block; font-size: .85rem; font-weight: 500; margin-bottom: .35rem; color: var(--text); }
+    label { display: block; font-size: .95rem; font-weight: 600; margin-bottom: .35rem; color: var(--text); }
     input, select, textarea { width: 100%; padding: .75rem; border-radius: 6px; border: 1px solid var(--border); background: var(--field); color: var(--text); font-size: 1rem; }
     input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
-    .aiuto { font-size: .75rem; color: var(--muted); margin-top: .3rem; line-height: 1.35; }
+    .aiuto { font-size: .85rem; color: var(--muted); margin-top: .3rem; line-height: 1.4; }
     .btn-row { display: flex; justify-content: space-between; margin-top: 1.75rem; gap: 1rem; }
-    button { padding: .75rem 1.25rem; border-radius: 6px; border: none; font-weight: 600; cursor: pointer; font-size: .95rem; }
+    button { padding: .75rem 1.25rem; border-radius: 6px; border: none; font-weight: 600; cursor: pointer; font-size: 1rem; }
     .btn-prev { background: var(--btn2); color: var(--btn2-text); border: 1px solid var(--border); }
-    .btn-next { background: var(--primary); color: #fff; margin-left: auto; }
+    .btn-next { background: var(--primary); color: var(--su-primary); margin-left: auto; }
     .btn-submit { background: var(--green); color: #fff; margin-left: auto; }
-    .btn-link { display: inline-block; background: var(--primary); color: #fff; text-decoration: none; padding: .75rem 1.5rem; border-radius: 6px; font-weight: 600; }
-    footer { text-align: center; padding: 1.5rem; color: var(--muted); font-size: .75rem; border-top: 1px solid var(--border); }
+    .btn-link { display: inline-block; background: var(--primary); color: var(--su-primary); text-decoration: none; padding: .75rem 1.5rem; border-radius: 6px; font-weight: 600; }
+    footer { text-align: center; padding: 1.5rem; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--border); line-height: 1.6; }
+    footer a { color: var(--primary-testo); }
   </style>
 </head>`;
 }
 
 export function intestazione(settings, sottotitolo) {
-  const logo = settings.logo_url ? `<img class="logo" src="${esc(settings.logo_url)}" alt="">` : '';
+  const S = applicaTema(settings, 'scuro'), C = applicaTema(settings, 'chiaro');
+  const logo = `<img class="logo logo-scuro" src="${esc(S.logo_tema_url)}" alt="" style="height:${S.logo_moduli_h}px;"><img class="logo logo-chiaro" src="${esc(C.logo_tema_url)}" alt="" style="height:${C.logo_moduli_h}px;">`;
   return `
+  ${linkSaltaContenuto('#contenuto')}
   <header>
-    <button type="button" class="theme-btn" onclick="cambiaTema()" title="Tema chiaro / scuro" aria-label="Cambia tema chiaro o scuro"><span class="sun">☀️</span><span class="moon">🌙</span></button>
+    <div class="strumenti">${controlliTesto()}<button type="button" class="theme-btn" onclick="cambiaTema()" title="Tema chiaro / scuro" aria-label="Cambia tema chiaro o scuro"><span class="sun" aria-hidden="true">☀️</span><span class="moon" aria-hidden="true">🌙</span></button></div>
     ${logo}
     <h1>${esc(settings.nome_aps || 'Cervelli in Affitto APS')}</h1>
     <p>${esc(sottotitolo)}</p>
@@ -78,13 +90,9 @@ export function intestazione(settings, sottotitolo) {
 
 export function piede(settings) {
   return `
-  <footer>&copy; ${new Date().getFullYear()} ${esc(settings.nome_aps || 'Cervelli in Affitto APS')} &bull; Affiliata UILT${settings.email_contatto ? ` &bull; ${esc(settings.email_contatto)}` : ''}</footer>
-  <script>
-    function cambiaTema() {
-      var chiaro = document.documentElement.classList.toggle('light-theme');
-      localStorage.setItem('gestionale_theme', chiaro ? 'light' : 'dark');
-    }
-  </script>`;
+  <footer>&copy; ${new Date().getFullYear()} ${esc(settings.nome_aps || 'Cervelli in Affitto APS')} &bull; Affiliata UILT${settings.email_contatto ? ` &bull; ${esc(settings.email_contatto)}` : ''}<br><a href="/accessibilita">Dichiarazione di accessibilità</a></footer>
+  ${scriptCambiaTemaPubblico}
+  ${scriptControlliTesto}`;
 }
 
 export function paginaMessaggio(settings, titolo, icona, colore, testoHtml, status = 200, opz = {}) {
@@ -93,11 +101,12 @@ export function paginaMessaggio(settings, titolo, icona, colore, testoHtml, stat
   return new Response(`${testaPagina(titolo, settings)}
 <body>
   ${intestazione(settings, opz.sottotitolo || 'Modulo Ufficiale Iscrizione Socio & Laboratori')}
-  <main>
+  <main id="contenuto" tabindex="-1">
     <div class="card" style="text-align:center;">
       <div style="font-size:3rem;color:${colore};margin-bottom:.75rem;">${icona}</div>
       <h2 style="color:${colore};">${esc(titolo)}</h2>
       <p class="desc" style="margin:1rem 0 1.5rem;">${testoHtml}</p>
+      ${status === 200 ? `<script>try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf('bozza:') === 0) sessionStorage.removeItem(k); }); } catch (e) {}</script>` : ''}
       ${opz.senzaLink ? '' : `<a class="btn-link" href="${esc(link)}"${status !== 200 ? ' onclick="if (history.length > 1) { history.back(); return false; }"' : ''}>${esc(etichetta)}</a>`}
     </div>
   </main>
@@ -117,7 +126,7 @@ function attrTesti(o, chiave, chiaveMin, settings) {
 function renderCampo(c, settings) {
   const n = esc(c.chiave);
   const req = c.obbligatorio ? ' data-req="1"' : '';
-  const stella = c.obbligatorio ? ' *' : '';
+  const stella = c.obbligatorio ? '<span aria-hidden="true"> *</span>' : '';
   const ph = c.placeholder ? ` placeholder="${esc(c.placeholder)}"` : '';
   const aiuto = c.aiuto ? `<div class="aiuto">${esc(conNomeAps(c.aiuto, settings))}</div>` : '';
   const et = esc(conNomeAps(c.etichetta, settings));
@@ -131,9 +140,9 @@ function renderCampo(c, settings) {
   } else if (c.tipo === 'conferma') {
     corpo = `<label class="checkbox-item"><input type="checkbox" name="${n}" value="1"${req}><span>${etSpan}${stella}</span></label>${aiuto}`;
   } else if (c.tipo === 'scelta_singola') {
-    corpo = `<label>${etSpan}${stella}</label><div class="scelta">${(c.opzioni || []).map(o => `<label><input type="radio" name="${n}" value="${esc(o.valore)}"${req}><b>${esc(o.etichetta)}</b>${o.descrizione ? `<small>${esc(o.descrizione)}</small>` : ''}</label>`).join('')}</div>${aiuto}`;
+    corpo = `<fieldset><legend>${etSpan}${stella}</legend><div class="scelta">${(c.opzioni || []).map(o => `<label><input type="radio" name="${n}" value="${esc(o.valore)}"${req}><b>${esc(o.etichetta)}</b>${o.descrizione ? `<small>${esc(o.descrizione)}</small>` : ''}</label>`).join('')}</div></fieldset>${aiuto}`;
   } else if (c.tipo === 'scelta_multipla') {
-    corpo = `<label>${etSpan}${stella}</label><div class="multi"${c.obbligatorio ? ' data-req-multi="1"' : ''}>${(c.opzioni || []).map(o => `<label class="checkbox-item"><input type="checkbox" name="${n}" value="${esc(o.valore)}"><span>${esc(o.etichetta)}</span></label>`).join('')}</div>${aiuto}`;
+    corpo = `<fieldset><legend>${etSpan}${stella}</legend><div class="multi"${c.obbligatorio ? ' data-req-multi="1"' : ''}>${(c.opzioni || []).map(o => `<label class="checkbox-item"><input type="checkbox" name="${n}" value="${esc(o.valore)}"><span>${esc(o.etichetta)}</span></label>`).join('')}</div></fieldset>${aiuto}`;
   } else if (c.tipo === 'scelta') {
     corpo = `<label for="${id}">${etSpan}${stella}</label><select id="${id}" name="${n}"${req}>${c.obbligatorio ? '<option value="">— Seleziona —</option>' : ''}${(c.opzioni || []).map(o => `<option value="${esc(o.valore)}">${esc(o.etichetta)}</option>`).join('')}</select>${aiuto}`;
   } else if (c.tipo === 'testo_lungo') {
@@ -141,7 +150,9 @@ function renderCampo(c, settings) {
   } else {
     const tipi = { email: 'email', telefono: 'tel', data: 'date', numero: 'number' };
     const extra = c.chiave.startsWith('cf_') ? ' minlength="16" maxlength="16" style="text-transform:uppercase" autocomplete="off"' : ' maxlength="300"';
-    const auto = { email: ' autocomplete="email"', telefono: ' autocomplete="tel" inputmode="tel"', numero: ' inputmode="decimal" step="any"' }[c.tipo] || '';
+    // Scopo del campo (WCAG 1.3.5): solo per i dati di chi compila (adulto o genitore/tutore)
+    const scopo = { nome: 'given-name', nome_tutore: 'given-name', cognome: 'family-name', cognome_tutore: 'family-name', indirizzo_socio: 'street-address', indirizzo_tutore: 'street-address' }[c.chiave];
+    const auto = scopo ? ` autocomplete="${scopo}"` : ({ email: ' autocomplete="email"', telefono: ' autocomplete="tel" inputmode="tel"', numero: ' inputmode="decimal" step="any"' }[c.tipo] || '');
     corpo = `<label for="${id}">${etSpan}${stella}</label><input id="${id}" type="${tipi[c.tipo] || 'text'}" name="${n}"${extra}${auto}${ph}${req}>${aiuto}`;
   }
   return `<div class="${cls}"${attrVis(c.visibile)}>${corpo}</div>`;
@@ -155,7 +166,8 @@ export function renderFormSchema(schema, settings, opz = {}) {
     const desc = conNomeAps(p.descrizione, settings);
     return `
         <div class="step-pane${i === 0 ? ' active' : ''}" data-step${attrVis(p.visibile)}>
-          <h2><span class="num"></span><span${attrTesti(p, 'titolo', 'titoloMinore', settings)}>${esc(conNomeAps(p.titolo, settings))}</span></h2>
+          <h2 tabindex="-1"><span class="num"></span><span${attrTesti(p, 'titolo', 'titoloMinore', settings)}>${esc(conNomeAps(p.titolo, settings))}</span></h2>
+          <div class="errore-passo" role="alert"></div>
           ${desc || p.descrizioneMinore ? `<p class="desc"${attrTesti(p, 'descrizione', 'descrizioneMinore', settings)}>${esc(desc)}</p>` : ''}
           <div class="grid-2">${(p.campi || []).map(c => renderCampo(c, settings)).join('')}</div>
           <div class="btn-row">
@@ -172,8 +184,8 @@ export function renderFormSchema(schema, settings, opz = {}) {
     .step-indicator { display: flex; justify-content: space-between; margin-bottom: 2rem; position: relative; }
     .step-indicator::before { content: ''; position: absolute; top: 14px; left: 0; right: 0; height: 2px; background: var(--border); z-index: 1; }
     .step-dot { position: relative; z-index: 2; width: 30px; height: 30px; border-radius: 50%; background: var(--card); border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: .8rem; font-weight: bold; color: var(--muted); }
-    .step-dot.active { border-color: var(--primary); background: var(--primary); color: #fff; }
-    .step-dot.completed { border-color: var(--green); background: var(--green); color: #fff; }
+    .step-dot.active { border-color: var(--primary); background: var(--primary); color: var(--su-primary); }
+    .step-dot.completed { border-color: #15803d; background: #15803d; color: #fff; }
     .step-pane { display: none; }
     .step-pane.active { display: block; animation: fadeIn .2s ease-in-out; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
@@ -191,15 +203,17 @@ export function renderFormSchema(schema, settings, opz = {}) {
     .scelta small { color: var(--muted); font-size: .8rem; line-height: 1.35; display: block; }
     .checkbox-item { display: flex; gap: .6rem; align-items: flex-start; margin-bottom: .6rem; font-weight: 400; cursor: pointer; }
     .checkbox-item input { width: 18px; height: 18px; flex-shrink: 0; margin-top: .1rem; accent-color: var(--primary); }
-    .checkbox-item span { font-size: .85rem; color: var(--muted); line-height: 1.4; }
+    .checkbox-item span { font-size: .95rem; color: var(--text); line-height: 1.45; }
     .btn-submit { display: none; }
     .ultimo .btn-next { display: none; } .ultimo .btn-submit { display: inline-block; }
     .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
   </style>
   ${intestazione(settings, opz.sottotitolo || '')}
-  <main>
+  <main id="contenuto" tabindex="-1">
     <div class="card">
-      <div class="step-indicator" id="dots"></div>
+      <div class="step-indicator" id="dots" aria-hidden="true"></div>
+      <p class="sr-only" aria-live="polite" id="annuncioPasso"></p>
+      <p class="nota-obbl">I campi contrassegnati con <span aria-hidden="true">*</span><span class="sr-only">asterisco</span> sono obbligatori.</p>
       <form id="wizardForm" method="POST" action="${esc(opz.action)}" novalidate>
         ${hidden}
         <div class="hp" aria-hidden="true"><label>Lascia vuoto<input type="text" name="sito_web" tabindex="-1" autocomplete="off"></label></div>
@@ -228,25 +242,54 @@ export function renderFormSchema(schema, settings, opz = {}) {
       document.getElementById('dots').innerHTML = lista.map(function (p, i) { return '<div class="step-dot' + (p === panes[corrente] ? ' active' : (i < lista.indexOf(panes[corrente]) ? ' completed' : '')) + '">' + (i + 1) + '</div>'; }).join('');
       lista.forEach(function (p, i) { p.querySelector('.num').textContent = (i + 1) + '. '; p.classList.toggle('ultimo', i === lista.length - 1); });
     }
-    function mostra(i) { panes[corrente].classList.remove('active'); corrente = i; panes[corrente].classList.add('active'); aggiorna(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    function mostra(i) {
+      pulisci(panes[corrente]);
+      panes[corrente].classList.remove('active'); corrente = i; panes[corrente].classList.add('active'); aggiorna();
+      var lista = attivi(), h = panes[corrente].querySelector('h2');
+      document.getElementById('annuncioPasso').textContent = 'Passo ' + (lista.indexOf(panes[corrente]) + 1) + ' di ' + lista.length + ': ' + (h ? h.textContent.replace(/^\\d+\\.\\s*/, '') : '');
+      window.scrollTo({ top: 0 }); if (h) h.focus({ preventScroll: true });
+    }
+    // Errori scritti nella pagina (non finestre a comparsa): annunciati dai lettori di schermo e collegati al campo
+    function nomeCampo(c) {
+      var g = c.closest('.form-group'), l = g && (g.querySelector('legend') || g.querySelector('label'));
+      return l ? l.textContent.replace(/\\s*\\*\\s*$/, '').trim() : '';
+    }
+    function pulisci(pane) {
+      var b = pane.querySelector('.errore-passo'); if (b) { b.classList.remove('visibile'); b.textContent = ''; }
+      pane.querySelectorAll('[aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); x.removeAttribute('aria-describedby'); });
+    }
+    function errore(pane, campo, msg) {
+      var b = pane.querySelector('.errore-passo'); if (!b.id) b.id = 'err_' + Math.random().toString(36).slice(2, 8);
+      b.textContent = msg; b.classList.add('visibile');
+      if (campo) { campo.setAttribute('aria-invalid', 'true'); campo.setAttribute('aria-describedby', b.id); campo.focus(); }
+      else b.scrollIntoView({ block: 'center' });
+      return false;
+    }
     function eta(v) { var n = new Date(v); if (isNaN(n)) return null; var o = new Date(); var e = o.getFullYear() - n.getFullYear(); var m = o.getMonth() - n.getMonth(); if (m < 0 || (m === 0 && o.getDate() < n.getDate())) e--; return e; }
     function valida(pane) {
+      pulisci(pane);
       var campi = pane.querySelectorAll('input, select, textarea');
       for (var i = 0; i < campi.length; i++) {
         var c = campi[i];
         if (nascosto(c) || c.type === 'hidden') continue;
-        if (c.type === 'radio') { if (c.required && !form.querySelector('input[name="' + c.name + '"]:checked')) { alert('Scegli una delle opzioni proposte.'); c.focus(); return false; } continue; }
-        if (!c.checkValidity()) { c.reportValidity(); return false; }
+        if (c.type === 'radio') { if (c.required && !form.querySelector('input[name="' + c.name + '"]:checked')) return errore(pane, c, (nomeCampo(c) ? '«' + nomeCampo(c) + '»: ' : '') + 'scegli una delle opzioni proposte.'); continue; }
+        if (!c.checkValidity()) {
+          var m = c.validity.valueMissing ? (c.type === 'checkbox' ? 'questa conferma è obbligatoria per proseguire.' : 'questo campo è obbligatorio.')
+            : c.validity.typeMismatch && c.type === 'email' ? 'scrivi un indirizzo email valido, per esempio nome@esempio.it.'
+            : c.validity.tooShort ? 'servono almeno ' + c.minLength + ' caratteri (ora sono ' + c.value.length + ').'
+            : c.validationMessage;
+          return errore(pane, c, (nomeCampo(c) ? '«' + nomeCampo(c) + '»: ' : '') + m);
+        }
       }
       var multi = pane.querySelectorAll('[data-req-multi]');
       for (var k = 0; k < multi.length; k++) {
-        if (!nascosto(multi[k]) && !multi[k].querySelector('input:checked')) { alert('Seleziona almeno un\\'opzione.'); return false; }
+        if (!nascosto(multi[k]) && !multi[k].querySelector('input:checked')) return errore(pane, multi[k].querySelector('input'), (nomeCampo(multi[k]) ? '«' + nomeCampo(multi[k]) + '»: ' : '') + 'seleziona almeno un\\'opzione.');
       }
       var dn = pane.querySelector('[name="data_nascita_minore"]');
       if (dn && form.querySelector('input[name="percorso"]')) {
         var e = eta(dn.value);
-        if (e !== null && minorenne && e >= 18) { alert('La data di nascita indica una persona maggiorenne: torna indietro e scegli "Mi iscrivo io".'); return false; }
-        if (e !== null && !minorenne && e < 18) { alert('Per un minorenne la domanda va presentata dal genitore o tutore: torna indietro e scegli "Iscrivo un minorenne".'); return false; }
+        if (e !== null && minorenne && e >= 18) return errore(pane, dn, 'La data di nascita indica una persona maggiorenne: torna indietro e scegli "Mi iscrivo io".');
+        if (e !== null && !minorenne && e < 18) return errore(pane, dn, 'Per un minorenne la domanda va presentata dal genitore o tutore: torna indietro e scegli "Iscrivo un minorenne".');
       }
       return true;
     }
@@ -268,7 +311,37 @@ export function renderFormSchema(schema, settings, opz = {}) {
       inviato = true;
       var b = panes[corrente].querySelector('.btn-submit'); if (b) { b.disabled = true; b.textContent = 'Invio in corso…'; }
     });
+    // Bozza nella scheda del browser (sessionStorage): con «Torna al modulo» dopo un errore si riparte dal punto lasciato.
+    // Si cancella da sola alla chiusura della scheda e dopo un invio riuscito.
+    var CHIAVE_BOZZA = 'bozza:' + location.pathname;
+    function salvaBozza() {
+      var d = {};
+      Array.prototype.forEach.call(form.elements, function (el) {
+        if (!el.name || el.type === 'hidden' || el.name === 'sito_web' || el.type === 'password') return;
+        if (el.type === 'checkbox') { d[el.name] = d[el.name] || []; if (el.checked) d[el.name].push(el.value); }
+        else if (el.type === 'radio') { if (el.checked) d[el.name] = el.value; }
+        else d[el.name] = el.value;
+      });
+      try { sessionStorage.setItem(CHIAVE_BOZZA, JSON.stringify({ d: d, p: corrente })); } catch (e) {}
+    }
+    function ripristinaBozza() {
+      var r = null; try { r = JSON.parse(sessionStorage.getItem(CHIAVE_BOZZA) || 'null'); } catch (e) {}
+      if (!r || !r.d) return;
+      Array.prototype.forEach.call(form.elements, function (el) {
+        if (!el.name || el.type === 'hidden' || !(el.name in r.d)) return;
+        var v = r.d[el.name];
+        if (el.type === 'checkbox') el.checked = Array.isArray(v) && v.indexOf(el.value) >= 0;
+        else if (el.type === 'radio') el.checked = v === el.value;
+        else el.value = v;
+      });
+      aggiorna();
+      if (r.p > 0 && r.p < panes.length && visibile(panes[r.p])) mostra(r.p);
+    }
+    form.addEventListener('input', salvaBozza);
+    form.addEventListener('change', salvaBozza);
+    form.addEventListener('click', function (ev) { if (ev.target.closest('[data-next], [data-prev]')) salvaBozza(); });
     aggiorna();
+    ripristinaBozza();
   })();
   </script>
 </body>

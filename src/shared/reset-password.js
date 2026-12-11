@@ -5,6 +5,8 @@
  * Email inviate tramite Resend (secret Cloudflare: RESEND_API_KEY, variabile opzionale: RESEND_FROM)
  */
 
+import { paginaSemplice } from './aspetto-temi.js';
+
 const DURATA_LINK_MINUTI = 30;
 const ATTESA_TRA_RICHIESTE_MINUTI = 2;
 const PASSWORD_MIN = 10;
@@ -34,52 +36,29 @@ async function assicuraTabella(env) {
   ).run();
 }
 
+// Stessa cornice della pagina di accesso (tema chiaro/scuro, logo, A− A A+): vedi shared/aspetto-temi.js
+let impostazioniPagina = {};
 function pagina(titolo, sottotitolo, contenuto) {
-  return `<!DOCTYPE html>
-  <html lang="it">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${esc(titolo)} - Cervelli in Affitto APS</title>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-      * { box-sizing: border-box; margin: 0; padding: 0; }
-      body { font-family: 'Plus Jakarta Sans', sans-serif; background: #0b0c10; color: #f4f4f5; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem; }
-      .card { background: #13151c; border: 1px solid #1e2029; border-radius: 12px; padding: 2.5rem 3rem; width: 100%; max-width: 500px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
-      h1 { font-size: 1.5rem; font-weight: 700; text-align: center; margin-bottom: 0.4rem; }
-      .sub { color: #a1a1aa; font-size: 0.92rem; text-align: center; margin-bottom: 1.8rem; line-height: 1.5; }
-      label { display: block; font-size: 0.85rem; font-weight: 500; margin-bottom: 0.5rem; color: #e4e4e7; }
-      .group { margin-bottom: 1.2rem; }
-      input { width: 100%; padding: 0.8rem; background: #0b0c10; border: 1px solid #262833; border-radius: 8px; color: #f4f4f5; font-size: 0.95rem; font-family: inherit; }
-      input:focus { outline: none; border-color: #D98295; }
-      .hint { font-size: 0.75rem; color: #71717a; margin-top: 0.4rem; }
-      .btn { width: 100%; padding: 0.85rem; background: #D98295; color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-family: inherit; font-size: 0.95rem; margin-top: 0.5rem; }
-      .btn:hover { background: #c26d80; }
-      .err { background: rgba(239,68,68,0.15); border: 1px solid #ef4444; color: #fca5a5; padding: 0.75rem; border-radius: 6px; font-size: 0.85rem; margin-bottom: 1.25rem; line-height: 1.5; }
-      .ok { background: rgba(16,185,129,0.12); border: 1px solid #10b981; color: #6ee7b7; padding: 0.75rem; border-radius: 6px; font-size: 0.85rem; margin-bottom: 1.25rem; line-height: 1.5; }
-      .back { display: block; text-align: center; margin-top: 1.4rem; color: #D98295; font-size: 0.85rem; text-decoration: none; }
-      .back:hover { text-decoration: underline; }
-    </style>
-  </head>
-  <body>
-    <div class="card">
+  return paginaSemplice({
+    settings: impostazioniPagina,
+    titolo,
+    corpo: `
       <h1>${esc(titolo)}</h1>
-      <p class="sub">${sottotitolo}</p>
+      <p class="sotto">${sottotitolo}</p>
       ${contenuto}
-      <a class="back" href="/admin/login">← Torna all'accesso</a>
-    </div>
-  </body>
-  </html>`;
+      <a class="link-centro" href="/admin/login">← Torna all'accesso</a>
+      <style>.hint { font-size:0.85rem; color:var(--muted); margin-top:0.4rem; }</style>`
+  });
 }
 
 function formRichiesta(msgErr = '', msgOk = '', email = '') {
   return pagina(
     'Password dimenticata',
     'Inserisci l\'email del tuo account amministrativo: riceverai un link valido ' + DURATA_LINK_MINUTI + ' minuti per impostare una nuova password.',
-    `${msgErr ? `<div class="err">${msgErr}</div>` : ''}
-     ${msgOk ? `<div class="ok">${msgOk}</div>` : ''}
+    `${msgErr ? `<div class="avviso err" role="alert">${msgErr}</div>` : ''}
+     ${msgOk ? `<div class="avviso ok" role="status">${msgOk}</div>` : ''}
      <form method="POST" action="/admin/password-dimenticata">
-       <div class="group">
+       <div class="gruppo">
          <label for="email">Indirizzo Email</label>
          <input type="email" id="email" name="email" required placeholder="nome@esempio.it" value="${esc(email)}" autocomplete="username">
        </div>
@@ -92,15 +71,15 @@ function formNuovaPassword(token, msgErr = '') {
   return pagina(
     'Nuova password',
     'Scegli una nuova password di almeno ' + PASSWORD_MIN + ' caratteri. Dopo il salvataggio tutte le sessioni aperte verranno chiuse.',
-    `${msgErr ? `<div class="err">${msgErr}</div>` : ''}
+    `${msgErr ? `<div class="avviso err" role="alert">${msgErr}</div>` : ''}
      <form method="POST" action="/admin/reset-password">
        <input type="hidden" name="token" value="${esc(token)}">
-       <div class="group">
+       <div class="gruppo">
          <label for="password">Nuova password</label>
          <input type="password" id="password" name="password" required minlength="${PASSWORD_MIN}" autocomplete="new-password">
          <div class="hint">Minimo ${PASSWORD_MIN} caratteri. Consigliata una frase lunga, facile da ricordare per te.</div>
        </div>
-       <div class="group">
+       <div class="gruppo">
          <label for="conferma">Ripeti la nuova password</label>
          <input type="password" id="conferma" name="conferma" required minlength="${PASSWORD_MIN}" autocomplete="new-password">
        </div>
@@ -142,7 +121,9 @@ async function inviaEmailReset(env, destinatario, nome, link) {
  * Restituisce una Response se la richiesta riguarda il recupero password, altrimenti null.
  * hashPassword e salt arrivano da index.js, così l'hash resta identico a quello del login.
  */
-export async function gestisciResetPassword(request, env, url, hashPassword, salt) {
+export async function gestisciResetPassword(request, env, url, hashPassword, salt, caricaImpostazioni = null) {
+  if (url.pathname !== '/admin/password-dimenticata' && url.pathname !== '/admin/reset-password') return null;
+  if (caricaImpostazioni) { try { impostazioniPagina = await caricaImpostazioni(); } catch (e) { impostazioniPagina = {}; } }
   const p = url.pathname;
   if (p !== '/admin/password-dimenticata' && p !== '/admin/reset-password') return null;
 
@@ -224,6 +205,6 @@ export async function gestisciResetPassword(request, env, url, hashPassword, sal
     return new Response(null, { status: 302, headers: { 'Location': '/admin/login?reset=ok' } });
   } catch (err) {
     console.error('Errore modulo reset password:', err);
-    return html(pagina('Errore', 'Si è verificato un errore durante il recupero password.', `<div class="err">${esc(err.message)}</div>`), 500);
+    return html(pagina('Errore', 'Si è verificato un errore durante il recupero password.', `<div class="avviso err" role="alert">${esc(err.message)}</div>`), 500);
   }
 }

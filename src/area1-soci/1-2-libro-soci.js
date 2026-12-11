@@ -39,6 +39,7 @@ function dataAmmissione(socio) {
 
 export function renderLibroSociView(soci = [], settings = {}, msg = '') {
   const primaryColor = settings.colore_primario || '#D98295';
+  const suPrimario = settings.su_primario || '#ffffff'; // testo leggibile sopra il colore primario (calcolato in shared/aspetto-temi.js)
   const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
   const logoAps = settings.logo_url || '';
   const annoCorrente = new Date().getFullYear();
@@ -57,7 +58,7 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
     .libro-actions { display:flex; gap:.6rem; flex-wrap:wrap; }
     .libro-btn { display:inline-flex; align-items:center; gap:.45rem; border:1px solid #383c4e; border-radius:8px; padding:.62rem .9rem; color:#f4f4f5; background:#1f212a; font-size:.84rem; font-weight:600; text-decoration:none; cursor:pointer; transition:all .15s ease; }
     .libro-btn:hover { border-color:${primaryColor}; background:#282b36; }
-    .libro-btn-primary { background:${primaryColor}; border-color:${primaryColor}; color:#fff; }
+    .libro-btn-primary { background:${primaryColor}; border-color:${primaryColor}; color:${suPrimario}; }
     .libro-btn-danger { background:rgba(239,68,68,0.15); border-color:#ef4444; color:#fca5a5; }
     .libro-btn-danger:hover { background:rgba(239,68,68,0.3); border-color:#f87171; color:#fff; }
     .libro-btn-warning { background:rgba(245,158,11,0.15); border-color:#f59e0b; color:#fcd34d; }
@@ -483,7 +484,7 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
           if (catLabel === 'Sostenitore') badgeClass += ' libro-badge-sostenitore';
 
           return '<tr data-socio-id="' + s.id + '">' +
-            '<td><strong style="color:${primaryColor}">' + escape(tessera) + '</strong></td>' +
+            '<td><strong style="color:${settings.testo_primario || primaryColor}">' + escape(tessera) + '</strong></td>' +
             '<td><div class="libro-name">' + escape(nome) + '</div><div class="libro-muted">' + escape(s.email || '') + '</div></td>' +
             '<td><span class="' + badgeClass + '">' + escape(catLabel) + '</span></td>' +
             '<td><code>' + escape(s.codice_fiscale || '—') + '</code></td>' +

@@ -3,6 +3,7 @@
 
 export function renderDomandeView(domande = [], settings = {}, msg = '') {
   const primaryColor = settings.colore_primario || '#D98295';
+  const suPrimario = settings.su_primario || '#ffffff'; // testo leggibile sopra il colore primario (calcolato in shared/aspetto-temi.js)
   const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
 
   // Configurazione default tessere salvata in D1
@@ -81,7 +82,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
     .badge-minore { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.3); }
     
     .btn-action { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.45rem 0.85rem; border-radius: 6px; font-size: 0.82rem; font-weight: 600; cursor: pointer; border: none; transition: all 0.2s; }
-    .btn-dossier { background: ${primaryColor}; color: #ffffff; }
+    .btn-dossier { background: ${primaryColor}; color: ${suPrimario}; }
     .btn-dossier:hover { filter: brightness(1.1); transform: translateY(-1px); }
     .btn-modifica-mini { background: #272a37; color: #e4e4e7; border: 1px solid #383c4e; }
     .btn-modifica-mini:hover { background: #33384a; color: #ffffff; }
@@ -127,7 +128,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
     .chips-group { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem; }
     .chip-quota { background: #1f212a; border: 1px solid #383c4e; color: #e4e4e7; padding: 0.45rem 0.85rem; border-radius: 20px; font-size: 0.82rem; font-weight: 600; cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 0.35rem; }
     .chip-quota:hover { background: #2a2d3d; border-color: ${primaryColor}; }
-    .chip-quota.active { background: ${primaryColor}; border-color: ${primaryColor}; color: #ffffff; box-shadow: 0 0 10px ${primaryColor}60; }
+    .chip-quota.active { background: ${primaryColor}; border-color: ${primaryColor}; color: ${suPrimario}; box-shadow: 0 0 10px ${primaryColor}60; }
     
     .normativa-box { background: rgba(59, 130, 246, 0.08); border-left: 3px solid #3b82f6; padding: 0.75rem 1rem; border-radius: 4px; font-size: 0.8rem; color: #93c5fd; margin-bottom: 1rem; line-height: 1.4; }
   </style>

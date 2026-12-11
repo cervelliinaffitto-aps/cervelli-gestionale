@@ -20,9 +20,10 @@ function renderAreaIconBadge(iconId, color = '#ffffff') {
 export function renderSidebar(currentView = 'dashboard', settings = {}) {
   const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
   const payoffAps = settings.payoff_aps || 'Compagnia Teatrale & APS';
-  const logoUrl = settings.logo_negativo_url || settings.logo_url || 'https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO';
-  const logoHeight = parseInt(settings.logo_size || '80', 10);
-  const logoZoom = parseInt(settings.logo_zoom || '100', 10) / 100;
+  // Logo e dimensioni del tema attivo (calcolati da shared/aspetto-temi.js); in riserva i valori storici
+  const logoUrl = settings.logo_tema_url || settings.logo_negativo_url || settings.logo_url || 'https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO';
+  const logoHeight = parseInt(settings.logo_barra_h || settings.logo_size || '80', 10);
+  const logoZoom = parseInt(settings.logo_barra_zoom || settings.logo_zoom || '100', 10) / 100;
   const primaryColor = settings.colore_primario || '#D98295';
 
   // Nomi personalizzati da D1 per le 6 Macro-Aree
@@ -412,13 +413,13 @@ export function renderSidebar(currentView = 'dashboard', settings = {}) {
   <aside class="admin-sidebar">
     <div class="sidebar-header">
       <div class="sidebar-logo-container">
-        <img src="${logoUrl}" alt="Logo APS" class="sidebar-logo-img" />
+        <img src="${logoUrl}" alt="" class="sidebar-logo-img" />
       </div>
       <div class="sidebar-brand-title">${nomeAps}</div>
       <div class="sidebar-brand-sub">${payoffAps}</div>
     </div>
 
-    <div class="sidebar-nav">
+    <nav class="sidebar-nav" aria-label="Menu principale">
       <!-- Dashboard (sempre visibile) -->
       <a href="/admin?view=dashboard" class="nav-dashboard-link">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${primaryColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -444,8 +445,8 @@ export function renderSidebar(currentView = 'dashboard', settings = {}) {
               </div>
               <span class="macro-title-text">${area.numero}. ${area.titolo}</span>
             </a>
-            <button type="button" class="macro-toggle-btn" onclick="toggleMacroArea('${area.id}')" title="Espandi/Riduci">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="chevron-${area.id}">
+            <button type="button" class="macro-toggle-btn" onclick="toggleMacroArea('${area.id}')" title="Mostra o nascondi le sezioni" aria-label="Sezioni di ${area.titolo}" aria-expanded="${isActiveArea ? 'true' : 'false'}" aria-controls="submenu-${area.id}">
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="chevron-${area.id}">
                 <polyline points="${isActiveArea ? '18 15 12 9 6 15' : '6 9 12 15 18 9'}"></polyline>
               </svg>
             </button>
@@ -458,7 +459,7 @@ export function renderSidebar(currentView = 'dashboard', settings = {}) {
                                   (v.id === '1-2' && currentView === 'libro-soci') || 
                                   (v.id === '6-2' && (currentView === 'aspetto' || currentView === '6-2'));
               return `
-                <a href="/admin?view=${v.id}" class="sub-item-link ${isSubActive ? 'is-active-sub' : ''}" style="${isSubActive ? `border-left: 2px solid ${area.colore}; padding-left: 0.5rem;` : ''}">
+                <a href="/admin?view=${v.id}" class="sub-item-link ${isSubActive ? 'is-active-sub' : ''}"${isSubActive ? ' aria-current="page"' : ''} style="${isSubActive ? `border-left: 2px solid ${area.colore}; padding-left: 0.5rem;` : ''}">
                   ${v.label}
                 </a>
               `;
@@ -467,7 +468,7 @@ export function renderSidebar(currentView = 'dashboard', settings = {}) {
         </div>
         `;
       }).join('')}
-    </div>
+    </nav>
   </aside>
 
   <script>
@@ -479,11 +480,13 @@ export function renderSidebar(currentView = 'dashboard', settings = {}) {
         s.style.display = 'none';
         var c = document.getElementById('chevron-' + s.id.replace('submenu-', ''));
         if (c) c.innerHTML = '<polyline points="6 9 12 15 18 9"></polyline>';
+        var bt = document.querySelector('[aria-controls="' + s.id + '"]'); if (bt) bt.setAttribute('aria-expanded', 'false');
       });
       if (apri) {
         el.style.display = 'flex';
         var ch = document.getElementById('chevron-' + areaId);
         if (ch) ch.innerHTML = '<polyline points="18 15 12 9 6 15"></polyline>';
+        var ba = document.querySelector('[aria-controls="submenu-' + areaId + '"]'); if (ba) ba.setAttribute('aria-expanded', 'true');
         el.parentNode.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       }
     }

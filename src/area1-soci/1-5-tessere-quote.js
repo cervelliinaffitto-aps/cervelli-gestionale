@@ -1,3 +1,4 @@
+import { leggibileSu } from '../shared/aspetto-temi.js';
 // src/area1-soci/1-5-tessere-quote.js
 // Sezione 1.5 - Tessere APS, Quote Sociali & UILT
 // Modulo isolato: crea da solo la tabella quote_sociali (una quota per socio per anno sociale) e registra anche la quota incassata in delibera.
@@ -163,6 +164,7 @@ export async function handleTessereQuotePost(request, env, url) {
 
 export function renderTessereQuoteView(soci = [], quote = [], settings = {}, anno = new Date().getFullYear(), msg = '') {
   const colore = settings.colore_area_1 || '#1E40AF';
+  const coloreTesto = settings.testo_area_1 || leggibileSu(colore, '#1a1b24'); // stesso colore, leggibile come testo nel tema attivo
   const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
   const listaQuote = leggiQuote(settings);
   const prefisso = settings.tessera_prefisso !== undefined ? settings.tessera_prefisso : '';
@@ -207,7 +209,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
       : `<span style="font-size:0.72rem;font-weight:600;color:#ef4444;background:#ef44441f;border:1px solid #ef444455;padding:2px 8px;border-radius:999px;">Da versare</span>`;
     return `
       <tr class="tq-row" data-stato="${q ? 'versate' : 'daversare'}" data-cerca="${esc(cerca)}" onclick="tqApri('${s.id}')" style="border-bottom:1px solid #1e2029;cursor:pointer;">
-        <td style="padding:0.7rem;font-weight:700;color:${s.numero_tessera_aps ? colore : '#ef4444'};">${esc(s.numero_tessera_aps || 'Senza tessera')}</td>
+        <td style="padding:0.7rem;font-weight:700;color:${s.numero_tessera_aps ? coloreTesto : '#ef4444'};">${esc(s.numero_tessera_aps || 'Senza tessera')}</td>
         <td style="padding:0.7rem;"><div style="font-weight:600;color:#f4f4f5;">${esc(nome)}</div><div style="font-size:0.75rem;color:#71717a;">${esc(s.codice_fiscale || '')}</div></td>
         <td style="padding:0.7rem;">${stato}</td>
         <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q ? esc(q.metodo || '—') : '—'}</td>
@@ -280,7 +282,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
   </div>
 
   <div class="tq-card" style="margin-bottom:1rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:center;font-size:0.82rem;color:#a1a1aa;">
-    <span>Prossima tessera: <b style="color:${colore};">${esc(prefisso + String(prossimo).padStart(cifre, '0'))}</b></span>
+    <span>Prossima tessera: <b style="color:${coloreTesto};">${esc(prefisso + String(prossimo).padStart(cifre, '0'))}</b></span>
     <span>Quote predefinite: ${listaQuote.map(q => `<b style="color:#e4e4e7;">${esc(q.nome)}</b> ${euro(String(q.importo).replace(',', '.'))}`).join(' · ')}</span>
   </div>
 

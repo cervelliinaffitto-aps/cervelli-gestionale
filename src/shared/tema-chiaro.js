@@ -97,4 +97,15 @@ ${S} .domande-table tr:hover td, ${S} .libro-table tr:hover td { background:#f1f
 
 /* Le anteprime volutamente scure (logo su fondo scuro, tessera stampabile) restano invariate */
 ${S} .logo-preview-box.dark, ${S} .logo-preview-box.dark * { background-color:#0b0c10 !important; color:#ffffff !important; }
+
+/* ===== Leggibilità (Pacchetto B, 09/12/2026): colori di stato e badge con contrasto ≥ 4.5:1 su bianco ===== */
+${[['#10b981','#047857'],['#34d399','#047857'],['#6ee7b7','#047857'],['#3b82f6','#1d4ed8'],['#60a5fa','#1d4ed8'],['#93c5fd','#1d4ed8'],
+   ['#fbbf24','#92400e'],['#fcd34d','#92400e'],['#f59e0b','#92400e'],['#ef4444','#b91c1c'],['#f87171','#b91c1c'],['#fca5a5','#991b1b'],
+   ['#c4b5fd','#6d28d9'],['#a78bfa','#6d28d9'],['#f472b6','#be185d']]
+  .map(([da, a]) => `${[da, da.toUpperCase()].flatMap(h => varianti('color', h)).join(', ')} { color:${a} !important; }`).join('\n')}
+${S} .libro-count, ${S} .et-badge, ${S} .brand-card-subtitle, ${S} .form-hint { color:#475569 !important; }
+${S} .et-badge-ok { color:#047857 !important; }
+${S} .libro-badge { color:#6d28d9 !important; }
+${S} .badge-minore { color:#92400e !important; }
+${S} .brand-card-title, ${S} .brand-card-title span { color:#0f172a !important; }
 `;

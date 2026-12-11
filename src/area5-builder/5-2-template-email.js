@@ -1,3 +1,4 @@
+import { leggibileSu } from '../shared/aspetto-temi.js';
 // src/area5-builder/5-2-template-email.js
 // Sezione 5.2 - Template Email (Progetto tecnico 08/12/2026, Fase 2).
 // - Elenco dei template per categoria, creazione, duplicazione, attivazione/disattivazione, eliminazione protetta.
@@ -325,7 +326,8 @@ function stili(c) {
   .et-tpl-nome{color:#f4f4f5;font-weight:600;font-size:.95rem}
   .et-tpl-ogg{color:#a1a1aa;font-size:.8rem;line-height:1.35}
   .et-badge{font-size:.66rem;padding:1px 7px;border-radius:999px;border:1px solid #333645;color:#a1a1aa;margin-right:.25rem;white-space:nowrap;display:inline-block}
-  .et-badge-sys{border-color:${c}aa;color:${c};font-weight:600}
+  .et-badge-sys{border-color:${c}aa;color:${leggibileSu(c, '#1a1b24')};font-weight:600}
+  body.light-theme .et-badge-sys{color:${leggibileSu(c, '#f1f5f9')} !important}
   .et-badge-ok{border-color:#10b98188;color:#34d399}
   .et-badge-off{border-color:#71717a;color:#a1a1aa}
   .et-lab{display:flex;flex-direction:column;gap:.3rem;font-size:.78rem;color:#a1a1aa;margin-bottom:.75rem}
@@ -338,7 +340,8 @@ function stili(c) {
   @media(max-width:640px){.et-2col{grid-template-columns:1fr}}
   .et-blocco{background:#0f1016;border:1px solid #272a37;border-radius:10px;padding:.7rem .8rem;margin-bottom:.6rem}
   .et-blocco-testa{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.5rem}
-  .et-blocco-tipo{font-size:.78rem;font-weight:700;color:${c};text-transform:uppercase;letter-spacing:.04em}
+  body.light-theme .et-blocco-tipo{color:${leggibileSu(c, '#f1f5f9')}}
+  .et-blocco-tipo{font-size:.78rem;font-weight:700;color:${leggibileSu(c, '#1a1b24')};text-transform:uppercase;letter-spacing:.04em}
   .et-var{display:flex;flex-wrap:wrap;gap:.35rem}
   .et-var button{background:#181922;border:1px dashed #3a3d4d;color:#d4d4d8;border-radius:999px;padding:.2rem .6rem;font-size:.72rem;cursor:pointer;font-family:inherit}
   .et-var button:hover{border-color:${c};color:#fff}

@@ -87,6 +87,7 @@ export function renderMacroAreaHub(areaNum, settings = {}) {
 
   const hub = hubs[areaNum] || hubs['1'];
   const iconSvg = getIconSvg(hub.iconaId, 32, hub.colore);
+  const coloreTesto = settings[`testo_area_${areaNum}`] || hub.colore; // leggibile come testo nel tema attivo (shared/aspetto-temi.js)
 
   return `
     <div style="max-width: 1000px; margin: 0 auto; padding-bottom: 2rem;">
@@ -95,7 +96,7 @@ export function renderMacroAreaHub(areaNum, settings = {}) {
           ${iconSvg}
         </div>
         <div>
-          <div style="font-size: 0.8rem; text-transform: uppercase; font-weight: 700; color: ${hub.colore}; letter-spacing: 0.05em;">Macro-Area ${areaNum}</div>
+          <div style="font-size: 0.8rem; text-transform: uppercase; font-weight: 700; color: ${coloreTesto}; letter-spacing: 0.05em;">Macro-Area ${areaNum}</div>
           <h2 style="font-family: 'Outfit', sans-serif; font-size: 1.6rem; color: #ffffff; margin: 0;">${hub.titolo}</h2>
         </div>
       </div>
@@ -108,7 +109,7 @@ export function renderMacroAreaHub(areaNum, settings = {}) {
               <h3 style="font-size: 1.05rem; font-weight: 600; color: #ffffff; margin-bottom: 0.4rem;">${c.titolo}</h3>
               <p style="color: #71717a; font-size: 0.85rem; line-height: 1.4; margin: 0;">${c.desc}</p>
             </div>
-            <div style="margin-top: 1.25rem; font-size: 0.8rem; font-weight: 600; color: ${hub.colore}; display: flex; align-items: center; gap: 0.35rem;">
+            <div style="margin-top: 1.25rem; font-size: 0.8rem; font-weight: 600; color: ${coloreTesto}; display: flex; align-items: center; gap: 0.35rem;">
               <span>Accedi al modulo</span> &rarr;
             </div>
           </a>

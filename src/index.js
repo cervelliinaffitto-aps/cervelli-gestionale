@@ -17,6 +17,7 @@ import { gestisciResetPassword } from './shared/reset-password.js';
 import { loadFormBuilderView, handleFormBuilderPost } from './area5-builder/5-1-form-builder.js';
 import { renderModuloPubblico, handleModuloPubblicoPost } from './public-forms/modulo-pubblico.js';
 import { loadTemplateEmailView, handleTemplateEmailPost } from './area5-builder/5-2-template-email.js';
+import { applicaTema, temaDaRichiesta, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, paginaSemplice, paginaAccessibilita, CHIAVI_TEMI, COOKIE_TEMA } from './shared/aspetto-temi.js';
 
 const SESSION_COOKIE = "cervelli_admin_session";
 const PBKDF2_SALT = "cervelli-aps-security-salt-2026";
@@ -104,7 +105,13 @@ async function getAdminUserFromSession(request, env) {
   }
 }
 
-async function caricaImpostazioni(env) {
+// Con `request` restituisce le impostazioni nel tema di chi guarda (originali in settings._base)
+async function caricaImpostazioni(env, request = null) {
+  const base = await leggiImpostazioniD1(env);
+  return request ? applicaTema(base, temaDaRichiesta(request)) : base;
+}
+
+async function leggiImpostazioniD1(env) {
   try {
     const res = await env.DB.prepare("SELECT chiave, valore FROM impostazioni_gestionale").all();
     if (!res || !res.results || res.results.length === 0) {
@@ -126,9 +133,12 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
   const primaryColor = settings.colore_primario || '#D98295';
   const txtPrimario = settings.colore_testo_primario || '#F4F4F5';
 
+  const temaChiaro = settings._tema === 'chiaro';
+  const coloreTestoAccento = settings.testo_primario || primaryColor;
   return `<!DOCTYPE html>
   <html lang="it">
   <head>
+    ${testaAccessibile(settings, 'admin')}
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${settings.nome_aps} - Gestionale</title>
@@ -184,7 +194,9 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
         min-width: 0;
       }
       .admin-topbar {
-        height: 64px;
+        min-height: 64px;
+        flex-wrap: wrap;
+        gap: 0.5rem 1rem;
         background: #111218;
         border-bottom: 1px solid #1e2029;
         display: flex;
@@ -273,7 +285,8 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
         font-size: 0.82rem;
         color: #e4e4e7;
       }
-      .user-pill strong { color: ${primaryColor}; }
+      .user-pill strong { color: ${coloreTestoAccento}; }
+      body.light-theme { color: ${txtPrimario}; }
 
       .logout-btn {
         background: transparent;
@@ -297,7 +310,8 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
       }
     </style>
   </head>
-  <body>
+  <body${temaChiaro ? ' class="light-theme"' : ''}>
+    ${linkSaltaContenuto('#contenuto')}
     <div class="admin-layout">
       ${sidebarHtml}
       <main class="admin-main">
@@ -306,8 +320,9 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
             <h1 class="topbar-title">${settings.nome_aps} — Gestionale</h1>
           </div>
        <div class="topbar-right">
-        <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" onclick="toggleTheme()" title="Passa a Tema Chiaro / Scuro">
-          ☀️
+        ${controlliTesto()}
+        <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" onclick="toggleTheme()" title="${temaChiaro ? 'Passa al tema scuro' : 'Passa al tema chiaro'}" aria-label="${temaChiaro ? 'Passa al tema scuro' : 'Passa al tema chiaro'}">
+          <span aria-hidden="true">${temaChiaro ? '🌙' : '☀️'}</span>
         </button>
         <div class="user-pill">
               <span>👤</span>
@@ -316,118 +331,45 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
             <a href="/admin/logout" class="logout-btn">Esci</a>
           </div>
         </header>
-        <div class="admin-content-scroll">
+        <div class="admin-content-scroll" id="contenuto" tabindex="-1">
           ${contentHtml}
         </div>
       </main>
     </div>
     <script>
-      (function() {
-        var savedTheme = localStorage.getItem('gestionale_theme') || 'dark';
-        if (savedTheme === 'light') {
-          document.body.classList.add('light-theme');
-          var b = document.getElementById('theme-toggle-btn');
-          if (b) b.innerHTML = '🌙';
-        }
-      })();
+      // Tema: scelto dal server (cookie ${COOKIE_TEMA}); al cambio si ricarica per applicare logo e colori del nuovo tema
       function toggleTheme() {
-        var isLight = document.body.classList.toggle('light-theme');
-        localStorage.setItem('gestionale_theme', isLight ? 'light' : 'dark');
-        var b = document.getElementById('theme-toggle-btn');
-        if (b) b.innerHTML = isLight ? '🌙' : '☀️';
+        var t = document.body.classList.contains('light-theme') ? 'dark' : 'light';
+        localStorage.setItem('gestionale_theme', t);
+        document.cookie = '${COOKIE_TEMA}=' + t + '; Path=/; Max-Age=31536000; SameSite=Lax';
+        location.reload();
       }
     </script>
+    ${scriptControlliTesto}
   </body>
   </html>`;
 }
 
-function renderLoginView(errorMsg = '', emailValue = '', successMsg = '') {
-  return `<!DOCTYPE html>
-  <html lang="it">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Accesso Gestionale - Cervelli in Affitto APS</title>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-      * { box-sizing: border-box; margin: 0; padding: 0; }
-      body {
-        font-family: 'Plus Jakarta Sans', sans-serif;
-        background: #0b0c10;
-        color: #f4f4f5;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 100vh;
-        padding: 1rem;
-      }
-      .login-card {
-        background: #111218;
-        border: 1px solid #1e2029;
-        border-radius: 12px;
-        padding: 2.5rem;
-        width: 100%;
-        max-width: 400px;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-      }
-      .login-title { font-size: 1.4rem; font-weight: 700; margin-bottom: 0.5rem; text-align: center; }
-      .login-sub { font-size: 0.85rem; color: #71717a; margin-bottom: 2rem; text-align: center; }
-      .form-group { margin-bottom: 1.25rem; }
-      label { display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.4rem; color: #a1a1aa; }
-      input {
-        width: 100%;
-        padding: 0.75rem 1rem;
-        background: #181922;
-        border: 1px solid #272a37;
-        border-radius: 8px;
-        color: #ffffff;
-        font-size: 0.9rem;
-      }
-      input:focus { outline: none; border-color: #D98295; }
-      .submit-btn {
-        width: 100%;
-        padding: 0.85rem;
-        background: #D98295;
-        color: #ffffff;
-        border: none;
-        border-radius: 8px;
-        font-weight: 600;
-        cursor: pointer;
-        margin-top: 1rem;
-      }
-      .submit-btn:hover { background: #c26d80; }
-      .error-banner {
-        background: rgba(239, 68, 68, 0.15);
-        border: 1px solid #ef4444;
-        color: #fca5a5;
-        padding: 0.75rem;
-        border-radius: 6px;
-        font-size: 0.82rem;
-        margin-bottom: 1.25rem;
-      }
-    </style>
-  </head>
-  <body>
-    <div class="login-card">
-      <h1 class="login-title">Cervelli in Affitto APS</h1>
-      <p class="login-sub">Accesso Amministrativo Riservato</p>
-      ${errorMsg ? `<div class="error-banner">${errorMsg}</div>` : ''}
-      ${successMsg ? `<div class="error-banner" style="background:rgba(16,185,129,0.12);border-color:#10b981;color:#6ee7b7;">${successMsg}</div>` : ''}
+function renderLoginView(errorMsg = '', emailValue = '', successMsg = '', settings = DEFAULT_SETTINGS) {
+  const pulito = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const corpo = `
+      <h1>${pulito(settings.nome_aps || 'Cervelli in Affitto APS')}</h1>
+      <p class="sotto">Accesso amministrativo riservato</p>
+      ${errorMsg ? `<div class="avviso err" role="alert">${errorMsg}</div>` : ''}
+      ${successMsg ? `<div class="avviso ok" role="status">${successMsg}</div>` : ''}
       <form method="POST" action="/admin/login">
-        <div class="form-group">
-          <label for="email">Indirizzo Email</label>
-          <input type="email" id="email" name="email" required placeholder="nome@esempio.it" value="${String(emailValue).replace(/[&<>"']/g, '')}" autocomplete="username">
+        <div class="gruppo">
+          <label for="email">Indirizzo email</label>
+          <input type="email" id="email" name="email" required placeholder="nome@esempio.it" value="${pulito(emailValue)}" autocomplete="username">
         </div>
-        <div class="form-group">
+        <div class="gruppo">
           <label for="password">Password</label>
-          <input type="password" id="password" name="password" required>
+          <input type="password" id="password" name="password" required autocomplete="current-password">
         </div>
-        <button type="submit" class="submit-btn">Accedi al Gestionale</button>
-                <a href="/admin/password-dimenticata" style="display:block;text-align:center;margin-top:1.2rem;color:#D98295;font-size:0.85rem;text-decoration:none;">Password dimenticata?</a>
-      </form>
-    </div>
-  </body>
-  </html>`;
+        <button type="submit" class="btn">Accedi al gestionale</button>
+        <a href="/admin/password-dimenticata" class="link-centro">Password dimenticata?</a>
+      </form>`;
+  return paginaSemplice({ settings, titolo: 'Accesso', corpo });
 }
 
 export default {
@@ -436,7 +378,7 @@ export default {
       const url = new URL(request.url);
       
       // Recupero password (modulo isolato)
-      const resetResponse = await gestisciResetPassword(request, env, url, hashPassword, PBKDF2_SALT);
+      const resetResponse = await gestisciResetPassword(request, env, url, hashPassword, PBKDF2_SALT, () => caricaImpostazioni(env));
       if (resetResponse) return resetResponse;
 
       // Gestione Logout
@@ -462,7 +404,7 @@ export default {
                      ).bind(email).first();
 
           if (!user) {
-            return new Response(renderLoginView('Nessun utente attivo con questa email: controlla di averla scritta correttamente.', email), {
+            return new Response(renderLoginView('Nessun utente attivo con questa email: controlla di averla scritta correttamente.', email, '', await caricaImpostazioni(env)), {
               headers: { 'Content-Type': 'text/html; charset=utf-8' }
             });
           }
@@ -472,7 +414,7 @@ export default {
           const isValid = (inputHashPBKDF2 === user.password_hash) || (inputHashLegacy === user.password_hash);
 
           if (!isValid) {
-            return new Response(renderLoginView('Password errata: riprova.', email), {
+            return new Response(renderLoginView('Password errata: riprova.', email, '', await caricaImpostazioni(env)), {
               headers: { 'Content-Type': 'text/html; charset=utf-8' }
             });
           }
@@ -491,10 +433,15 @@ export default {
           });
         } catch (err) {
           console.error("Errore login POST:", err);
-          return new Response(renderLoginView('Errore server durante il login: ' + err.message), {
+          return new Response(renderLoginView('Errore server durante il login: ' + err.message, '', '', await caricaImpostazioni(env)), {
             headers: { 'Content-Type': 'text/html; charset=utf-8' }
           });
         }
+      }
+
+      // Dichiarazione di accessibilità (pagina pubblica)
+      if (url.pathname === '/accessibilita') {
+        return new Response(paginaAccessibilita(await caricaImpostazioni(env)), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       }
 
       // Gestione Login GET
@@ -503,7 +450,7 @@ export default {
         if (user) {
           return Response.redirect(`${url.origin}/admin?view=dashboard`, 302);
         }
-                return new Response(renderLoginView('', '', url.searchParams.get('reset') === 'ok' ? 'Password aggiornata: ora puoi accedere con la nuova password.' : ''), {
+                return new Response(renderLoginView('', '', url.searchParams.get('reset') === 'ok' ? 'Password aggiornata: ora puoi accedere con la nuova password.' : '', await caricaImpostazioni(env)), {
           headers: { 'Content-Type': 'text/html; charset=utf-8' }
         });
       }
@@ -526,7 +473,8 @@ export default {
             'desc_area_1', 'desc_area_2', 'desc_area_3', 'desc_area_4', 'desc_area_5', 'desc_area_6',
             'descrizione_area_1', 'descrizione_area_2', 'descrizione_area_3', 'descrizione_area_4', 'descrizione_area_5', 'descrizione_area_6',
             'icona_area_1', 'icona_area_2', 'icona_area_3', 'icona_area_4', 'icona_area_5', 'icona_area_6',
-            'social_facebook', 'social_instagram', 'social_youtube', 'social_whatsapp', 'note_legali_footer'
+            'social_facebook', 'social_instagram', 'social_youtube', 'social_whatsapp', 'note_legali_footer',
+            ...CHIAVI_TEMI
           ];
 
           const stmts = [];
@@ -763,7 +711,7 @@ export default {
           return Response.redirect(`${url.origin}/admin/login`, 302);
         }
 
-        const settings = await caricaImpostazioni(env);
+        const settings = await caricaImpostazioni(env, request);
         const view = url.searchParams.get('view') || 'dashboard';
 
         let contentHtml = '';
@@ -788,7 +736,7 @@ export default {
                 <div style="background: #111218; border: 1px solid #1e2029; border-radius: 10px; padding: 1.5rem;">
                   <div style="font-size: 0.8rem; color: #71717a; text-transform: uppercase; font-weight: 600;">Spettacoli & Repliche</div>
                   <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">—</div>
-                  <div style="font-size: 0.8rem; color: #D98295;">Cartellone Attivo</div>
+                  <div style="font-size: 0.8rem; color: ${settings.testo_primario || settings.colore_primario};">Cartellone Attivo</div>
                 </div>
               </div>
 
@@ -905,7 +853,7 @@ export default {
           if (url.searchParams.get('error')) {
             messaggi.errore = url.searchParams.get('error');
           }
-          contentHtml = renderAspettoBrandView(settings, messaggi);
+          contentHtml = renderAspettoBrandView(settings._base || settings, messaggi);
         } else if (view.startsWith('hub-')) {
           const num = view.replace('hub-', '');
           contentHtml = renderMacroAreaHub(num, settings);
@@ -923,14 +871,14 @@ export default {
         return handleIscrizionePost(request, env, await caricaImpostazioni(env));
       }
       if (url.pathname === '/iscrizione' || url.pathname === '/') {
-        return new Response(await renderWizardIscrizione(env, await caricaImpostazioni(env)), {
+        return new Response(await renderWizardIscrizione(env, await caricaImpostazioni(env, request)), {
           headers: { 'Content-Type': 'text/html; charset=utf-8' }
         });
       }
       // Moduli pubblici creati con il Form Builder 5.1
       if (url.pathname.startsWith('/modulo/')) {
         const codice = url.pathname.slice(8).replace(/\/+$/, '').toLowerCase();
-        const impostazioni = await caricaImpostazioni(env);
+        const impostazioni = await caricaImpostazioni(env, request);
         if (request.method === 'POST') return handleModuloPubblicoPost(request, env, codice, impostazioni);
         return renderModuloPubblico(env, codice, impostazioni);
       }

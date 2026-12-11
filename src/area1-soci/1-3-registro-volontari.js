@@ -1,3 +1,4 @@
+import { leggibileSu } from '../shared/aspetto-temi.js';
 // src/area1-soci/1-3-registro-volontari.js
 // Sezione 1.3 - Registro Volontari & Assicurazioni (art. 17 e 18 D.Lgs 117/2017, D.M. 6 ottobre 2021)
 // Modulo isolato: crea da solo la tabella D1 se manca, gestisce lettura, salvataggio, cessazione ed eliminazione.
@@ -139,6 +140,7 @@ export async function handleVolontariPost(request, env, url) {
 
 export function renderRegistroVolontariView(volontari = [], soci = [], settings = {}, msg = '') {
   const colore = settings.colore_area_1 || '#1E40AF';
+  const coloreTesto = settings.testo_area_1 || leggibileSu(colore, '#1a1b24'); // stesso colore, leggibile come testo nel tema attivo
   const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
 
   const attivi = volontari.filter(v => !v.data_fine);
@@ -203,7 +205,7 @@ export function renderRegistroVolontariView(volontari = [], soci = [], settings 
     .vol-modal.aperta { display:flex; }
     .vol-box { background:#111218; border:1px solid #272a37; border-top:3px solid ${colore}; border-radius:12px; padding:1.5rem; width:100%; max-width:760px; }
     .vol-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:0.85rem; }
-    .vol-legend { font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:${colore}; margin:1.1rem 0 0.6rem; }
+    .vol-legend { font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:${coloreTesto}; margin:1.1rem 0 0.6rem; }
     body.light-theme .vol-box, body.light-theme .vol-card, body.light-theme .vol-table-wrap { background:#ffffff !important; border-color:#e2e8f0 !important; }
     body.light-theme .vol-input, body.light-theme .vol-btn { background:#f8fafc; border-color:#cbd5e1; color:#0f172a; }
     body.light-theme .vol-row td, body.light-theme .vol-row td div { color:#1e293b !important; }
@@ -213,7 +215,7 @@ export function renderRegistroVolontariView(volontari = [], soci = [], settings 
   <div style="max-width:1150px;margin:0 auto;padding-bottom:2rem;">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;margin-bottom:1.25rem;">
       <div>
-        <div style="font-size:0.78rem;text-transform:uppercase;font-weight:700;color:${colore};letter-spacing:0.05em;">Sezione 1.3</div>
+        <div style="font-size:0.78rem;text-transform:uppercase;font-weight:700;color:${coloreTesto};letter-spacing:0.05em;">Sezione 1.3</div>
         <h2 class="vol-titolo" style="font-family:'Outfit',sans-serif;font-size:1.55rem;color:#fff;margin:0.2rem 0 0.35rem;">Registro Volontari &amp; Assicurazioni</h2>
         <p style="color:#a1a1aa;font-size:0.86rem;margin:0;max-width:680px;">Art. 17 e 18 D.Lgs 117/2017 e D.M. 6 ottobre 2021: volontari non occasionali (obbligatori) e sezione separata per gli occasionali. Solo chi è iscritto qui risulta coperto dalla polizza dell'associazione.</p>
       </div>

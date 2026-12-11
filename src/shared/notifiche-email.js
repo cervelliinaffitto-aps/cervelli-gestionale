@@ -6,6 +6,8 @@
 // - Secret usati: RESEND_API_KEY e RESEND_FROM. Facoltativo: EMAIL_NOTIFICHE (indirizzo di riserva della segreteria).
 // - Un errore di invio non blocca MAI il salvataggio della domanda o della risposta.
 
+import { testoSu, leggibileSu } from "./aspetto-temi.js";
+
 const EMAIL_OK = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const NOME_APS = (settings) => settings.nome_aps || 'Cervelli in Affitto APS';
@@ -216,8 +218,11 @@ function paragrafoHtml(testo, variabili) {
   }).join(tabellaRiepilogo(variabili.righe));
 }
 
-export function impaginaEmail(settings, blocchi, variabili) {
-  const colore = coloreValido(settings.colore_primario, '#6B21A8');
+export function impaginaEmail(settingsTema, blocchi, variabili) {
+  // Le email non dipendono dal tema di chi lavora: valori salvati in 6.2, tavolozza del tema chiaro (sfondo bianco)
+  const settings = (settingsTema && settingsTema._base) || settingsTema || {};
+  const colore = coloreValido(settings.chiaro_colore_primario, coloreValido(settings.colore_primario, '#6B21A8'));
+  const suColore = testoSu(colore), coloreTesto = leggibileSu(colore, '#ffffff');
   const nomeAps = esc(NOME_APS(settings));
   const toni = { info: ['#eff6ff', '#1e40af'], ok: ['#f0fdf4', '#166534'], attenzione: ['#fffbeb', '#92400e'] };
   const corpo = (Array.isArray(blocchi) ? blocchi : []).map(b => {
@@ -228,19 +233,19 @@ export function impaginaEmail(settings, blocchi, variabili) {
       case 'pulsante': {
         const url = sostituisciVariabili(b.url, variabili).trim();
         if (!/^https?:\/\//i.test(url)) return ''; // senza link valido il pulsante non compare
-        return `<p style="margin:4px 0 16px;"><a href="${esc(url)}" style="display:inline-block;background:${colore};color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold;">${esc(sostituisciVariabili(b.testo, variabili) || 'Apri')}</a></p>`;
+        return `<p style="margin:4px 0 16px;"><a href="${esc(url)}" style="display:inline-block;background:${colore};color:${suColore};text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold;">${esc(sostituisciVariabili(b.testo, variabili) || 'Apri')}</a></p>`;
       }
       case 'riquadro': { const [sf, tx] = toni[b.tono] || toni.info; const t = esc(sostituisciVariabili(b.testo, variabili)).replace(/\n/g, '<br>'); return t.trim() ? `<div style="background:${sf};color:${tx};border-radius:8px;padding:12px 14px;margin:0 0 14px;">${t}</div>` : ''; }
       case 'separatore': return '<hr style="border:none;border-top:1px solid #e4e4e7;margin:16px 0;">';
       default: return '';
     }
   }).join('\n');
-  const logo = /^https:\/\//i.test(settings.logo_url || '') ? `<img src="${esc(settings.logo_url)}" alt="" height="36" style="height:36px;vertical-align:middle;margin-right:10px;border:0;">` : '🎭 ';
+  const logo = /^https:\/\//i.test(settings.logo_url || '') ? `<img src="${esc(settings.logo_url)}" alt="" height="44" style="height:44px;vertical-align:middle;margin-right:10px;border:0;">` : '🎭 ';
   return `<div style="font-family:Arial,Helvetica,sans-serif;background:#f4f4f5;padding:24px;">
   <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e4e4e7;">
-    <div style="background:${colore};color:#ffffff;padding:14px 22px;font-weight:bold;font-size:16px;">${logo}${nomeAps}</div>
-    <div style="padding:22px;color:#18181b;font-size:14px;line-height:1.55;">${corpo}</div>
-    <div style="padding:12px 22px;background:#fafafa;color:#71717a;font-size:11px;">Messaggio automatico inviato dal gestionale di ${nomeAps}. I dati sono trattati secondo l'Informativa Privacy (Reg. UE 2016/679).</div>
+    <div style="background:#ffffff;border-top:6px solid ${colore};border-bottom:1px solid #e4e4e7;color:${coloreTesto};padding:14px 22px;font-weight:bold;font-size:17px;">${logo}${nomeAps}</div>
+    <div style="padding:22px;color:#18181b;font-size:15px;line-height:1.6;">${corpo}</div>
+    <div style="padding:12px 22px;background:#fafafa;color:#52525b;font-size:12px;line-height:1.5;">Messaggio automatico inviato dal gestionale di ${nomeAps}. I dati sono trattati secondo l'Informativa Privacy (Reg. UE 2016/679).</div>
   </div></div>`;
 }
 
