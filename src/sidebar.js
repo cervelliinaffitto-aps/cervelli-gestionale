@@ -439,7 +439,7 @@ export function renderSidebar(currentView = 'dashboard', settings = {}) {
         return `
         <div class="macro-group ${isActiveArea ? 'is-active-area' : ''}">
           <div class="macro-header-row" style="border-left-color: ${isActiveArea ? area.colore : 'transparent'};">
-            <a href="/admin?view=${area.hubView}" class="macro-header-left" title="Apri HUB Macro-Area ${area.numero}">
+            <a href="/admin?view=${area.hubView}" class="macro-header-left" title="${area.numero}. ${String(area.titolo).replace(/"/g, '&quot;')}">
               <div class="macro-icon-box" id="sidebar-icon-${area.numero}" style="background: ${area.colore}22; border: 1px solid ${area.colore}44;">
                 ${iconHtml}
               </div>
