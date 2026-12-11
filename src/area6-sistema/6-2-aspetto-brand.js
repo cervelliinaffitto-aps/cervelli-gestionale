@@ -5,6 +5,7 @@
  */
 
 import { ARCHIVIO_ICONE, CATEGORIE_ICONE, getIconSvg } from "../shared/archivio-icone.js";
+import { cardTemiLoghi } from "../shared/aspetto-temi.js";
 
 export function renderAspettoBrandView(settings = {}, messaggi = {}) {
   const s = settings || {};
@@ -39,6 +40,7 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
     .brand-header { margin-bottom: 2rem; }
     .brand-header h1 { font-family: 'Outfit', sans-serif; font-size: 2rem; font-weight: 800; color: #f4f4f5; }
     .brand-header p { color: #a1a1aa; font-size: 0.95rem; margin-top: 0.25rem; }
+    body.light-theme .brand-header p { color: #475569; }
 
     .brand-card {
       background: #14161f;
@@ -355,115 +357,33 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
 
         <div class="form-grid-2">
           <div class="form-group">
-            <label class="form-label">Nome Ufficiale APS</label>
-            <input type="text" name="nome_aps" class="form-input" value="${s.nome_aps || "Cervelli in Affitto APS"}" required />
+            <label class="form-label" for="f62_nome_aps">Nome Ufficiale APS</label>
+            <input id="f62_nome_aps" type="text" name="nome_aps" class="form-input" value="${s.nome_aps || "Cervelli in Affitto APS"}" required />
           </div>
           <div class="form-group">
-            <label class="form-label">Payoff / Sottotitolo</label>
-            <input type="text" name="payoff_aps" class="form-input" value="${s.payoff_aps || "Compagnia Teatrale & APS"}" />
+            <label class="form-label" for="f62_payoff_aps">Payoff / Sottotitolo</label>
+            <input id="f62_payoff_aps" type="text" name="payoff_aps" class="form-input" value="${s.payoff_aps || "Compagnia Teatrale & APS"}" />
           </div>
         </div>
 
         <div class="form-grid-3">
           <div class="form-group">
-            <label class="form-label">Email Ufficiale</label>
-            <input type="email" name="email_contatto" class="form-input" value="${s.email_contatto || "cervellinaffitto.aps@gmail.com"}" />
+            <label class="form-label" for="f62_email_contatto">Email Ufficiale</label>
+            <input id="f62_email_contatto" type="email" name="email_contatto" class="form-input" value="${s.email_contatto || "cervellinaffitto.aps@gmail.com"}" />
           </div>
           <div class="form-group">
-            <label class="form-label">Dominio del Portale</label>
-            <input type="text" name="dominio_ufficiale" class="form-input" value="${s.dominio_ufficiale || "cervellinaffitto-aps.it"}" />
+            <label class="form-label" for="f62_dominio_ufficiale">Dominio del Portale</label>
+            <input id="f62_dominio_ufficiale" type="text" name="dominio_ufficiale" class="form-input" value="${s.dominio_ufficiale || "cervellinaffitto-aps.it"}" />
           </div>
           <div class="form-group">
-            <label class="form-label">Telefono / WhatsApp</label>
-            <input type="text" name="telefono_aps" class="form-input" value="${s.telefono_aps || ""}" placeholder="+39 ..." />
+            <label class="form-label" for="f62_telefono_aps">Telefono / WhatsApp</label>
+            <input id="f62_telefono_aps" type="text" name="telefono_aps" class="form-input" value="${s.telefono_aps || ""}" placeholder="+39 ..." />
           </div>
         </div>
       </div>
 
-      <!-- BLOCCO 2: LOGO & TIPOGRAFIA -->
-      <div class="brand-card">
-        <div class="brand-card-title">
-          <svg width="22" height="22" fill="none" stroke="${s.colore_primario || "#D98295"}" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>
-          <span>2. Logo Ufficiale & Tipografia</span>
-        </div>
-        <div class="brand-card-subtitle">Gestione logo ad alta risoluzione (Google Drive supportato) e scala caratteri.</div>
-
-        <div class="form-grid-2">
-          <div class="form-group">
-            <label class="form-label">URL Logo Standard (Sfondi Chiari)</label>
-            <input type="text" id="input_logo_url" name="logo_url" class="form-input" value="${s.logo_url || "https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO"}" oninput="updateLogoSrc(this.value)" />
-            <div class="form-hint">Supporta link di condivisione diretti di Google Drive.</div>
-          </div>
-          <div class="form-group">
-            <label class="form-label">URL Logo Negativo (Sfondi Scuri / Sidebar)</label>
-            <input type="text" id="input_logo_negativo_url" name="logo_negativo_url" class="form-input" value="${s.logo_negativo_url || "https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO"}" oninput="updateLogoSrc(this.value)" />
-            <div class="form-hint">Se vuoto, verrà utilizzato il logo standard.</div>
-          </div>
-        </div>
-
-        <div class="form-grid-2" style="margin-top: 0.5rem;">
-          <div class="form-group">
-            <label class="form-label">Altezza Massima Logo: <span id="logo_size_label" style="color: ${s.colore_primario || "#D98295"}; font-weight: 700;">${currentSize}px</span></label>
-            <input type="range" id="logo_size_range" name="logo_size" min="40" max="140" value="${currentSize}" style="width: 100%; accent-color: ${s.colore_primario || "#D98295"};" oninput="updateLogoControls()" />
-          </div>
-          <div class="form-group">
-            <label class="form-label">Zoom Logo (Ritaglio Trasparenze): <span id="logo_zoom_label" style="color: ${s.colore_primario || "#D98295"}; font-weight: 700;">${currentZoom}%</span></label>
-            <input type="range" id="logo_zoom_range" name="logo_zoom" min="50" max="180" value="${currentZoom}" style="width: 100%; accent-color: ${s.colore_primario || "#D98295"};" oninput="updateLogoControls()" />
-          </div>
-        </div>
-
-        <!-- Anteprime Live Logo -->
-        <div class="logo-previews-container">
-          <div class="logo-preview-box dark">
-            <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: #71717a; margin-bottom: 0.5rem;">Anteprima su Sfondo Scuro (Sidebar)</div>
-            <div class="logo-stage-box">
-              <img id="preview_logo_dark" src="${s.logo_negativo_url || s.logo_url || "https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO"}" class="logo-stage-img" alt="Logo Scuro" style="max-height: ${currentSize}px; transform: scale(${parseInt(currentZoom, 10)/100});" />
-            </div>
-          </div>
-          <div class="logo-preview-box light">
-            <div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: #52525b; margin-bottom: 0.5rem;">Anteprima su Sfondo Chiaro (Ricevute)</div>
-            <div class="logo-stage-box">
-              <img id="preview_logo_light" src="${s.logo_url || "https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO"}" class="logo-stage-img" alt="Logo Chiaro" style="max-height: ${currentSize}px; transform: scale(${parseInt(currentZoom, 10)/100});" />
-            </div>
-          </div>
-        </div>
-
-        <!-- Colori Scritte & Testi -->
-        <div style="margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid #232634;">
-          <div style="font-weight: 700; color: #f4f4f5; font-size: 0.95rem; margin-bottom: 0.35rem;">Colori Tipografici del Gestionale</div>
-          <div style="font-size: 0.8rem; color: #71717a; margin-bottom: 1rem;">Personalizza i colori dei testi e delle etichette secondarie.</div>
-
-          <div class="form-grid-3">
-            <div class="form-group">
-              <label class="form-label">Testo Principale (Titoli / Dati)</label>
-              <div class="color-picker-row">
-                <input type="color" id="picker_txt_primario" class="color-swatch-input" value="${s.colore_testo_primario || "#F4F4F5"}" oninput="syncColor('txt_primario', this.value)" />
-                <input type="text" id="hex_txt_primario" name="colore_testo_primario" class="form-input color-hex-text" value="${s.colore_testo_primario || "#F4F4F5"}" oninput="syncHex('txt_primario', this.value)" />
-              </div>
-            </div>
-            <div class="form-group">
-              <label class="form-label">Testo Secondario (Didascalie / Muto)</label>
-              <div class="color-picker-row">
-                <input type="color" id="picker_txt_secondario" class="color-swatch-input" value="${s.colore_testo_secondario || "#A1A1AA"}" oninput="syncColor('txt_secondario', this.value)" />
-                <input type="text" id="hex_txt_secondario" name="colore_testo_secondario" class="form-input color-hex-text" value="${s.colore_testo_secondario || "#A1A1AA"}" oninput="syncHex('txt_secondario', this.value)" />
-              </div>
-            </div>
-            <div class="form-group">
-              <label class="form-label">Accento Primario Brand</label>
-              <div class="color-picker-row">
-                <input type="color" id="picker_primario" class="color-swatch-input" value="${s.colore_primario || "#D98295"}" oninput="syncColor('primario', this.value)" />
-                <input type="text" id="hex_primario" name="colore_primario" class="form-input color-hex-text" value="${s.colore_primario || "#D98295"}" oninput="syncHex('primario', this.value)" />
-              </div>
-            </div>
-          </div>
-
-          <div class="typography-preview-box">
-            <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: #71717a; margin-bottom: 0.5rem;">Anteprima Istantanea Scritte:</div>
-            <div id="prev_txt_primario" style="font-size: 1.15rem; font-weight: 700; color: ${s.colore_testo_primario || "#F4F4F5"};">Cervelli in Affitto APS - Registro Domande Soci</div>
-            <div id="prev_txt_secondario" style="font-size: 0.85rem; color: ${s.colore_testo_secondario || "#A1A1AA"}; margin-top: 0.25rem;">Delibera del Consiglio Direttivo e Tesseramento UILT in corso.</div>
-          </div>
-        </div>
-      </div>
+      <!-- BLOCCO 2: TEMI, LOGHI E LEGGIBILITÀ (shared/aspetto-temi.js) -->
+      ${cardTemiLoghi(s)}
 
       <!-- BLOCCO 3: LE 5 MACRO-AREE GESTIONALI -->
       <div class="brand-card">
@@ -494,13 +414,13 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
 
             <div class="form-grid-2">
               <div class="form-group">
-                <label class="form-label">Titolo Ufficiale Macro-Area</label>
-                <input type="text" name="nome_${area.key}" class="form-input" value="${currentName}" oninput="updateAreaName('${area.key}', this.value)" required />
+                <label class="form-label" for="f62_nome_${area.key}">Titolo Ufficiale Macro-Area</label>
+                <input id="f62_nome_${area.key}" type="text" name="nome_${area.key}" class="form-input" value="${currentName}" oninput="updateAreaName('${area.key}', this.value)" required />
               </div>
               <div class="form-group">
-                <label class="form-label">Colore Accento (Sidebar & HUB)</label>
+                <label class="form-label" for="hex_${area.key}">Colore accento nel tema scuro (Sidebar & HUB)</label>
                 <div class="color-picker-row">
-                  <input type="color" id="picker_${area.key}" class="color-swatch-input" value="${currentColor}" oninput="syncAreaColor('${area.key}', this.value)" />
+                  <input type="color" id="picker_${area.key}" aria-label="Selettore colore della Macro-Area ${area.num}" class="color-swatch-input" value="${currentColor}" oninput="syncAreaColor('${area.key}', this.value)" />
                   <input type="text" id="hex_${area.key}" name="colore_${area.key}" class="form-input color-hex-text" value="${currentColor}" oninput="syncAreaHex('${area.key}', this.value)" />
                   <input type="hidden" id="input_icon_${area.key}" name="icona_${area.key}" value="${currentIconId}" />
                 </div>
@@ -508,8 +428,8 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
             </div>
 
             <div class="form-group" style="margin-bottom: 0;">
-              <label class="form-label">Descrizione per la Card dell'HUB</label>
-              <input type="text" name="descrizione_${area.key}" class="form-input" value="${currentDesc}" placeholder="Breve sintesi visualizzata nella dashboard di macro-area..." />
+              <label class="form-label" for="f62_descrizione_${area.key}">Descrizione per la Card dell'HUB</label>
+              <input id="f62_descrizione_${area.key}" type="text" name="descrizione_${area.key}" class="form-input" value="${currentDesc}" placeholder="Breve sintesi visualizzata nella dashboard di macro-area..." />
             </div>
           </div>`;
         }).join("")}
