@@ -344,7 +344,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     <button type="button" class="tq-tab attivo" onclick="tqFiltra('tutti', this)">Tutti</button>
     <button type="button" class="tq-tab" onclick="tqFiltra('daversare', this)">Da versare</button>
     <button type="button" class="tq-tab" onclick="tqFiltra('versate', this)">Versate</button>
-    <input type="search" id="tq-cerca" class="tq-input" placeholder="Cerca socio, codice fiscale o tessera…" oninput="tqApplica()" style="max-width:280px;margin-left:auto;">
+    <input type="search" id="tq-cerca" class="tq-input" placeholder="Cerca socio, codice fiscale o tessera…" oninput="tqApplica()" style="max-width:290px;margin-left:auto;">
   </div>
 
   <div style="background:#13141b;border:1px solid #272a37;border-radius:10px;overflow-x:auto;">
