@@ -10,6 +10,10 @@ function esc(value) {
   })[c]);
 }
 
+// Icone disegnate con il colore del testo del pulsante: leggibili in tema chiaro e scuro
+const ICONA_EMAIL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
+const ICONA_WHATSAPP = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.5 11.6a8.5 8.5 0 0 1-12.6 7.4L3.5 20.5l1.5-4.3A8.5 8.5 0 1 1 20.5 11.6z"/><path d="M9 8.8c0 3.3 2.9 6.2 6.2 6.2l1.3-1.5-2-1-1 .9c-1-.4-2.5-1.9-2.9-2.9l.9-1-1-2z"/></svg>';
+
 function oggiIso() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -88,7 +92,11 @@ export async function loadTessereQuoteView(env, settings = {}, url) {
   let errore = '';
   try { await ensureQuoteTable(env); } catch (e) { console.error(e); }
   try {
-    const r = await env.DB.prepare(`SELECT * FROM soci WHERE LOWER(COALESCE(stato_richiesta, '')) IN ('approvato', 'attivo') ORDER BY cognome COLLATE NOCASE, nome COLLATE NOCASE`).all();
+    const filtro = `LOWER(COALESCE(s.stato_richiesta, '')) IN ('approvato', 'attivo') ORDER BY s.cognome COLLATE NOCASE, s.nome COLLATE NOCASE`;
+    let r;
+    // Con l'email del genitore/tutore (per i minori il promemoria va a lui); se il JOIN non riesce si usa la lettura semplice
+    try { r = await env.DB.prepare(`SELECT s.*, t.email AS tutore_email FROM soci s LEFT JOIN tutori t ON s.tutore_id = t.id WHERE ${filtro}`).all(); }
+    catch (_) { r = await env.DB.prepare(`SELECT s.* FROM soci s WHERE ${filtro}`).all(); }
     soci = r.results || [];
   } catch (err) {
     console.error('Lettura soci per 1.5 non riuscita:', err);
@@ -262,8 +270,8 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q && q.tessera_uilt ? esc(q.tessera_uilt) : '<span style="color:#71717a;">—</span>'}</td>
         <td style="padding:0.7rem;white-space:nowrap;text-align:right;" onclick="event.stopPropagation()">
           <button type="button" class="tq-btn ${q ? '' : 'tq-btn-primary'}" onclick="tqApri('${s.id}')">${q ? '✏️ Modifica' : '💶 Registra pagamento'}</button>
-          ${!q && (s.email || s.tutore_id) ? `<button type="button" class="tq-btn" title="Promemoria via email" onclick="event.stopPropagation(); tqPromemoria('${s.id}', 'email')">✉️</button>` : ''}
-          ${!q && s.telefono ? `<button type="button" class="tq-btn" title="Promemoria via WhatsApp" onclick="tqPromemoria('${s.id}', 'whatsapp')">💬</button>` : ''}
+          ${!q && (s.email || s.tutore_id) ? `<button type="button" class="tq-btn" title="Promemoria via email" aria-label="Promemoria via email a ${esc(`${s.nome || ''} ${s.cognome || ''}`.trim())}" onclick="event.stopPropagation(); tqPromemoria('${s.id}', 'email')">${ICONA_EMAIL} Email</button>` : ''}
+          ${!q && s.telefono ? `<button type="button" class="tq-btn" title="Promemoria via WhatsApp" aria-label="Promemoria via WhatsApp a ${esc(`${s.nome || ''} ${s.cognome || ''}`.trim())}" onclick="event.stopPropagation(); tqPromemoria('${s.id}', 'whatsapp')">${ICONA_WHATSAPP} WhatsApp</button>` : ''}
         </td>
       </tr>`;
   }).join('');
@@ -305,7 +313,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
       <p style="color:#71717a;font-size:0.88rem;margin:0;">Quota associativa per anno sociale, metodo di pagamento, ricevuta e numero tessera UILT di ogni socio.</p>
     </div>
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-      <button type="button" class="tq-btn" onclick="tqPromemoriaTutti()" ${daVersare ? '' : 'disabled style="opacity:0.5;cursor:not-allowed;"'}>✉️ Promemoria a chi deve versare (${daVersare})</button>
+      <button type="button" class="tq-btn" onclick="tqPromemoriaTutti()" ${daVersare ? '' : 'disabled style="opacity:0.5;cursor:not-allowed;"'}>${ICONA_EMAIL} Promemoria a chi deve versare (${daVersare})</button>
       <button type="button" class="tq-btn" onclick="tqCopiaTesto()">📋 Copia testo promemoria</button>
       <button type="button" class="tq-btn" onclick="tqCsv()">⬇️ Esporta CSV</button>
       <a class="tq-btn" href="/admin?view=1-1">⚙️ Regole Tessere &amp; Quote Predefinite</a>
@@ -331,7 +339,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     <span>Quote predefinite: ${listaQuote.map(q => `<b style="color:#e4e4e7;">${esc(q.nome)}</b> ${euro(String(q.importo).replace(',', '.'))}`).join(' · ')}</span>
   </div>
 
-  <p style="font-size:0.8rem;color:#71717a;margin:0 0 0.75rem;">💡 Clicca su un socio o su <b>💶 Registra pagamento</b> per incassare la quota (anche in contanti), modificare o annullare la tessera e stampare la ricevuta. ✉️ e 💬 preparano il promemoria già scritto: lo invii tu dalla tua email o da WhatsApp.</p>
+  <p style="font-size:0.8rem;color:#71717a;margin:0 0 0.75rem;">💡 Clicca su un socio o su <b>💶 Registra pagamento</b> per incassare la quota (anche in contanti), modificare o annullare la tessera e stampare la ricevuta. <b>Email</b> invia subito il promemoria dall'indirizzo dell'associazione (prima ti mostra a quale indirizzo); <b>WhatsApp</b> apre il messaggio già scritto da inviare tu.</p>
   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem;">
     <button type="button" class="tq-tab attivo" onclick="tqFiltra('tutti', this)">Tutti</button>
     <button type="button" class="tq-tab" onclick="tqFiltra('daversare', this)">Da versare</button>
@@ -386,10 +394,11 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
       <div id="tq-promemoria-box" style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid #272a37;">
         <div class="tq-lab" style="margin-bottom:0.5rem;">Promemoria di pagamento</div>
         <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-          <button type="button" class="tq-btn" id="tq-p-email" onclick="tqPromemoria(null, 'email')">✉️ Email</button>
-          <button type="button" class="tq-btn" id="tq-p-wa" onclick="tqPromemoria(null, 'whatsapp')">💬 WhatsApp</button>
+          <button type="button" class="tq-btn" id="tq-p-email" onclick="tqPromemoria(null, 'email')">${ICONA_EMAIL} Email</button>
+          <button type="button" class="tq-btn" id="tq-p-wa" onclick="tqPromemoria(null, 'whatsapp')">${ICONA_WHATSAPP} WhatsApp</button>
           <span id="tq-p-nessuno" style="font-size:0.78rem;color:#71717a;align-self:center;">Nessuna email o telefono in anagrafica.</span>
         </div>
+        <div id="tq-p-indirizzo" style="font-size:0.78rem;color:#a1a1aa;margin-top:0.45rem;"></div>
       </div>
 
       <form method="POST" action="/admin/quote/tessera" id="tq-form-tessera" style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid #272a37;">
@@ -486,12 +495,20 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         document.getElementById('tq-t-prossimo').value = '0';
         document.getElementById('tq-t-annulla').style.display = s.numero_tessera_aps ? '' : 'none';
         document.getElementById('tq-promemoria-box').style.display = q.socio_id ? 'none' : '';
-        document.getElementById('tq-p-email').style.display = (s.email || s.tutore_id) ? '' : 'none';
+        var dest = destinatarioEmail(s);
+        document.getElementById('tq-p-email').style.display = dest.indirizzo ? '' : 'none';
         document.getElementById('tq-p-wa').style.display = s.telefono ? '' : 'none';
-        document.getElementById('tq-p-nessuno').style.display = (s.email || s.telefono) ? 'none' : '';
+        document.getElementById('tq-p-nessuno').style.display = (dest.indirizzo || s.telefono) ? 'none' : '';
+        document.getElementById('tq-p-indirizzo').textContent = dest.indirizzo ? 'Email a: ' + dest.indirizzo + (dest.tutore ? ' (genitore/tutore)' : '') : '';
         document.getElementById('tq-modal').classList.add('aperto');
       };
       var PROSSIMO = ${JSON.stringify(prefisso + String(prossimo).padStart(cifre, '0'))};
+      // Stesso indirizzo usato dal server: per i minori quello del genitore/tutore, se presente
+      function destinatarioEmail(s) {
+        var minore = Number(s.is_minore) === 1 && s.tutore_id;
+        if (minore && s.tutore_email) return { indirizzo: s.tutore_email, tutore: true };
+        return { indirizzo: s.email || '', tutore: false };
+      }
       function testoPromemoria(s) {
         var nome = s ? ((s.nome || '') + ' ' + (s.cognome || '')).trim() : '';
         return 'Gentile ' + (nome || 'socia/socio') + ',\\n' +
@@ -510,8 +527,10 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         if (!s) return;
         var oggetto = 'Promemoria quota associativa ' + D.anno + ' - ' + D.nomeAps;
         if (canale === 'email') {
-          if (!s.email && !s.tutore_id) return alert('Nessuna email in anagrafica per questo socio.');
-          if (!confirm('Inviare ora il promemoria via email a ' + ((s.nome || '') + ' ' + (s.cognome || '')).trim() + '?')) return;
+          var dest = destinatarioEmail(s);
+          var nome = ((s.nome || '') + ' ' + (s.cognome || '')).trim();
+          if (!dest.indirizzo) return alert('Nessuna email in anagrafica per ' + nome + '. Aggiungila dall\\'anagrafica del socio in 1.2 Libro Soci.');
+          if (!confirm('Inviare ora il promemoria via email a ' + nome + '?\\n\\nIndirizzo: ' + dest.indirizzo + (dest.tutore ? ' (genitore/tutore)' : '') + '\\n\\nSe l\\'indirizzo non è corretto premi Annulla e correggilo nell\\'anagrafica del socio (1.2 Libro Soci).')) return;
           var f = document.getElementById('tq-form-promemoria');
           f.socio_id.value = s.id; f.tutti.value = '';
           f.submit();
