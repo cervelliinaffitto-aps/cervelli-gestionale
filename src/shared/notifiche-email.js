@@ -39,6 +39,7 @@ export const VARIABILI_EMAIL = [
   ['link_gestionale', 'Link al gestionale (solo verso la segreteria)'], ['numero_tessera', 'Numero tessera'],
   ['quota', 'Importo quota'], ['metodo_pagamento', 'Metodo di pagamento'], ['data_delibera', 'Data della delibera'],
   ['scadenza_tessera', 'Scadenza tessera'], ['link', 'Link dell\'azione (es. reimpostazione password)'],
+  ['motivazione', 'Motivazione della delibera di non accoglimento'], ['anno_sociale', 'Anno sociale della quota'],
   ['campo:CHIAVE', 'Qualsiasi campo del modulo (sostituisci CHIAVE)']
 ];
 
@@ -53,8 +54,10 @@ export const EVENTI_DA_MODULO = {
   invio_ricevuto: { destinatari: ['segreteria', 'compilante', 'indirizzi'] }
 };
 export const EVENTI_VITA_ASSOCIATIVA = {
-  domanda_approvata: { destinatari: ['compilante'], template: 'ammissione-approvata' },
-  tessera_rinnovata: { destinatari: ['compilante'], template: 'tessera-rinnovata' }
+  domanda_approvata:   { destinatari: ['compilante'], template: 'ammissione-approvata' },
+  domanda_respinta:    { destinatari: ['compilante'], template: 'ammissione-respinta' },
+  tessera_rinnovata:   { destinatari: ['compilante'], template: 'tessera-rinnovata' },
+  tessera_in_scadenza: { destinatari: ['compilante'], template: 'promemoria-scadenza' }
 };
 
 // Tipi di blocco dell'editor 5.2
@@ -111,6 +114,7 @@ export const TEMPLATE_SISTEMA = {
     blocchi: [
       { t: 'titolo', testo: 'Esito della domanda di ammissione' },
       { t: 'paragrafo', testo: 'Ti informiamo che il Consiglio Direttivo, nella seduta del {{data_delibera}}, non ha accolto la domanda di ammissione di {{nominativo}}.' },
+      { t: 'riquadro', tono: 'attenzione', testo: 'Motivazione: {{motivazione}}' },
       { t: 'paragrafo', testo: 'Ai sensi dello Statuto e dell\'art. 23 del D.Lgs. 117/2017 puoi chiedere che sull\'istanza si pronunci l\'Assemblea, entro 60 giorni da questa comunicazione.' }
     ]
   },
@@ -124,11 +128,12 @@ export const TEMPLATE_SISTEMA = {
     ]
   },
   'promemoria-scadenza': {
-    nome: 'Promemoria scadenza tessera', categoria: 'soci',
-    oggetto: 'La tua tessera sta per scadere – {{nome_aps}}',
+    nome: 'Promemoria rinnovo tessera', categoria: 'soci',
+    oggetto: 'Promemoria quota associativa {{anno_sociale}} – {{nome_aps}}',
     blocchi: [
-      { t: 'titolo', testo: '⏳ La tessera sta per scadere' },
-      { t: 'paragrafo', testo: 'La tessera n. {{numero_tessera}} di {{nominativo}} scade il {{scadenza_tessera}}. Rinnovala per continuare a partecipare alle attività di {{nome_aps}}.' }
+      { t: 'titolo', testo: '⏳ Promemoria rinnovo tessera {{anno_sociale}}' },
+      { t: 'paragrafo', testo: 'Ti ricordiamo che la quota associativa {{anno_sociale}} di {{nominativo}} (tessera n. {{numero_tessera}}) risulta ancora da versare.' },
+      { t: 'paragrafo', testo: 'Puoi versarla in contanti al prossimo incontro oppure con bonifico. Se hai già provveduto, ignora pure questo messaggio. Grazie!' }
     ]
   },
   'reset-password': {
@@ -166,6 +171,14 @@ export async function assicuraTabelleEmail(env) {
     await env.DB.prepare("ALTER TABLE email_template ADD COLUMN per_chi TEXT DEFAULT 'pubblico'").run();
     await env.DB.prepare("UPDATE email_template SET per_chi = 'segreteria' WHERE codice = 'avviso-segreteria-generico'").run();
   } catch (_) { /* colonna già presente */ }
+  // Testi di sistema aggiornati (motivazione del rigetto, promemoria quota): solo se il template non è mai stato modificato in 5.2
+  try {
+    await env.DB.batch(['ammissione-respinta', 'promemoria-scadenza'].map(codice => {
+      const t = TEMPLATE_SISTEMA[codice];
+      return env.DB.prepare("UPDATE email_template SET nome = ?, oggetto = ?, blocchi_json = ? WHERE codice = ? AND versione = 1 AND aggiornato_da = 'sistema'")
+        .bind(t.nome, t.oggetto, JSON.stringify(t.blocchi), codice);
+    }));
+  } catch (err) { console.error('Aggiornamento testi di sistema non riuscito:', err); }
   tabellePronte = true;
 }
 
@@ -343,7 +356,8 @@ export async function inviaEvento(env, settings = {}, opz = {}) {
       titolo_modulo: ctx.titolo_modulo || '', data_invio: new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome' }),
       messaggio_conferma: String(imp.messaggioConferma || 'Grazie! La tua richiesta è stata ricevuta da {nome_aps}: ti contatteremo ai recapiti indicati.').replace(/\{nome_aps\}/g, NOME_APS(settings)),
       numero_tessera: ctx.numero_tessera || '', quota: ctx.quota || '', metodo_pagamento: ctx.metodo_pagamento || '',
-      data_delibera: ctx.data_delibera || '', scadenza_tessera: ctx.scadenza_tessera || '', link: ctx.link || '', campi: ctx.campi || {}
+      data_delibera: ctx.data_delibera || '', scadenza_tessera: ctx.scadenza_tessera || '', link: ctx.link || '', campi: ctx.campi || {},
+      motivazione: ctx.motivazione || '', anno_sociale: ctx.anno_sociale || ''
     };
 
     for (const regola of regole) {
@@ -385,6 +399,15 @@ const dataItBreve = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2
 const euro = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? '' : n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' }); };
 const METODI = { contanti: 'Contanti', bonifico: 'Bonifico', pos: 'POS' };
 
+// Vero se in 5.1 c'è almeno una regola accesa per questo evento di sistema (serve a 1.5 per avvisare prima di inviare)
+export async function eventoSistemaAttivo(env, evento) {
+  try {
+    await assicuraTabelleEmail(env);
+    const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM email_regole WHERE ambito = 'sistema' AND evento = ? AND attiva = 1").bind(evento).first();
+    return !!(r && r.n > 0);
+  } catch (_) { return false; }
+}
+
 export async function emailEventoSocio(env, settings = {}, evento, socioId, dati = {}) {
   try {
     const s = await env.DB.prepare('SELECT * FROM soci WHERE id = ?').bind(socioId).first();
@@ -401,7 +424,8 @@ export async function emailEventoSocio(env, settings = {}, evento, socioId, dati
         nome: s.nome || '', cognome: s.cognome || '', email: emailTutore || s.email || '', email_tutore: emailTutore,
         numero_tessera: dati.numero_tessera || s.numero_tessera_aps || '',
         quota: euro(dati.quota), metodo_pagamento: METODI[String(dati.metodo || '').toLowerCase()] || dati.metodo || '',
-        data_delibera: dataItBreve(dati.data_delibera || s.data_delibera), scadenza_tessera: `31/12/${anno}`
+        data_delibera: dataItBreve(dati.data_delibera || s.data_delibera), scadenza_tessera: `31/12/${anno}`,
+        motivazione: dati.motivazione || '', anno_sociale: String(anno)
       }
     });
   } catch (err) {

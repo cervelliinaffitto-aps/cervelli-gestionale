@@ -40,3 +40,11 @@ cervelli-gestionale/
     │   └── 4-3-builder-tessera.js     <-- Builder Tessera APS (in arrivo)
     └── area5-sistema/                 <-- ARDESIA (#334155)
         └── 5-2-aspetto-brand.js       <-- Aspetto, Colori, Icone & Regolazione Logo
+
+---
+
+## 13/12/2026 · Pacchetto C — Domanda non accolta + promemoria quota
+- **1.1:** pulsante «Non accogliere» nel fascicolo (data, verbale, motivazione obbligatoria, art. 23 c. 2 D.Lgs. 117/2017). Stato `respinto`, colonna `soci.motivazione_rigetto` creata alla prima necessità. Elenco «Domande non accolte» in fondo a 1.1 con «Riapri domanda» (torna `in_attesa`).
+- **Email:** eventi `domanda_respinta` e `tessera_in_scadenza` collegabili da 5.1 (modulo «iscrizione» → Email automatiche). Nuove variabili `{{motivazione}}` e `{{anno_sociale}}`. I template di sistema «Ammissione non accolta» e «Promemoria rinnovo tessera» si aggiornano solo se mai modificati in 5.2.
+- **1.5:** i promemoria email partono da Resend (un'email per socio, al tutore per i minori), non più dal programma di posta. Invio a tutti: salta chi ha ricevuto un promemoria negli ultimi 7 giorni, massimo 40 per volta. WhatsApp e «Copia testo» invariati.
+- **DNS Resend:** CNAME `send` e `rsend` aggiunti in Cloudflare (Solo DNS); DKIM e DMARC presenti.

@@ -1,7 +1,9 @@
 // src/area1-soci/1-1-domande.js - Gestione Domande di Ammissione & Delibera CD (Bibbia v2.4)
 // Modulo conforme a Codice Terzo Settore (D.Lgs 117/2017), RUNTS e gestione minori/GDPR
 
-export function renderDomandeView(domande = [], settings = {}, msg = '') {
+export function renderDomandeView(domande = [], settings = {}, msg = '', nonAccolte = []) {
+  const escNA = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const dataNA = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : '—'; };
   const primaryColor = settings.colore_primario || '#D98295';
   const suPrimario = settings.su_primario || '#ffffff'; // testo leggibile sopra il colore primario (calcolato in shared/aspetto-temi.js)
   const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
@@ -137,6 +139,20 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
     ${msg === 'approvazione_ok' ? `
       <div class="toast-banner">
         <span>✅ <strong>Delibera registrata con successo!</strong> Il socio &egrave; stato formalmente approvato, inserito a Libro Soci e il progressivo tessera &egrave; stato aggiornato.</span>
+        <button onclick="this.parentElement.remove()" style="background:none; border:none; color:#10b981; font-weight:bold; cursor:pointer;">✕</button>
+      </div>
+    ` : ''}
+
+    ${msg === 'respinta_ok' ? `
+      <div class="toast-banner">
+        <span>📄 <strong>Delibera di non accoglimento registrata.</strong> La domanda è nell'elenco «Domande non accolte» qui sotto; se l'email è attiva in 5.1 la comunicazione è partita.</span>
+        <button onclick="this.parentElement.remove()" style="background:none; border:none; color:#10b981; font-weight:bold; cursor:pointer;">✕</button>
+      </div>
+    ` : ''}
+
+    ${msg === 'riaperta_ok' ? `
+      <div class="toast-banner">
+        <span>↩️ <strong>Domanda riaperta.</strong> È tornata tra le domande in attesa di delibera.</span>
         <button onclick="this.parentElement.remove()" style="background:none; border:none; color:#10b981; font-weight:bold; cursor:pointer;">✕</button>
       </div>
     ` : ''}
@@ -283,6 +299,33 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
         </table>
       </div>
     </div>
+
+    ${nonAccolte.length ? `
+    <details class="domande-table-card" style="margin-top: 1.5rem; padding: 0.25rem 0;">
+      <summary style="cursor: pointer; padding: 0.9rem 1.1rem; font-weight: 700;">📄 Domande non accolte (${nonAccolte.length})
+        <span style="font-weight: 400; font-size: 0.8rem; opacity: 0.8;"> &middot; l'interessato può chiedere che si pronunci l'Assemblea entro 60 giorni dalla comunicazione</span>
+      </summary>
+      <div class="table-responsive">
+        <table class="domande-table">
+          <thead><tr><th>Candidato</th><th>Delibera</th><th>Motivazione</th><th style="text-align: right;">Azioni</th></tr></thead>
+          <tbody>
+            ${nonAccolte.map(s => `
+              <tr>
+                <td><strong>${escNA(s.cognome)} ${escNA(s.nome)}</strong><div style="font-size: 0.75rem; opacity: 0.75; font-family: monospace;">${escNA(s.codice_fiscale || '')}</div></td>
+                <td style="font-size: 0.85rem;">${dataNA(s.data_delibera)}<div style="font-size: 0.75rem; opacity: 0.75;">Verbale ${escNA(s.numero_verbale || '—')}</div></td>
+                <td style="font-size: 0.85rem; max-width: 420px;">${escNA(s.motivazione_rigetto || '—')}</td>
+                <td style="text-align: right;">
+                  <form method="POST" action="/admin/annulla-delibera-socio" style="margin: 0;" onsubmit="return confirm('Riaprire la domanda? Tornerà tra quelle in attesa di delibera (ad esempio dopo la decisione dell’Assemblea).');">
+                    <input type="hidden" name="socio_id" value="${escNA(s.id)}">
+                    <input type="hidden" name="ritorno" value="1-1">
+                    <button type="submit" class="btn-action btn-modifica-mini">↩️ Riapri domanda</button>
+                  </form>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </details>` : ''}
   </div>
 
   <!-- MODALE: ⚙️ REGOLE TESSERE & QUOTE PREDEFINITE -->
@@ -735,7 +778,8 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
 
       html += '<div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #272a37; padding-top: 1rem;">';
       html += '<button type="button" class="btn-action btn-modifica-mini" onclick="chiudiDossier()">Chiudi</button>';
-      html += '<div style="display: flex; gap: 0.5rem;">';
+      html += '<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end;">';
+      html += '<button type="button" class="btn-action btn-modifica-mini" onclick="mostraNonAccoglimento()" aria-controls="boxNonAccoglimento">✖️ Non accogliere</button>';
       html += '<button type="submit" class="btn-action btn-dossier" style="padding: 0.65rem 1.35rem; font-size: 0.9rem;">';
       html += '⚖️ Delibera &amp; Iscrivi a Libro Soci';
       html += '</button>';
@@ -745,8 +789,34 @@ export function renderDomandeView(domande = [], settings = {}, msg = '') {
       html += '</form>';
       html += '</div>';
 
+      // DELIBERA DI NON ACCOGLIMENTO (art. 23 c. 2: motivata e comunicata entro 60 giorni)
+      html += '<div class="delibera-box" id="boxNonAccoglimento" hidden style="margin-top: 1rem; border-color: #ef444466;">';
+      html += '<h4>📄 Delibera di non accoglimento</h4>';
+      html += '<p style="font-size: 0.8rem; margin: 0 0 0.8rem; opacity: 0.85;">La delibera va motivata e comunicata all&apos;interessato entro 60 giorni. Se in 5.1 &egrave; attiva l&apos;email «Domanda di ammissione respinta», la comunicazione parte in automatico con la motivazione scritta qui.</p>';
+      html += '<form action="/admin/respingi-socio" method="POST" style="margin: 0;" onsubmit="return confirm(&apos;Confermi che il Consiglio Direttivo non ha accolto la domanda?&apos;);">';
+      html += '<input type="hidden" name="socio_id" value="' + socio.id + '">';
+      html += '<div class="form-row">';
+      html += '<div class="form-group"><label for="na_data">Data Delibera CD</label><input type="date" name="data_delibera" id="na_data" value="${dataOggi}" required></div>';
+      html += '<div class="form-group"><label for="na_verbale">Numero Verbale CD</label><input type="text" name="numero_verbale" id="na_verbale" placeholder="es. 01/${annoCorrente}" required></div>';
+      html += '</div>';
+      html += '<div class="form-group" style="margin-bottom: 1rem;"><label for="na_motivazione">Motivazione (sar&agrave; comunicata all&apos;interessato)</label>';
+      html += '<textarea name="motivazione" id="na_motivazione" rows="3" maxlength="1000" required placeholder="es. Mancanza dei requisiti previsti dall&apos;art. … dello Statuto"></textarea></div>';
+      html += '<div style="display: flex; justify-content: flex-end; gap: 0.5rem;">';
+      html += '<button type="button" class="btn-action btn-modifica-mini" onclick="document.getElementById(&apos;boxNonAccoglimento&apos;).hidden = true">Annulla</button>';
+      html += '<button type="submit" class="btn-action btn-dossier" style="background: #b91c1c; border-color: #b91c1c; color: #ffffff;">Registra non accoglimento</button>';
+      html += '</div>';
+      html += '</form>';
+      html += '</div>';
+
       document.getElementById('dossierContenuto').innerHTML = html;
       document.getElementById('modalDossier').classList.add('active');
+    }
+
+    function mostraNonAccoglimento() {
+      var box = document.getElementById('boxNonAccoglimento');
+      box.hidden = false;
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      document.getElementById('na_motivazione').focus();
     }
 
     function chiudiDossier() {

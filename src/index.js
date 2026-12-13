@@ -559,6 +559,32 @@ export default {
           return Response.redirect(`${url.origin}/admin?view=1-1&error=` + encodeURIComponent('Errore delibera: ' + err.message), 302);
         }
       }
+      // Delibera di NON accoglimento (Sezione 1.1, art. 23 c. 2 D.Lgs. 117/2017: delibera motivata e comunicata)
+      if (url.pathname === '/admin/respingi-socio' && request.method === 'POST') {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+        try {
+          const formData = await request.formData();
+          const g = (k) => (formData.get(k) || '').toString().trim();
+          const socioId = g('socio_id'), dataDelibera = g('data_delibera'), numeroVerbale = g('numero_verbale'), motivazione = g('motivazione').slice(0, 1000);
+          if (!socioId || !dataDelibera || !numeroVerbale || !motivazione) {
+            return Response.redirect(`${url.origin}/admin?view=1-1&error=` + encodeURIComponent('Per non accogliere una domanda servono data, numero verbale e motivazione.'), 302);
+          }
+          // Colonna aggiunta alla prima necessità: se esiste già l'ALTER fallisce in silenzio
+          try { await env.DB.prepare("ALTER TABLE soci ADD COLUMN motivazione_rigetto TEXT").run(); } catch (_) {}
+          await env.DB.prepare(`
+            UPDATE soci SET stato_richiesta = 'respinto', data_delibera = ?, numero_verbale = ?, motivazione_rigetto = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+          `).bind(dataDelibera, numeroVerbale, motivazione, socioId).run();
+          // Email «Ammissione non accolta» (solo se attivata in 5.1 → Email automatiche); non blocca mai la delibera
+          await emailEventoSocio(env, await caricaImpostazioni(env), 'domanda_respinta', socioId, { data_delibera: dataDelibera, motivazione });
+          return Response.redirect(`${url.origin}/admin?view=1-1&msg=respinta_ok`, 302);
+        } catch (err) {
+          console.error("Errore delibera di non accoglimento:", err);
+          return Response.redirect(`${url.origin}/admin?view=1-1&error=` + encodeURIComponent('Errore delibera: ' + err.message), 302);
+        }
+      }
+
       // Gestione Regole Tessere e Quote POST (Sezione 1.1)
       if (url.pathname === '/admin/salva-regole-soci' && request.method === 'POST') {
         const user = await getAdminUserFromSession(request, env);
@@ -640,6 +666,12 @@ export default {
           const formData = await request.formData();
           const socioId = (formData.get('socio_id') || '').toString().trim();
           if (!socioId) return Response.redirect(`${url.origin}/admin?view=1-2&msg=errore_azione`, 302);
+          // Riapertura di una domanda non accolta (da 1.1): torna in attesa e la motivazione si azzera
+          if ((formData.get('ritorno') || '').toString() === '1-1') {
+            try { await env.DB.prepare("UPDATE soci SET motivazione_rigetto = NULL WHERE id = ?").bind(socioId).run(); } catch (_) {}
+            await env.DB.prepare("UPDATE soci SET stato_richiesta = 'in_attesa', data_delibera = NULL, numero_verbale = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(socioId).run();
+            return Response.redirect(`${url.origin}/admin?view=1-1&msg=riaperta_ok`, 302);
+          }
 
           await env.DB.prepare(`
             UPDATE soci 
@@ -796,14 +828,20 @@ export default {
             console.warn("Query con JOIN tutori non riuscita, fallback a query semplice:", errQuery);
             try {
               const resSemplice = await env.DB.prepare("SELECT * FROM soci ORDER BY id DESC").all();
-              listaDomande = (resSemplice.results || []).filter(s => s.stato_richiesta !== 'approvato');
+              listaDomande = (resSemplice.results || []).filter(s => s.stato_richiesta !== 'approvato' && s.stato_richiesta !== 'respinto');
             } catch (errFallback) {
               console.error("Errore lettura soci da D1:", errFallback);
               listaDomande = [];
             }
           }
+          // Domande non accolte: restano visibili in 1.1 (ricorso all'Assemblea entro 60 giorni) e si possono riaprire
+          let nonAccolte = [];
+          try {
+            const rr = await env.DB.prepare("SELECT * FROM soci WHERE stato_richiesta = 'respinto' ORDER BY data_delibera DESC, id DESC").all();
+            nonAccolte = rr.results || [];
+          } catch (_) {}
           const msg = url.searchParams.get('msg') || '';
-          contentHtml = renderDomandeView(listaDomande, settings, msg);
+          contentHtml = renderDomandeView(listaDomande, settings, msg, nonAccolte);
                   } else if (view === 'libro-soci' || view === '1-2') {
           let listaSoci = [];
           let messaggioLibro = url.searchParams.get('msg') || '';

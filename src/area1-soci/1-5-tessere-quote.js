@@ -1,4 +1,4 @@
-import { emailEventoSocio } from '../shared/notifiche-email.js';
+import { emailEventoSocio, eventoSistemaAttivo } from '../shared/notifiche-email.js';
 import { leggibileSu } from '../shared/aspetto-temi.js';
 // src/area1-soci/1-5-tessere-quote.js
 // Sezione 1.5 - Tessere APS, Quote Sociali & UILT
@@ -110,6 +110,38 @@ export async function handleTessereQuotePost(request, env, url, leggiImpostazion
   const back = (m) => Response.redirect(`${url.origin}/admin?view=1-5&anno=${anno}&msg=${m}`, 302);
   try {
     await ensureQuoteTable(env);
+
+    // Promemoria quota via email (Resend, template «Promemoria rinnovo tessera» di 5.2, attivazione in 5.1)
+    if (url.pathname === '/admin/quote/promemoria') {
+      if (!(await eventoSistemaAttivo(env, 'tessera_in_scadenza'))) return back('promemoria_non_attivo');
+      const settings = await leggiImpostazioni();
+      let ids = [];
+      let saltati = 0;
+      if (g('tutti') === '1') {
+        const r = await env.DB.prepare(`
+          SELECT s.id FROM soci s
+          WHERE LOWER(COALESCE(s.stato_richiesta, '')) IN ('approvato', 'attivo')
+            AND (s.data_delibera IS NULL OR s.data_delibera = '' OR CAST(SUBSTR(s.data_delibera, 1, 4) AS INTEGER) <= ?)
+            AND NOT EXISTS (SELECT 1 FROM quote_sociali q WHERE q.socio_id = s.id AND q.anno = ?)
+            AND (COALESCE(s.email, '') <> '' OR COALESCE(s.tutore_id, '') <> '')
+          ORDER BY s.cognome COLLATE NOCASE`).bind(anno, anno).all();
+        // Niente doppioni: salta chi ha già ricevuto un promemoria negli ultimi 7 giorni
+        const recenti = await env.DB.prepare("SELECT DISTINCT CAST(socio_id AS TEXT) AS id FROM email_invii WHERE evento = 'tessera_in_scadenza' AND esito = 'inviata' AND inviato_il >= datetime('now', '-7 days')").all();
+        const giaAvvisati = new Set((recenti.results || []).map(x => String(x.id)));
+        ids = (r.results || []).map(x => String(x.id)).filter(id => { if (giaAvvisati.has(id)) { saltati++; return false; } return true; });
+      } else if (g('socio_id')) {
+        ids = [g('socio_id')];
+      }
+      if (!ids.length) return back(saltati ? 'promemoria_gia_inviati' : 'promemoria_nessuno');
+      const lotto = ids.slice(0, 40); // limite prudente per singola richiesta del Worker
+      let inviati = 0;
+      for (let i = 0; i < lotto.length; i++) {
+        if (i) await new Promise(res => setTimeout(res, 600)); // Resend: massimo 2 invii al secondo
+        inviati += (await emailEventoSocio(env, settings, 'tessera_in_scadenza', lotto[i], { anno })) > 0 ? 1 : 0;
+      }
+      return back(`promemoria_ok_${inviati}_${lotto.length - inviati}_${ids.length - lotto.length}`);
+    }
+
     const socioId = g('socio_id');
     if (!socioId) return back('errore_azione');
 
@@ -198,8 +230,17 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     tessera_doppia: ['Numero tessera già assegnato a un altro socio.', '#ef4444'],
     importo_mancante: ["Indica l'importo versato.", '#ef4444'],
     errore_azione: ['Operazione non riuscita. Riprova.', '#ef4444'],
-    errore_db: ['Impossibile leggere i soci da D1.', '#ef4444']
+    errore_db: ['Impossibile leggere i soci da D1.', '#ef4444'],
+    promemoria_non_attivo: ["L'email di promemoria non è attiva: accendila in 5.1 → «Domanda di ammissione a socio» → Email automatiche → «Promemoria scadenza tessera».", '#f59e0b'],
+    promemoria_nessuno: ['Nessun socio da avvisare: tutti in regola oppure senza email in anagrafica.', '#f59e0b'],
+    promemoria_gia_inviati: ['Tutti i soci da avvisare hanno già ricevuto un promemoria negli ultimi 7 giorni.', '#f59e0b']
   };
+  // Esito dei promemoria email: promemoria_ok_<inviati>_<non inviati>_<rimasti per il prossimo giro>
+  const pm = String(msg).match(/^promemoria_ok_(\d+)_(\d+)_(\d+)$/);
+  if (pm) {
+    const [, ok, ko, resto] = pm.map(Number);
+    messaggi[msg] = [`✉️ Promemoria inviati: ${ok}.` + (ko ? ` Non inviati: ${ko} (indirizzo mancante o errore: dettagli in 5.2 → Registro invii).` : '') + (resto ? ` Ne restano ${resto}: premi di nuovo «Promemoria a chi deve versare».` : ''), ko ? '#f59e0b' : '#10b981'];
+  }
   const avviso = messaggi[msg]
     ? `<div style="background:${messaggi[msg][1]}1f;border:1px solid ${messaggi[msg][1]}66;color:#f4f4f5;padding:0.75rem 1rem;border-radius:8px;margin-bottom:1.25rem;font-size:0.88rem;">${messaggi[msg][0]}</div>`
     : '';
@@ -221,7 +262,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q && q.tessera_uilt ? esc(q.tessera_uilt) : '<span style="color:#71717a;">—</span>'}</td>
         <td style="padding:0.7rem;white-space:nowrap;text-align:right;" onclick="event.stopPropagation()">
           <button type="button" class="tq-btn ${q ? '' : 'tq-btn-primary'}" onclick="tqApri('${s.id}')">${q ? '✏️ Modifica' : '💶 Registra pagamento'}</button>
-          ${!q && s.email ? `<button type="button" class="tq-btn" title="Promemoria via email" onclick="tqPromemoria('${s.id}', 'email')">✉️</button>` : ''}
+          ${!q && (s.email || s.tutore_id) ? `<button type="button" class="tq-btn" title="Promemoria via email" onclick="event.stopPropagation(); tqPromemoria('${s.id}', 'email')">✉️</button>` : ''}
           ${!q && s.telefono ? `<button type="button" class="tq-btn" title="Promemoria via WhatsApp" onclick="tqPromemoria('${s.id}', 'whatsapp')">💬</button>` : ''}
         </td>
       </tr>`;
@@ -370,6 +411,11 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     </div>
   </div>
 
+  <form method="POST" action="/admin/quote/promemoria" id="tq-form-promemoria" style="display:none;">
+    <input type="hidden" name="anno" value="${anno}">
+    <input type="hidden" name="socio_id" value="">
+    <input type="hidden" name="tutti" value="">
+  </form>
   <form method="POST" action="/admin/quote/elimina" id="tq-form-elimina" style="display:none;">
     <input type="hidden" name="socio_id" id="tq-e-socio"><input type="hidden" name="anno" value="${anno}">
   </form>
@@ -440,7 +486,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         document.getElementById('tq-t-prossimo').value = '0';
         document.getElementById('tq-t-annulla').style.display = s.numero_tessera_aps ? '' : 'none';
         document.getElementById('tq-promemoria-box').style.display = q.socio_id ? 'none' : '';
-        document.getElementById('tq-p-email').style.display = s.email ? '' : 'none';
+        document.getElementById('tq-p-email').style.display = (s.email || s.tutore_id) ? '' : 'none';
         document.getElementById('tq-p-wa').style.display = s.telefono ? '' : 'none';
         document.getElementById('tq-p-nessuno').style.display = (s.email || s.telefono) ? 'none' : '';
         document.getElementById('tq-modal').classList.add('aperto');
@@ -464,20 +510,22 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         if (!s) return;
         var oggetto = 'Promemoria quota associativa ' + D.anno + ' - ' + D.nomeAps;
         if (canale === 'email') {
-          if (!s.email) return alert('Nessuna email in anagrafica per questo socio.');
-          window.location.href = 'mailto:' + encodeURIComponent(s.email) + '?subject=' + encodeURIComponent(oggetto) + '&body=' + encodeURIComponent(testoPromemoria(s));
+          if (!s.email && !s.tutore_id) return alert('Nessuna email in anagrafica per questo socio.');
+          if (!confirm('Inviare ora il promemoria via email a ' + ((s.nome || '') + ' ' + (s.cognome || '')).trim() + '?')) return;
+          var f = document.getElementById('tq-form-promemoria');
+          f.socio_id.value = s.id; f.tutti.value = '';
+          f.submit();
         } else {
           if (!s.telefono) return alert('Nessun telefono in anagrafica per questo socio.');
           window.open('https://wa.me/' + telWa(s.telefono) + '?text=' + encodeURIComponent(testoPromemoria(s)), '_blank');
         }
       };
       window.tqPromemoriaTutti = function () {
-        var email = D.soci.filter(function (s) { return !quota(s.id) && s.email; }).map(function (s) { return s.email; });
-        email = email.filter(function (v, i) { return email.indexOf(v) === i; });
-        if (!email.length) return alert('Nessuno dei soci che devono versare ha una email in anagrafica.');
-        var oggetto = 'Promemoria quota associativa ' + D.anno + ' - ' + D.nomeAps;
-        // Destinatari in copia nascosta (CCN): nessuno vede gli indirizzi degli altri soci (GDPR)
-        window.location.href = 'mailto:?bcc=' + email.map(encodeURIComponent).join(',') + '&subject=' + encodeURIComponent(oggetto) + '&body=' + encodeURIComponent(testoPromemoria(null));
+        // Un'email separata per ogni socio (nessuno vede gli indirizzi degli altri), dal mittente dell'associazione
+        if (!confirm('Inviare il promemoria via email a tutti i soci che devono ancora versare la quota ' + D.anno + '?\\nChi lo ha già ricevuto negli ultimi 7 giorni viene saltato.')) return;
+        var f = document.getElementById('tq-form-promemoria');
+        f.socio_id.value = ''; f.tutti.value = '1';
+        f.submit();
       };
       window.tqCopiaTesto = function () {
         var t = testoPromemoria(null);
