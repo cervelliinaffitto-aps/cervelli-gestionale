@@ -42,6 +42,21 @@ export const VARIABILI_EMAIL = [
   ['campo:CHIAVE', 'Qualsiasi campo del modulo (sostituisci CHIAVE)']
 ];
 
+// A chi è pensato un template (5.2): decide l'anteprima, l'invio di prova e quali template propone 5.1
+export const PER_CHI = { pubblico: 'Chi compila / il socio', segreteria: 'Segreteria' };
+export const perChiDi = (destinatario) => (destinatario === 'segreteria' || destinatario === 'indirizzi') ? 'segreteria' : 'pubblico';
+
+// Eventi collegabili dalla scheda «Email automatiche» di 5.1.
+// invio_ricevuto vale per ogni modulo; gli eventi della vita associativa compaiono nel modulo di sistema «iscrizione»
+// e si salvano con ambito 'sistema' (li generano 1.1 e 1.5, non il modulo).
+export const EVENTI_DA_MODULO = {
+  invio_ricevuto: { destinatari: ['segreteria', 'compilante', 'indirizzi'] }
+};
+export const EVENTI_VITA_ASSOCIATIVA = {
+  domanda_approvata: { destinatari: ['compilante'], template: 'ammissione-approvata' },
+  tessera_rinnovata: { destinatari: ['compilante'], template: 'tessera-rinnovata' }
+};
+
 // Tipi di blocco dell'editor 5.2
 export const BLOCCHI_EMAIL = {
   titolo: 'Titolo', paragrafo: 'Paragrafo', riepilogo: 'Riepilogo risposte',
@@ -146,6 +161,11 @@ export async function assicuraTabelleEmail(env) {
       env.DB.prepare("INSERT OR IGNORE INTO email_template (codice, nome, categoria, oggetto, blocchi_json, tipo, stato, versione, aggiornato_da) VALUES (?, ?, ?, ?, ?, 'sistema', 'attivo', 1, 'sistema')")
         .bind(codice, t.nome, t.categoria, t.oggetto, JSON.stringify(t.blocchi)))
   ]);
+  // Colonna per_chi (aggiunta dopo la Fase 1): una sola volta, poi l'ALTER fallisce in silenzio perché la colonna esiste già
+  try {
+    await env.DB.prepare("ALTER TABLE email_template ADD COLUMN per_chi TEXT DEFAULT 'pubblico'").run();
+    await env.DB.prepare("UPDATE email_template SET per_chi = 'segreteria' WHERE codice = 'avviso-segreteria-generico'").run();
+  } catch (_) { /* colonna già presente */ }
   tabellePronte = true;
 }
 
@@ -268,12 +288,30 @@ async function registra(env, voce) {
   } catch (err) { console.error('Registro invii non scritto:', err); }
 }
 
-function regoleDiRiserva(evento, ambito, imp) {
+export function regoleDiRiserva(evento, ambito, imp) {
   // Usate solo se per quell'ambito/evento non è configurata nessuna regola: nessun avviso va perso.
   if (evento !== 'invio_ricevuto') return [];
   const regole = [{ destinatario: 'segreteria', template_codice: 'avviso-segreteria-generico', indirizzi: '' }];
   if (imp.ricevuta === true) regole.push({ destinatario: 'compilante', template_codice: ambito === 'iscrizione' ? 'ricevuta-domanda-socio' : 'ricevuta-generica', indirizzi: '' });
   return regole;
+}
+
+// Regole salvate per un ambito/evento (usate da 5.1). Restituisce null se non ne è mai stata salvata nessuna.
+export async function leggiRegole(env, ambito, evento) {
+  await assicuraTabelleEmail(env);
+  const r = await env.DB.prepare("SELECT destinatario, indirizzi, template_codice, attiva FROM email_regole WHERE ambito = ? AND evento = ?").bind(ambito, evento).all();
+  return (r.results || []).length ? r.results : null;
+}
+
+// Sostituisce tutte le regole di un ambito/evento (anche quelle spente restano scritte: così la scelta fatta in 5.1 è rispettata)
+export async function salvaRegole(env, ambito, evento, righe) {
+  await assicuraTabelleEmail(env);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM email_regole WHERE ambito = ? AND evento = ?").bind(ambito, evento),
+    ...righe.filter(r => DESTINATARI_EMAIL[r.destinatario] && r.template_codice).map(r =>
+      env.DB.prepare("INSERT INTO email_regole (ambito, evento, destinatario, indirizzi, template_codice, attiva) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(ambito, evento, r.destinatario, String(r.indirizzi || '').slice(0, 300), String(r.template_codice).slice(0, 60), r.attiva ? 1 : 0))
+  ]);
 }
 
 /**
@@ -336,6 +374,40 @@ export async function inviaEvento(env, settings = {}, opz = {}) {
     console.error('Motore email: evento non gestito', opz && opz.evento, err);
   }
   return inviate;
+}
+
+/* ============================================================
+   5b. EVENTI DELLA VITA ASSOCIATIVA (1.1 delibera, 1.5 rinnovo)
+   Partono solo se attivati in 5.1 → «Domanda di ammissione a socio» → Email automatiche.
+   Per i minori l'email va al genitore/tutore. Mai bloccanti: un errore finisce nel registro invii.
+   ============================================================ */
+const dataItBreve = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || ''); };
+const euro = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? '' : n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' }); };
+const METODI = { contanti: 'Contanti', bonifico: 'Bonifico', pos: 'POS' };
+
+export async function emailEventoSocio(env, settings = {}, evento, socioId, dati = {}) {
+  try {
+    const s = await env.DB.prepare('SELECT * FROM soci WHERE id = ?').bind(socioId).first();
+    if (!s) return 0;
+    let emailTutore = '';
+    if (Number(s.is_minore) === 1 && s.tutore_id) {
+      const t = await env.DB.prepare('SELECT email FROM tutori WHERE id = ?').bind(s.tutore_id).first().catch(() => null);
+      emailTutore = (t && t.email) || '';
+    }
+    const anno = parseInt(String(dati.anno || dati.data_delibera || '').slice(0, 4), 10) || new Date().getFullYear();
+    return await inviaEvento(env, settings, {
+      evento, ambito: 'sistema', socio_id: String(socioId),
+      contesto: {
+        nome: s.nome || '', cognome: s.cognome || '', email: emailTutore || s.email || '', email_tutore: emailTutore,
+        numero_tessera: dati.numero_tessera || s.numero_tessera_aps || '',
+        quota: euro(dati.quota), metodo_pagamento: METODI[String(dati.metodo || '').toLowerCase()] || dati.metodo || '',
+        data_delibera: dataItBreve(dati.data_delibera || s.data_delibera), scadenza_tessera: `31/12/${anno}`
+      }
+    });
+  } catch (err) {
+    console.error('Email evento socio non inviata:', evento, err);
+    return 0;
+  }
 }
 
 /* ============================================================

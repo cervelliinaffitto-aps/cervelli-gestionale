@@ -12,8 +12,14 @@ import { leggibileSu } from '../shared/aspetto-temi.js';
 
 import {
   assicuraTabelleEmail, impaginaEmail, sostituisciVariabili, inviaEmailDettagliato,
-  TEMPLATE_SISTEMA, VARIABILI_EMAIL, BLOCCHI_EMAIL, EVENTI_EMAIL, DESTINATARI_EMAIL
+  TEMPLATE_SISTEMA, VARIABILI_EMAIL, BLOCCHI_EMAIL, EVENTI_EMAIL, DESTINATARI_EMAIL, PER_CHI
 } from '../shared/notifiche-email.js';
+
+// Etichetta "a chi arriva" mostrata su ogni template (elenco ed editor)
+const perChiValido = (v) => (PER_CHI[v] ? v : 'pubblico');
+const badgePerChi = (v) => perChiValido(v) === 'segreteria'
+  ? '<span class="et-badge" title="Email interna: arriva alla segreteria">🗂 Alla segreteria</span>'
+  : '<span class="et-badge" title="Email esterna: arriva a chi ha compilato il modulo o al socio">📨 A chi compila / al socio</span>';
 
 const MAX_VERSIONI = 20;
 const MAX_BLOCCHI = 40;
@@ -158,11 +164,12 @@ export async function handleTemplateEmailPost(request, env, url, user = {}, sett
       if (!nome) return vaiElenco('nome_mancante');
       const categoria = CATEGORIE[g('categoria')] && g('categoria') !== 'sistema' ? g('categoria') : 'generale';
       const base = g('base') ? await caricaTemplate(env, g('base')) : null;
+      const perChi = perChiValido(g('per_chi'));
       const nuovo = await codiceLibero(env, nome);
       const oggetto = base ? base.oggetto : nome + ' – {{nome_aps}}';
       const blocchi = base ? base.blocchi : [{ t: 'titolo', testo: nome }, { t: 'paragrafo', testo: 'Ciao {{nome}},\n' }];
-      await env.DB.prepare("INSERT INTO email_template (codice, nome, categoria, oggetto, blocchi_json, tipo, stato, versione, aggiornato_da) VALUES (?, ?, ?, ?, ?, 'libero', 'attivo', 1, ?)")
-        .bind(nuovo, nome, categoria, oggetto, JSON.stringify(blocchi), chi).run();
+      await env.DB.prepare("INSERT INTO email_template (codice, nome, categoria, oggetto, blocchi_json, tipo, stato, versione, aggiornato_da, per_chi) VALUES (?, ?, ?, ?, ?, 'libero', 'attivo', 1, ?, ?)")
+        .bind(nuovo, nome, categoria, oggetto, JSON.stringify(blocchi), chi, perChi).run();
       return vaiEditor(nuovo, 'creato');
     }
 
@@ -175,7 +182,9 @@ export async function handleTemplateEmailPost(request, env, url, user = {}, sett
       if (!blocchi.length) return vaiEditor(codice, 'blocchi_mancanti');
       const nome = tpl.tipo === 'sistema' ? tpl.nome : (g('nome').slice(0, 100) || tpl.nome);
       const categoria = tpl.tipo === 'sistema' ? tpl.categoria : (CATEGORIE[g('categoria')] && g('categoria') !== 'sistema' ? g('categoria') : tpl.categoria);
-      if (oggetto === tpl.oggetto && JSON.stringify(blocchi) === tpl.blocchi_json && nome === tpl.nome && categoria === tpl.categoria) return vaiEditor(codice, 'nessuna_modifica');
+      const perChi = tpl.tipo === 'sistema' ? perChiValido(tpl.per_chi) : perChiValido(g('per_chi'));
+      if (perChi !== perChiValido(tpl.per_chi)) await env.DB.prepare('UPDATE email_template SET per_chi = ? WHERE codice = ?').bind(perChi, codice).run();
+      if (oggetto === tpl.oggetto && JSON.stringify(blocchi) === tpl.blocchi_json && nome === tpl.nome && categoria === tpl.categoria) return vaiEditor(codice, perChi !== perChiValido(tpl.per_chi) ? 'salvato' : 'nessuna_modifica');
       await salvaVersione(env, tpl, oggetto, blocchi, chi, { nome, categoria });
       return vaiEditor(codice, 'salvato');
     }
@@ -198,7 +207,7 @@ export async function handleTemplateEmailPost(request, env, url, user = {}, sett
     if (azione === 'prova') {
       const a = String(chi).toLowerCase();
       if (!a) return vaiEditor(codice, 'prova_senza_email');
-      const v = variabiliEsempio(settings, true);
+      const v = variabiliEsempio(settings, perChiValido(tpl.per_chi) === 'segreteria');
       const oggetto = '[PROVA] ' + sostituisciVariabili(tpl.oggetto, v);
       const esito = await inviaEmailDettagliato(env, { a: [a], oggetto, html: impaginaEmail(settings, tpl.blocchi, v) });
       try {
@@ -210,8 +219,8 @@ export async function handleTemplateEmailPost(request, env, url, user = {}, sett
 
     if (azione === 'duplica') {
       const nuovo = await codiceLibero(env, tpl.nome + ' copia');
-      await env.DB.prepare("INSERT INTO email_template (codice, nome, categoria, oggetto, blocchi_json, tipo, stato, versione, aggiornato_da) VALUES (?, ?, ?, ?, ?, 'libero', 'attivo', 1, ?)")
-        .bind(nuovo, (tpl.nome + ' (copia)').slice(0, 100), tpl.categoria === 'sistema' ? 'generale' : tpl.categoria, tpl.oggetto, tpl.blocchi_json, chi).run();
+      await env.DB.prepare("INSERT INTO email_template (codice, nome, categoria, oggetto, blocchi_json, tipo, stato, versione, aggiornato_da, per_chi) VALUES (?, ?, ?, ?, ?, 'libero', 'attivo', 1, ?, ?)")
+        .bind(nuovo, (tpl.nome + ' (copia)').slice(0, 100), tpl.categoria === 'sistema' ? 'generale' : tpl.categoria, tpl.oggetto, tpl.blocchi_json, chi, perChiValido(tpl.per_chi)).run();
       return vaiEditor(nuovo, 'duplicato');
     }
 
@@ -389,7 +398,7 @@ function schede(attiva) {
 async function vistaElenco(env, settings, url) {
   const c = settings.colore_area_5 || '#6B21A8';
   const [rt, rr] = await Promise.all([
-    env.DB.prepare('SELECT codice, nome, categoria, oggetto, tipo, stato, versione, aggiornato_il FROM email_template ORDER BY nome COLLATE NOCASE').all(),
+    env.DB.prepare('SELECT codice, nome, categoria, oggetto, tipo, stato, versione, aggiornato_il, per_chi FROM email_template ORDER BY nome COLLATE NOCASE').all(),
     env.DB.prepare('SELECT template_codice, ambito, evento, attiva FROM email_regole').all()
   ]);
   const regole = rr.results || [];
@@ -402,7 +411,7 @@ async function vistaElenco(env, settings, url) {
     const attivo = t.stato === 'attivo';
     return `<div class="et-tpl ${attivo ? '' : 'spento'}">
       <div class="et-tpl-nome">${esc(t.nome)}</div>
-      <div>${t.tipo === 'sistema' ? '<span class="et-badge et-badge-sys">Sistema</span>' : '<span class="et-badge">Libero</span>'}<span class="et-badge ${attivo ? 'et-badge-ok' : 'et-badge-off'}">${attivo ? '● Attivo' : '○ Disattivato'}</span><span class="et-badge">v${t.versione || 1}</span></div>
+      <div>${t.tipo === 'sistema' ? '<span class="et-badge et-badge-sys">Sistema</span>' : '<span class="et-badge">Libero</span>'}<span class="et-badge ${attivo ? 'et-badge-ok' : 'et-badge-off'}">${attivo ? '● Attivo' : '○ Disattivato'}</span><span class="et-badge">v${t.versione || 1}</span>${badgePerChi(t.per_chi)}</div>
       <div class="et-tpl-ogg"><b>Oggetto:</b> ${esc(t.oggetto)}</div>
       <div class="et-muted">${esc(usoTesto)} · agg. ${esc(dataIt(t.aggiornato_il))}</div>
       <div class="et-azioni">
@@ -421,6 +430,7 @@ async function vistaElenco(env, settings, url) {
     <details class="et-tips"><summary>Come funziona</summary><ul>
       <li><b>Sistema</b>: template già pronti (ricevute, ammissione, tessere, password). Puoi cambiarne i testi e tornare all'originale in qualsiasi momento; non si eliminano.</li>
       <li><b>Liberi</b>: creati da te (es. conferma iscrizione a un laboratorio, invito a una cena). Si eliminano solo se non sono collegati a nessun modulo.</li>
+      <li>Ogni template dice <b>a chi arriva</b>: 📨 a chi compila / al socio, oppure 🗂 alla segreteria. In 5.1 ti vengono proposti solo i template adatti a quel destinatario.</li>
       <li>Un template <b>disattivato</b> non parte: nel registro l'invio compare come «saltata».</li>
       <li>Regola privacy: non mettere nome e cognome nell'oggetto (potrebbe trattarsi di un minore).</li></ul></details>
     ${gruppi.map(([cat, lista]) => `<h2 class="et-cat">${esc(CATEGORIE[cat])}</h2><div class="et-griglia">${lista.map(carta).join('')}</div>`).join('') || '<div class="et-card et-muted">Nessun template.</div>'}
@@ -432,6 +442,7 @@ async function vistaElenco(env, settings, url) {
         <label class="et-lab">Categoria<select class="et-input" name="categoria">${Object.entries(CATEGORIE).filter(([k]) => k !== 'sistema').map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
         <label class="et-lab">Parti da<select class="et-input" name="base"><option value="">Template vuoto</option>${opzioniBase}</select></label>
       </div>
+      <label class="et-lab">A chi arriva questa email<select class="et-input" name="per_chi">${Object.entries(PER_CHI).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
       <div class="et-chiudi-riga"><button type="button" class="et-btn" data-chiudi>Annulla</button><button class="et-btn et-btn-primary">Crea e apri</button></div>
     </form></div></div>
   <script>var __name = function (f) { return f; };(${clientElenco.toString()})();</script>`;
@@ -455,12 +466,13 @@ async function vistaEditor(env, settings, url, tpl) {
   const storico = rs.results || [];
   const uso = rr.results || [];
   const sistema = tpl.tipo === 'sistema';
-  const dati = { oggetto: tpl.oggetto, blocchi: tpl.blocchi, tipi: BLOCCHI_EMAIL, toni: TONI, variabili: VARIABILI_EMAIL };
+  const perChi = perChiValido(tpl.per_chi);
+  const dati = { oggetto: tpl.oggetto, blocchi: tpl.blocchi, tipi: BLOCCHI_EMAIL, toni: TONI, variabili: VARIABILI_EMAIL, perChi };
   return `${stili(c)}<div class="et-wrap">
     <div class="et-testa"><div>
       <a href="/admin?view=5-2" class="et-muted" style="text-decoration:none;">← Tutti i template</a>
       <h1 class="et-titolo" style="margin-top:.3rem;">✏️ ${esc(tpl.nome)}</h1>
-      <p class="et-sotto">${sistema ? '<span class="et-badge et-badge-sys">Sistema</span>' : '<span class="et-badge">Libero</span>'}<span class="et-badge">v${tpl.versione || 1}</span><span class="et-badge">${tpl.stato === 'attivo' ? '● Attivo' : '○ Disattivato'}</span> Ultima modifica ${esc(dataIt(tpl.aggiornato_il))}${tpl.aggiornato_da ? ' · ' + esc(tpl.aggiornato_da) : ''}</p>
+      <p class="et-sotto">${sistema ? '<span class="et-badge et-badge-sys">Sistema</span>' : '<span class="et-badge">Libero</span>'}<span class="et-badge">v${tpl.versione || 1}</span><span class="et-badge">${tpl.stato === 'attivo' ? '● Attivo' : '○ Disattivato'}</span>${badgePerChi(perChi)} Ultima modifica ${esc(dataIt(tpl.aggiornato_il))}${tpl.aggiornato_da ? ' · ' + esc(tpl.aggiornato_da) : ''}</p>
     </div>
     <div class="et-azioni">
       <span class="et-sporco" id="et-sporco">● Modifiche non salvate</span>
@@ -475,7 +487,8 @@ async function vistaEditor(env, settings, url, tpl) {
           <input type="hidden" name="blocchi_json" id="et-blocchi-json">
           <div class="et-card">
             ${sistema ? '' : `<div class="et-2col"><label class="et-lab">Nome (solo per te)<input class="et-input" name="nome" maxlength="100" value="${esc(tpl.nome)}"></label>
-            <label class="et-lab">Categoria<select class="et-input" name="categoria">${Object.entries(CATEGORIE).filter(([k]) => k !== 'sistema').map(([k, v]) => `<option value="${k}" ${tpl.categoria === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label></div>`}
+            <label class="et-lab">Categoria<select class="et-input" name="categoria">${Object.entries(CATEGORIE).filter(([k]) => k !== 'sistema').map(([k, v]) => `<option value="${k}" ${tpl.categoria === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label></div>
+            <label class="et-lab">A chi arriva questa email<select class="et-input" name="per_chi">${Object.entries(PER_CHI).map(([k, v]) => `<option value="${k}" ${perChi === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`}
             <label class="et-lab">Oggetto dell'email<input class="et-input" name="oggetto" id="et-oggetto" maxlength="180" required></label>
             <div class="et-muted" style="margin-bottom:.4rem;">Variabili: clicca per inserirle nel punto in cui si trova il cursore (oggetto o testo).</div>
             <div class="et-var" id="et-variabili"></div>
@@ -495,9 +508,9 @@ async function vistaEditor(env, settings, url, tpl) {
       </div>
       <div class="et-anteprima">
         <div class="et-dispositivi"><button type="button" class="et-btn et-btn-mini" data-larg="100%">🖥 Desktop</button><button type="button" class="et-btn et-btn-mini" data-larg="390px">📱 Mobile</button>
-        <label class="et-muted" style="display:flex;align-items:center;gap:.3rem;margin-left:auto;"><input type="checkbox" id="et-seg" checked> Vista segreteria</label></div>
+        <span class="et-muted" id="et-vista" style="margin-left:auto;align-self:center;"></span></div>
         <iframe id="et-frame" title="Anteprima email"></iframe>
-        <p class="et-muted">Anteprima con dati di esempio (Mario Rossi). Con «Vista segreteria» spenta vedi l'email come la riceve chi ha compilato: senza link al gestionale.</p>
+        <p class="et-muted">Anteprima con dati di esempio (Mario Rossi), come la riceve il destinatario di questo template. Le email a chi compila non mostrano mai il link al gestionale né i campi riservati.</p>
       </div>
     </div>
   </div>
@@ -594,12 +607,16 @@ function clientEditor() {
   function aggiornaAnteprima() {
     clearTimeout(timer);
     timer = setTimeout(function () {
-      fetch('/admin/email-template/anteprima', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oggetto: oggetto.value, blocchi: blocchi, perSegreteria: document.getElementById('et-seg').checked }) })
+      fetch('/admin/email-template/anteprima', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oggetto: oggetto.value, blocchi: blocchi, perSegreteria: perSegreteria() }) })
         .then(function (r) { return r.text(); }).then(function (h) { frame.srcdoc = h; })
         .catch(function () { frame.srcdoc = '<p style="font-family:sans-serif;padding:1rem;color:#b91c1c">Anteprima non disponibile.</p>'; });
     }, 350);
   }
-  document.getElementById('et-seg').addEventListener('change', aggiornaAnteprima);
+  var selPerChi = form.querySelector('select[name="per_chi"]');
+  function perSegreteria() { return (selPerChi ? selPerChi.value : dati.perChi) === 'segreteria'; }
+  function scriviVista() { document.getElementById('et-vista').textContent = perSegreteria() ? '🗂 Come la vede la segreteria' : '📨 Come la vede chi compila'; }
+  scriviVista();
+  if (selPerChi) selPerChi.addEventListener('change', function () { modificato = true; sporco.classList.add('on'); scriviVista(); aggiornaAnteprima(); });
   document.querySelectorAll('[data-larg]').forEach(function (b) { b.addEventListener('click', function () { frame.style.width = b.getAttribute('data-larg'); }); });
 
   form.addEventListener('submit', function (e) {

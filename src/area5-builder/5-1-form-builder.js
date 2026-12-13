@@ -1,4 +1,5 @@
 import { leggibileSu } from '../shared/aspetto-temi.js';
+import { EVENTI_EMAIL, DESTINATARI_EMAIL, EVENTI_DA_MODULO, EVENTI_VITA_ASSOCIATIVA, perChiDi, leggiRegole, salvaRegole, regoleDiRiserva, assicuraTabelleEmail } from '../shared/notifiche-email.js';
 // src/area5-builder/5-1-form-builder.js
 // Sezione 5.1 - Form Builder Dinamico: la "fabbrica dei moduli"
 // - Cartelle stile HUB (icona, colore, nome) create e gestite dalla pagina; ogni cartella si apre in un popup.
@@ -179,6 +180,21 @@ function esc(v) {
 }
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const txt = (v, max = 500) => String(v ?? '').replace(/\s+$/g, '').slice(0, max);
+const dataOra = (v) => { const x = String(v || '').trim(); return /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(x) ? x : ''; };
+
+// Impostazioni comuni a tutti i moduli: testi della pagina pubblica (scheda «Pagina pubblica») e indirizzi della segreteria
+function pulisciImpostazioni(impS = {}) {
+  const pg = impS.pagina || {};
+  return {
+    messaggioConferma: txt(impS.messaggioConferma, 1500), testoInvio: txt(impS.testoInvio, 60),
+    emailNotifica: txt(impS.emailNotifica, 300), ricevuta: impS.ricevuta === true,
+    pagina: {
+      titolo: txt(pg.titolo, 120), introduzione: txt(pg.introduzione, 3000), notaPiede: txt(pg.notaPiede, 1000),
+      apertura: dataOra(pg.apertura), chiusura: dataOra(pg.chiusura), testoChiuso: txt(pg.testoChiuso, 1000),
+      mostraLogo: pg.mostraLogo !== false
+    }
+  };
+}
 const pulisciChiave = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
 const pulisciValore = (v, n) => String(v || ('opzione_' + (n + 1))).toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 40);
 const dataIt = (v) => { const s = String(v || ''); return s.length >= 16 ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)} ${s.slice(11, 16)}` : (s.length >= 10 ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : s); };
@@ -327,8 +343,7 @@ function normalizzaSistema(slug, input) {
   if (primo > 0) passiFinali.unshift(passiFinali.splice(primo, 1)[0]);
   const ultimo = passiFinali.findIndex(p => p.id === 'consensi');
   if (ultimo > -1 && ultimo !== passiFinali.length - 1) passiFinali.push(passiFinali.splice(ultimo, 1)[0]);
-  const impS = (input && input.impostazioni) || {};
-  return { versioneSchema: 1, impostazioni: { emailNotifica: txt(impS.emailNotifica, 300), ricevuta: impS.ricevuta === true }, rimossi, passi: passiFinali };
+  return { versioneSchema: 1, impostazioni: pulisciImpostazioni((input && input.impostazioni) || {}), rimossi, passi: passiFinali };
 }
 
 function normalizzaLibero(input) {
@@ -355,12 +370,7 @@ function normalizzaLibero(input) {
     if (!passi.length) passi.push({ id: 'privacy', sistema: false, visibile: 'sempre', titolo: 'Privacy & Invio', descrizione: '', campi: [] });
     passi[passi.length - 1].campi.push(campoPrivacy());
   }
-  const imp = (input && input.impostazioni) || {};
-  return {
-    versioneSchema: 1,
-    impostazioni: { messaggioConferma: txt(imp.messaggioConferma, 1500), testoInvio: txt(imp.testoInvio, 60), emailNotifica: txt(imp.emailNotifica, 300), ricevuta: imp.ricevuta === true },
-    passi
-  };
+  return { versioneSchema: 1, impostazioni: pulisciImpostazioni((input && input.impostazioni) || {}), passi };
 }
 
 export function normalizzaSchema(slug, input, tipo) {
@@ -510,14 +520,44 @@ export async function handleFormBuilderPost(request, env, url, user = {}) {
         if (tipo === 'modello') stato = 'bozza';
       }
       await env.DB.prepare('UPDATE moduli_form SET titolo = ?, descrizione = ?, cartella_id = ?, tipo = ?, stato = ? WHERE slug = ?').bind(titolo, descrizione, cartellaId, tipo, stato, slug).run();
-      {
-        const vecchieImp = modulo.schema.impostazioni || {}; const imp = { messaggioConferma: modulo.tipo === 'sistema' ? (vecchieImp.messaggioConferma || '') : g('messaggio_conferma').slice(0, 1500), testoInvio: modulo.tipo === 'sistema' ? (vecchieImp.testoInvio || '') : g('testo_invio').slice(0, 60), emailNotifica: g('email_notifica').slice(0, 300), ricevuta: g('ricevuta') === '1' };
-        const vecchie = modulo.schema.impostazioni || {};
-        if (JSON.stringify(imp) !== JSON.stringify({ messaggioConferma: vecchie.messaggioConferma || '', testoInvio: vecchie.testoInvio || '', emailNotifica: vecchie.emailNotifica || '', ricevuta: vecchie.ricevuta === true })) {
-          await salvaVersione(env, modulo, normalizzaSchema(slug, { ...modulo.schema, impostazioni: imp }, tipo), chi);
-        }
-      }
       return vaiEditor(slug, 'dettagli_salvati');
+    }
+
+    // Scheda «Pagina pubblica»: testi e apertura della pagina /modulo/<codice> (o /iscrizione)
+    if (azione === 'pagina') {
+      if (!modulo) return vaiElenco('non_trovato');
+      const vecchie = pulisciImpostazioni(modulo.schema.impostazioni || {});
+      const nuove = pulisciImpostazioni({
+        ...vecchie, messaggioConferma: g('messaggio_conferma'), testoInvio: g('testo_invio'),
+        pagina: { titolo: g('p_titolo'), introduzione: g('p_introduzione'), notaPiede: g('p_nota'), apertura: g('p_apertura'), chiusura: g('p_chiusura'), testoChiuso: g('p_chiuso'), mostraLogo: g('p_logo') === '1' }
+      });
+      if (nuove.pagina.apertura && nuove.pagina.chiusura && nuove.pagina.chiusura <= nuove.pagina.apertura) return vaiEditor(slug, 'date_non_valide');
+      if (JSON.stringify(nuove) === JSON.stringify(vecchie)) return vaiEditor(slug, 'nessuna_modifica');
+      await salvaVersione(env, modulo, normalizzaSchema(slug, { ...modulo.schema, impostazioni: nuove }, modulo.tipo), chi);
+      return vaiEditor(slug, 'pagina_salvata');
+    }
+
+    // Scheda «Email automatiche»: quali template partono, per quale evento e verso chi (tabella email_regole)
+    if (azione === 'email') {
+      if (!modulo) return vaiElenco('non_trovato');
+      await assicuraTabelleEmail(env);
+      const rt = await env.DB.prepare('SELECT codice FROM email_template').all();
+      const esistenti = new Set((rt.results || []).map(t => t.codice));
+      let ricevuta = false;
+      for (const [evento, ambito, def] of eventiDelModulo(modulo)) {
+        const righe = def.destinatari.map(dest => {
+          const k = `r_${evento}_${dest}_`;
+          return { destinatario: dest, attiva: g(k + 'attiva') === '1', template_codice: esistenti.has(g(k + 'tpl')) ? g(k + 'tpl') : '', indirizzi: g(k + 'ind') };
+        }).filter(r => r.template_codice);
+        if (evento === 'invio_ricevuto') ricevuta = righe.some(r => r.destinatario === 'compilante' && r.attiva);
+        await salvaRegole(env, ambito, evento, righe);
+      }
+      const vecchie = pulisciImpostazioni(modulo.schema.impostazioni || {});
+      const nuove = { ...vecchie, emailNotifica: txt(g('email_notifica'), 300), ricevuta };
+      if (JSON.stringify(nuove) !== JSON.stringify(vecchie)) {
+        await salvaVersione(env, modulo, normalizzaSchema(slug, { ...modulo.schema, impostazioni: nuove }, modulo.tipo), chi);
+      }
+      return vaiEditor(slug, 'email_salvate');
     }
 
     if (azione === 'crea' || azione === 'duplica') {
@@ -625,6 +665,10 @@ const MESSAGGI = {
   salvato: ['ok', '✓ Modulo salvato: la nuova versione è già attiva sulla pagina pubblica.'],
   ripristinato: ['ok', '✓ Versione ripristinata correttamente.'],
   dettagli_salvati: ['ok', '✓ Dettagli del modulo aggiornati.'],
+  pagina_salvata: ['ok', '✓ Pagina pubblica aggiornata: i nuovi testi sono già online.'],
+  email_salvate: ['ok', '✓ Email automatiche salvate: da ora partono con queste regole.'],
+  nessuna_modifica: ['ok', 'Nessuna modifica da salvare.'],
+  date_non_valide: ['err', 'La chiusura deve essere successiva all\'apertura: nessuna modifica salvata.'],
   creato: ['ok', '✓ Modulo creato in bozza: personalizzalo, salvalo e poi pubblicalo dalla sua cartella.'],
   duplicato: ['ok', '✓ Copia creata in bozza.'],
   stato_pubblicato: ['ok', '✓ Modulo pubblicato: ora è raggiungibile dal suo link.'],
@@ -1026,6 +1070,51 @@ function clientElenco() {
 }
 
 // ------------------------------ EDITOR (builder) ------------------------------
+// Eventi mostrati nella scheda «Email automatiche»: [evento, ambito con cui si salvano le regole, definizione]
+function eventiDelModulo(modulo) {
+  const lista = Object.entries(EVENTI_DA_MODULO).map(([ev, d]) => [ev, modulo.slug, d]);
+  if (modulo.slug === 'iscrizione') Object.entries(EVENTI_VITA_ASSOCIATIVA).forEach(([ev, d]) => lista.push([ev, 'sistema', d]));
+  return lista;
+}
+
+// Regole attuali (o quelle che il motore userebbe in loro assenza) per disegnare la scheda
+async function regoleScheda(env, modulo) {
+  const imp = modulo.schema.impostazioni || {};
+  const out = [];
+  for (const [evento, ambito, def] of eventiDelModulo(modulo)) {
+    const salvate = await leggiRegole(env, ambito, evento);
+    const riserva = salvate ? [] : regoleDiRiserva(evento, ambito, imp);
+    const righe = def.destinatari.map(dest => {
+      const r = (salvate || riserva).find(x => x.destinatario === dest);
+      const tplDef = def.template || (dest === 'compilante' ? (modulo.slug === 'iscrizione' ? 'ricevuta-domanda-socio' : 'ricevuta-generica') : 'avviso-segreteria-generico');
+      return { destinatario: dest, attiva: r ? (salvate ? r.attiva === 1 : true) : false, template_codice: r ? r.template_codice : tplDef, indirizzi: r ? (r.indirizzi || '') : '' };
+    });
+    out.push({ evento, ambito, righe, salvate: !!salvate });
+  }
+  return out;
+}
+
+function htmlSchedaEmail(modulo, eventi, templates, imp) {
+  const etichetta = (ev, dest) => dest === 'compilante' && ev !== 'invio_ricevuto' ? 'Il socio (per i minori: il genitore/tutore)' : DESTINATARI_EMAIL[dest];
+  const opzioni = (dest, scelto) => templates
+    .filter(t => (t.per_chi === 'segreteria' ? 'segreteria' : 'pubblico') === perChiDi(dest) || t.codice === scelto)
+    .map(t => `<option value="${esc(t.codice)}"${t.codice === scelto ? ' selected' : ''}>${esc(t.nome)}${t.stato === 'attivo' ? '' : ' (disattivato)'}</option>`).join('');
+  return eventi.map(e => `
+    <fieldset class="fb-card" style="margin-bottom:0.8rem;">
+      <legend class="fb-passo-titolo" style="padding:0 0.3rem;">${esc((EVENTI_EMAIL[e.evento] || {}).nome || e.evento)}</legend>
+      <p class="fb-muted" style="margin:0 0 0.6rem;">${esc((EVENTI_EMAIL[e.evento] || {}).descrizione || '')}${e.salvate ? '' : ' <b>Non ancora configurato:</b> vedi le impostazioni che il gestionale usa adesso.'}</p>
+      ${e.righe.map(r => {
+        const k = `r_${e.evento}_${r.destinatario}_`;
+        return `<div style="display:grid;grid-template-columns:minmax(150px,1fr) minmax(180px,1.4fr);gap:0.4rem 0.8rem;align-items:center;margin-bottom:0.6rem;">
+          <label style="display:flex;gap:0.45rem;align-items:center;font-weight:600;"><input type="checkbox" name="${k}attiva" value="1"${r.attiva ? ' checked' : ''}> ${esc(etichetta(e.evento, r.destinatario))}</label>
+          <label class="fb-lab" style="margin:0;"><span class="sr-only">Template per ${esc(etichetta(e.evento, r.destinatario))}</span><select class="fb-input" name="${k}tpl">${opzioni(r.destinatario, r.template_codice)}</select></label>
+          ${r.destinatario === 'indirizzi' ? `<label class="fb-lab" style="grid-column:1 / -1;margin:0;">Indirizzi (separati da virgola)<input class="fb-input" name="${k}ind" maxlength="300" value="${esc(r.indirizzi)}" placeholder="presidente@…, tesoriere@…"></label>` : ''}
+          ${r.destinatario === 'segreteria' ? `<label class="fb-lab" style="grid-column:1 / -1;margin:0;">Indirizzi della segreteria per questo modulo (se vuoto uso l'email di contatto dell'APS)<input class="fb-input" name="email_notifica" maxlength="300" value="${esc(imp.emailNotifica || '')}" placeholder="segreteria@cervelliinaffitto-aps.it"></label>` : ''}
+        </div>`;
+      }).join('')}
+    </fieldset>`).join('');
+}
+
 async function vistaEditor(env, settings, url, modulo) {
   const colore = settings.colore_area_5 || '#6B21A8';
   const accento = settings.colore_primario || '#D98295';
@@ -1040,6 +1129,13 @@ async function vistaEditor(env, settings, url, modulo) {
   const cartelle = rc.results || [];
   const link = linkPubblico(modulo);
   const imp = modulo.schema.impostazioni || {};
+  const pg = imp.pagina || {};
+  let eventiEmail = [], templatesEmail = [];
+  try {
+    await assicuraTabelleEmail(env);
+    eventiEmail = await regoleScheda(env, modulo);
+    templatesEmail = (await env.DB.prepare('SELECT codice, nome, stato, per_chi FROM email_template ORDER BY nome COLLATE NOCASE').all()).results || [];
+  } catch (err) { console.error('Scheda email automatiche non disponibile:', err); }
   const datiJson = JSON.stringify({
     schema: modulo.schema, tipi: TIPI_CAMPO, visibilita: sistema ? VISIBILITA_SISTEMA : VISIBILITA_LIBERA,
     sistema, nomeAps: settings.nome_aps || 'la nostra APS', testoInvio: imp.testoInvio || '',
@@ -1104,6 +1200,7 @@ async function vistaEditor(env, settings, url, modulo) {
       <div class="fb-azioni">
         <span class="fb-modifiche" id="fb-modifiche">⚠️ Modifiche non salvate</span>
         <button type="button" class="fb-btn" id="fb-apri-dettagli">⚙️ Dettagli</button>
+        ${link ? '<button type="button" class="fb-btn" id="fb-apri-pagina">🌐 Pagina pubblica</button><button type="button" class="fb-btn" id="fb-apri-email">📧 Email automatiche</button>' : ''}
         <button type="button" class="fb-btn" id="fb-apri-storico">🕘 Versioni (${storico.length})</button>
         <button type="button" class="fb-btn" id="fb-nuovo-passo">＋ Nuova sezione</button>
         <button type="button" class="fb-btn fb-btn-primary" id="fb-salva">💾 Salva modulo</button>
@@ -1159,16 +1256,51 @@ async function vistaEditor(env, settings, url, modulo) {
       <input type="hidden" name="slug" value="${esc(slug)}">
       <label class="fb-lab">Nome del modulo *<input class="fb-input" name="titolo" required maxlength="120" value="${esc(modulo.titolo)}"></label>
       <label class="fb-lab">Descrizione interna<input class="fb-input" name="descrizione" maxlength="500" value="${esc(modulo.descrizione || '')}"></label>
-      <label class="fb-lab">📧 Avvisami via email a ogni nuovo invio (più indirizzi separati da virgola; se vuoto uso l'email di contatto dell'APS)<input class="fb-input" name="email_notifica" maxlength="300" value="${esc(imp.emailNotifica || '')}" placeholder="segreteria@cervelliinaffitto-aps.it"></label>
-      <label class="fb-lab" style="flex-direction:row;align-items:center;gap:0.5rem;"><input type="checkbox" name="ricevuta" value="1"${imp.ricevuta ? ' checked' : ''}> Invia una ricevuta automatica a chi compila (se ha indicato un'email)</label>
       ${sistema ? '' : `
       <label class="fb-lab">Cartella<select class="fb-input" name="cartella_id">${cartelle.map(c => `<option value="${c.id}"${c.id === modulo.cartella_id ? ' selected' : ''}>${esc(c.icona || '📁')} ${esc(c.nome)}</option>`).join('')}</select></label>
-      <label class="fb-lab">Messaggio di ringraziamento dopo l'invio<textarea class="fb-input" name="messaggio_conferma" rows="3" maxlength="1500" placeholder="Grazie! La tua richiesta è stata ricevuta da {nome_aps}.">${esc(imp.messaggioConferma || '')}</textarea></label>
-      <label class="fb-lab">Testo del pulsante di invio<input class="fb-input" name="testo_invio" maxlength="60" value="${esc(imp.testoInvio || '')}" placeholder="Invia richiesta"></label>
       <p class="fb-muted" style="margin:0;">Indirizzo pubblico: <b>${esc(link || '—')}</b> (non cambia rinominando il modulo, così i link già condivisi restano validi).</p>`}
+      <p class="fb-muted" style="margin:0.6rem 0 0;">I testi della pagina pubblica e le email si impostano dai pulsanti 🌐 <b>Pagina pubblica</b> e 📧 <b>Email automatiche</b>.</p>
       <div class="fb-chiudi-riga">
         <button type="button" class="fb-btn" data-chiudi="fb-modal-dettagli">Annulla</button>
         <button type="submit" class="fb-btn fb-btn-primary">💾 Salva dettagli</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Pagina pubblica -->
+  <div class="fb-modal" id="fb-modal-pagina">
+    <form class="fb-box" method="POST" action="/admin/form-builder/pagina" style="max-width:720px;">
+      <h3>🌐 Pagina pubblica</h3>
+      <p class="fb-muted" style="margin-top:0;">Testi che vede chi apre ${esc(link || 'il modulo')}. Logo e colori arrivano da 6.2. Scrivi <code>{nome_aps}</code> per il nome dell'associazione.</p>
+      <input type="hidden" name="slug" value="${esc(slug)}">
+      <label class="fb-lab">Titolo sotto il nome dell'associazione<input class="fb-input" name="p_titolo" maxlength="120" value="${esc(pg.titolo || '')}" placeholder="${esc(sistema ? 'Domanda di ammissione a socio' : modulo.titolo)}"></label>
+      <label class="fb-lab">Introduzione (compare sopra il modulo; facoltativa)<textarea class="fb-input" name="p_introduzione" rows="3" maxlength="3000">${esc(pg.introduzione || '')}</textarea></label>
+      <label class="fb-lab">Testo del pulsante di invio<input class="fb-input" name="testo_invio" maxlength="60" value="${esc(imp.testoInvio || '')}" placeholder="${sistema ? 'Invia Domanda Ufficiale' : 'Invia richiesta'}"></label>
+      <label class="fb-lab">Messaggio dopo l'invio${sistema ? ' (se vuoto: messaggio standard con nome ed email di chi ha compilato)' : ''}<textarea class="fb-input" name="messaggio_conferma" rows="3" maxlength="1500" placeholder="Grazie! La tua richiesta è stata ricevuta da {nome_aps}: ti contatteremo ai recapiti indicati.">${esc(imp.messaggioConferma || '')}</textarea></label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 0.8rem;">
+        <label class="fb-lab">Aperto dal (facoltativo)<input class="fb-input" type="datetime-local" name="p_apertura" value="${esc(pg.apertura || '')}"></label>
+        <label class="fb-lab">Chiuso dal (facoltativo)<input class="fb-input" type="datetime-local" name="p_chiusura" value="${esc(pg.chiusura || '')}"></label>
+      </div>
+      <label class="fb-lab">Messaggio quando il modulo è chiuso<textarea class="fb-input" name="p_chiuso" rows="2" maxlength="1000" placeholder="Le iscrizioni sono chiuse. Per informazioni scrivi a {nome_aps}.">${esc(pg.testoChiuso || '')}</textarea></label>
+      <label class="fb-lab">Nota a piè di pagina (es. informativa breve; facoltativa)<textarea class="fb-input" name="p_nota" rows="2" maxlength="1000">${esc(pg.notaPiede || '')}</textarea></label>
+      <label class="fb-lab" style="flex-direction:row;align-items:center;gap:0.5rem;"><input type="checkbox" name="p_logo" value="1"${pg.mostraLogo === false ? '' : ' checked'}> Mostra il logo dell'associazione</label>
+      <div class="fb-chiudi-riga">
+        <button type="button" class="fb-btn" data-chiudi="fb-modal-pagina">Annulla</button>
+        <button type="submit" class="fb-btn fb-btn-primary">💾 Salva pagina</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Email automatiche -->
+  <div class="fb-modal" id="fb-modal-email">
+    <form class="fb-box" method="POST" action="/admin/form-builder/email" style="max-width:760px;">
+      <h3>📧 Email automatiche</h3>
+      <p class="fb-muted" style="margin-top:0;">Scegli quali email partono e verso chi. Il testo di ogni email si scrive in <a href="/admin?view=5-2" style="color:inherit;">5.2 Template Email</a>: qui compaiono solo i template adatti al destinatario.</p>
+      <input type="hidden" name="slug" value="${esc(slug)}">
+      ${eventiEmail.length ? htmlSchedaEmail(modulo, eventiEmail, templatesEmail, imp) : '<div class="fb-avviso err">Impostazioni email non disponibili in questo momento.</div>'}
+      <div class="fb-chiudi-riga">
+        <button type="button" class="fb-btn" data-chiudi="fb-modal-email">Annulla</button>
+        ${eventiEmail.length ? '<button type="submit" class="fb-btn fb-btn-primary">💾 Salva email</button>' : ''}
       </div>
     </form>
   </div>
@@ -1488,6 +1620,14 @@ function clientEditor() {
     $('fb-modal-dettagli').classList.add('aperto');
   });
   document.querySelector('#fb-modal-dettagli form').addEventListener('submit', function () { sporco = false; });
+  ['pagina', 'email'].forEach(function (k) {
+    var b = $('fb-apri-' + k); if (!b) return;
+    b.addEventListener('click', function () {
+      if (sporco && !confirm('Hai modifiche non salvate nel modulo: salvando questa scheda andranno perse. Continuare?')) return;
+      $('fb-modal-' + k).classList.add('aperto');
+    });
+    document.querySelector('#fb-modal-' + k + ' form').addEventListener('submit', function () { sporco = false; });
+  });
   $('fb-salva').addEventListener('click', function () {
     sporco = false;
     $('fb-schema-json').value = JSON.stringify(S);

@@ -1,3 +1,4 @@
+import { emailEventoSocio } from '../shared/notifiche-email.js';
 import { leggibileSu } from '../shared/aspetto-temi.js';
 // src/area1-soci/1-5-tessere-quote.js
 // Sezione 1.5 - Tessere APS, Quote Sociali & UILT
@@ -102,7 +103,7 @@ export async function loadTessereQuoteView(env, settings = {}, url) {
   return renderTessereQuoteView(soci, quote, settings, anno, errore || msg);
 }
 
-export async function handleTessereQuotePost(request, env, url) {
+export async function handleTessereQuotePost(request, env, url, leggiImpostazioni = async () => ({})) {
   const f = await request.formData();
   const g = (k) => (f.get(k) || '').toString().trim();
   const anno = parseInt(g('anno'), 10) || new Date().getFullYear();
@@ -115,11 +116,14 @@ export async function handleTessereQuotePost(request, env, url) {
     if (url.pathname === '/admin/quote/salva') {
       const importo = parseFloat(g('importo').replace(',', '.'));
       if (isNaN(importo)) return back('importo_mancante');
+            // Rinnovo = quota nuova per quell'anno; correggere una quota già registrata non rimanda l'email
+      const giaRegistrata = await env.DB.prepare('SELECT 1 AS x FROM quote_sociali WHERE socio_id = ? AND anno = ?').bind(socioId, anno).first();
       await salvaQuota(env, {
         socio_id: socioId, anno, categoria: g('categoria') || null, importo, metodo: g('metodo') || null,
         data_versamento: g('data_versamento') || oggiIso(), numero_ricevuta: g('numero_ricevuta') || null,
         tessera_uilt: g('tessera_uilt') || null, note: g('note') || null
       });
+            if (!giaRegistrata) await emailEventoSocio(env, await leggiImpostazioni(), 'tessera_rinnovata', socioId, { anno, quota: importo, metodo: g('metodo') });
       return back('salvato_ok');
     }
 

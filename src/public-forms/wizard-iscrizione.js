@@ -5,7 +5,7 @@
 // I campi aggiunti dal Form Builder vengono salvati nel registro risposte e riportati nelle note interne del socio.
 import { salvaConsensiDaWizard } from '../area1-soci/1-4-registro-minori.js';
 import { caricaSchemaModulo } from '../area5-builder/5-1-form-builder.js';
-import { esc, paginaMessaggio, renderFormSchema, leggiRisposte, riassuntoRisposte } from './modulo-pubblico.js';
+import { esc, conNomeAps, paginaMessaggio, renderFormSchema, leggiRisposte, riassuntoRisposte, opzioniPagina, moduloChiuso } from './modulo-pubblico.js';
 import { notificaInvio } from '../shared/notifiche-email.js';
 
 const SOTTOTITOLO = 'Domanda di ammissione a socio';
@@ -23,10 +23,11 @@ function etaDa(dataIso) {
 
 export async function renderWizardIscrizione(env, settings = {}) {
   const { schema } = await caricaSchemaModulo(env, 'iscrizione');
-  return renderFormSchema(schema, settings, {
-    action: '/iscrizione', sottotitolo: SOTTOTITOLO, titoloPagina: 'Iscrizione',
-    testoInvio: 'Invia Domanda Ufficiale'
-  });
+  const imp = schema.impostazioni || {};
+  const op = opzioniPagina(imp, { settings, sottotitolo: SOTTOTITOLO, testoInvio: 'Invia Domanda Ufficiale' });
+  const chiuso = moduloChiuso(settings, imp, op);
+  if (chiuso) return chiuso;
+  return renderFormSchema(schema, settings, { ...op, action: '/iscrizione', titoloPagina: 'Iscrizione' });
 }
 
 // Inserimento "a prova di schema": scrive solo nelle colonne che esistono davvero nella tabella D1.
@@ -67,6 +68,10 @@ export async function handleIscrizionePost(request, env, settings = {}) {
     }
     const minorenne = g('percorso') === 'minorenne';
     const { schema } = await caricaSchemaModulo(env, 'iscrizione');
+    const imp = schema.impostazioni || {};
+    const op = opzioniPagina(imp, { settings, sottotitolo: SOTTOTITOLO });
+    const chiuso = moduloChiuso(settings, imp, op);
+    if (chiuso) return chiuso;
     const percorso = minorenne ? 'minorenne' : 'maggiorenne';
     const controllo = leggiRisposte(schema, f, percorso, false); // tutte le regole "obbligatorio" decise nel Form Builder
     const extra = leggiRisposte(schema, f, percorso, true);      // solo i campi aggiunti dal Form Builder
@@ -149,7 +154,8 @@ export async function handleIscrizionePost(request, env, settings = {}) {
     const testo = giaPresente
       ? `Risulta già una domanda o un socio con il codice fiscale di ${chi}. Abbiamo aggiornato i consensi e registrato la nuova richiesta: il Consiglio Direttivo ti contatterà se servono chiarimenti.`
       : `La domanda di ammissione a socio per ${chi} è stata ricevuta e sarà esaminata dal Consiglio Direttivo di ${esc(settings.nome_aps || 'Cervelli in Affitto APS')}. Dopo la delibera ti contatteremo ai recapiti indicati (<strong>${esc(email)}</strong>).`;
-    return paginaMessaggio(settings, 'Domanda inviata con successo!', '✓', '#22c55e', testo);
+    const testoFinale = imp.messaggioConferma && !giaPresente ? esc(conNomeAps(imp.messaggioConferma, settings)).replace(/\n/g, '<br>') : testo;
+    return paginaMessaggio(settings, 'Domanda inviata con successo!', '✓', '#22c55e', testoFinale, 200, { sottotitolo: op.sottotitolo, senzaLogo: op.senzaLogo });
   } catch (err) {
     console.error('Errore iscrizione pubblica:', err);
     return paginaMessaggio(settings, 'Si è verificato un problema', '⚠️', '#ef4444',

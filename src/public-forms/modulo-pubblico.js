@@ -75,9 +75,9 @@ export function testaPagina(titolo, settings) {
 </head>`;
 }
 
-export function intestazione(settings, sottotitolo) {
+export function intestazione(settings, sottotitolo, opz = {}) {
   const S = applicaTema(settings, 'scuro'), C = applicaTema(settings, 'chiaro');
-  const logo = `<img class="logo logo-scuro" src="${esc(S.logo_tema_url)}" alt="" style="height:${S.logo_moduli_h}px;"><img class="logo logo-chiaro" src="${esc(C.logo_tema_url)}" alt="" style="height:${C.logo_moduli_h}px;">`;
+  const logo = opz.senzaLogo ? '' : `<img class="logo logo-scuro" src="${esc(S.logo_tema_url)}" alt="" style="height:${S.logo_moduli_h}px;"><img class="logo logo-chiaro" src="${esc(C.logo_tema_url)}" alt="" style="height:${C.logo_moduli_h}px;">`;
   return `
   ${linkSaltaContenuto('#contenuto')}
   <header>
@@ -100,7 +100,7 @@ export function paginaMessaggio(settings, titolo, icona, colore, testoHtml, stat
   const etichetta = opz.etichettaLink || (status === 200 ? 'Torna alla Pagina Principale' : '← Torna al modulo');
   return new Response(`${testaPagina(titolo, settings)}
 <body>
-  ${intestazione(settings, opz.sottotitolo || 'Modulo Ufficiale Iscrizione Socio & Laboratori')}
+  ${intestazione(settings, opz.sottotitolo || 'Modulo Ufficiale Iscrizione Socio & Laboratori', opz)}
   <main id="contenuto" tabindex="-1">
     <div class="card" style="text-align:center;">
       <div style="font-size:3rem;color:${colore};margin-bottom:.75rem;">${icona}</div>
@@ -208,9 +208,10 @@ export function renderFormSchema(schema, settings, opz = {}) {
     .ultimo .btn-next { display: none; } .ultimo .btn-submit { display: inline-block; }
     .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
   </style>
-  ${intestazione(settings, opz.sottotitolo || '')}
+  ${intestazione(settings, opz.sottotitolo || '', opz)}
   <main id="contenuto" tabindex="-1">
     <div class="card">
+      ${opz.introduzione ? `<p class="desc intro">${esc(conNomeAps(opz.introduzione, settings)).replace(/\n/g, '<br>')}</p>` : ''}
       <div class="step-indicator" id="dots" aria-hidden="true"></div>
       <p class="sr-only" aria-live="polite" id="annuncioPasso"></p>
       <p class="nota-obbl">I campi contrassegnati con <span aria-hidden="true">*</span><span class="sr-only">asterisco</span> sono obbligatori.</p>
@@ -219,6 +220,7 @@ export function renderFormSchema(schema, settings, opz = {}) {
         <div class="hp" aria-hidden="true"><label>Lascia vuoto<input type="text" name="sito_web" tabindex="-1" autocomplete="off"></label></div>
         ${panes}
       </form>
+      ${opz.notaPiede ? `<p class="desc" style="margin:1.5rem 0 0;font-size:.85rem;">${esc(conNomeAps(opz.notaPiede, settings)).replace(/\n/g, '<br>')}</p>` : ''}
     </div>
   </main>
   ${piede(settings)}
@@ -385,6 +387,34 @@ export function riassuntoRisposte(schema, dati) {
 // ---------------------------------------------------------------------------
 // /modulo/<codice>
 // ---------------------------------------------------------------------------
+// Testi della scheda «Pagina pubblica» di 5.1 (impostazioni.pagina), con i valori standard se non compilati
+export function opzioniPagina(imp = {}, standard = {}) {
+  const pg = imp.pagina || {};
+  return {
+    sottotitolo: pg.titolo ? conNomeAps(pg.titolo, standard.settings || {}) : (standard.sottotitolo || ''), introduzione: pg.introduzione || '', notaPiede: pg.notaPiede || '',
+    senzaLogo: pg.mostraLogo === false, testoInvio: imp.testoInvio || standard.testoInvio || 'Invia richiesta'
+  };
+}
+
+// Date di apertura/chiusura: scritte in ora italiana (campo datetime-local di 5.1)
+const oraRoma = () => new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Rome' }).replace(' ', 'T').slice(0, 16);
+const dataLeggibile = (s) => { const [d, h] = String(s).split('T'); const [y, m, g] = d.split('-'); return `${g}/${m}/${y}${h ? ' alle ' + h : ''}`; };
+export function moduloChiuso(settings, imp = {}, opzPagina = {}) {
+  const pg = imp.pagina || {};
+  const ora = oraRoma();
+  const apertura = pg.apertura ? (pg.apertura.length === 10 ? pg.apertura + 'T00:00' : pg.apertura) : '';
+  const chiusura = pg.chiusura ? (pg.chiusura.length === 10 ? pg.chiusura + 'T00:00' : pg.chiusura) : '';
+  const opz = { senzaLink: true, sottotitolo: opzPagina.sottotitolo, senzaLogo: opzPagina.senzaLogo };
+  if (apertura && ora < apertura) {
+    return paginaMessaggio(settings, 'Modulo non ancora aperto', '🕘', 'var(--muted)', esc(`Questo modulo sarà disponibile dal ${dataLeggibile(pg.apertura)}.`), 200, opz);
+  }
+  if (chiusura && ora >= chiusura) {
+    return paginaMessaggio(settings, 'Modulo chiuso', '🔒', 'var(--muted)',
+      esc(conNomeAps(pg.testoChiuso || 'Questo modulo è chiuso e non accetta più risposte. Per informazioni contatta {nome_aps}.', settings)) + (settings.email_contatto ? ` (<strong>${esc(settings.email_contatto)}</strong>)` : ''), 200, opz);
+  }
+  return null;
+}
+
 function nonDisponibile(settings) {
   return paginaMessaggio(settings, 'Modulo non disponibile', '🎭', '#a1a1aa',
     'Questo modulo non è attivo in questo momento. Se pensi sia un errore, contatta l\'associazione' + (settings.email_contatto ? ` a <strong>${esc(settings.email_contatto)}</strong>` : '') + '.', 404, { senzaLink: true, sottotitolo: 'Moduli online' });
@@ -394,8 +424,11 @@ export async function renderModuloPubblico(env, slug, settings = {}) {
   const m = await caricaModulo(env, slug);
   if (!m || m.tipo !== 'libero' || m.stato !== 'pubblicato') return nonDisponibile(settings);
   const imp = m.schema.impostazioni || {};
+  const op = opzioniPagina(imp, { settings, sottotitolo: m.titolo });
+  const chiuso = moduloChiuso(settings, imp, op);
+  if (chiuso) return chiuso;
   return new Response(renderFormSchema(m.schema, settings, {
-    action: '/modulo/' + m.slug, sottotitolo: m.titolo, titoloPagina: m.titolo, testoInvio: imp.testoInvio || 'Invia richiesta'
+    ...op, action: '/modulo/' + m.slug, titoloPagina: op.sottotitolo || m.titolo
   }), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
@@ -406,12 +439,15 @@ export async function handleModuloPubblicoPost(request, env, slug, settings = {}
     if (!m || m.tipo !== 'libero' || m.stato !== 'pubblicato') return nonDisponibile(settings);
     const f = await request.formData();
     const imp = m.schema.impostazioni || {};
+    const op = opzioniPagina(imp, { settings, sottotitolo: m.titolo });
+    const chiuso = moduloChiuso(settings, imp, op);
+    if (chiuso) return chiuso;
     const grazie = () => paginaMessaggio(settings, 'Richiesta inviata!', '✓', '#16a34a',
-      esc(conNomeAps(imp.messaggioConferma || 'Grazie! La tua richiesta è stata ricevuta da {nome_aps}: ti contatteremo ai recapiti indicati.', settings)), 200, { senzaLink: true, sottotitolo: m.titolo });
+      esc(conNomeAps(imp.messaggioConferma || 'Grazie! La tua richiesta è stata ricevuta da {nome_aps}: ti contatteremo ai recapiti indicati.', settings)).replace(/\n/g, '<br>'), 200, { senzaLink: true, sottotitolo: op.sottotitolo, senzaLogo: op.senzaLogo });
     if ((f.get('sito_web') || '').toString()) return grazie(); // campo trappola compilato solo dai bot
     const { dati, errori } = leggiRisposte(m.schema, f, null);
     if (errori.length) {
-      return paginaMessaggio(settings, 'Richiesta non inviata', '⚠️', '#f59e0b', `Controlla questi punti e riprova:<br><strong>${errori.map(esc).join('<br>')}</strong>`, 400, { ...opzErr, sottotitolo: m.titolo });
+      return paginaMessaggio(settings, 'Richiesta non inviata', '⚠️', '#f59e0b', `Controlla questi punti e riprova:<br><strong>${errori.map(esc).join('<br>')}</strong>`, 400, { ...opzErr, sottotitolo: op.sottotitolo, senzaLogo: op.senzaLogo });
     }
     const nominativo = [dati.nome, dati.cognome].filter(Boolean).join(' ').slice(0, 120) || null;
     const campoEmail = etichetteCampi(m.schema).find(c => c.tipo === 'email' && dati[c.chiave]);

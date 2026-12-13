@@ -13,6 +13,7 @@ import { loadTessereQuoteView, handleTessereQuotePost, registraQuotaDaDelibera }
 import { temaChiaroCss } from './shared/tema-chiaro.js';
 import { renderAspettoBrandView } from './area6-sistema/6-2-aspetto-brand.js';
 import { renderWizardIscrizione, handleIscrizionePost } from './public-forms/wizard-iscrizione.js';
+import { emailEventoSocio } from './shared/notifiche-email.js';
 import { gestisciResetPassword } from './shared/reset-password.js';
 import { loadFormBuilderView, handleFormBuilderPost } from './area5-builder/5-1-form-builder.js';
 import { renderModuloPubblico, handleModuloPubblicoPost } from './public-forms/modulo-pubblico.js';
@@ -546,6 +547,12 @@ export default {
             console.warn("Avviso incremento progressivo tessera:", eInc);
           }
 
+          // Email «Ammissione approvata» (solo se attivata in 5.1 → Email automatiche); non blocca mai la delibera
+          await emailEventoSocio(env, await caricaImpostazioni(env), 'domanda_approvata', socioId, {
+            numero_tessera: numeroTessera, data_delibera: dataDelibera,
+            quota: formData.get('quota_versata'), metodo: formData.get('metodo_pagamento')
+          });
+
           return Response.redirect(`${url.origin}/admin?view=1-1&msg=approvazione_ok`, 302);
         } catch (err) {
           console.error("Errore approvazione delibera socio:", err);
@@ -675,7 +682,7 @@ export default {
       if (url.pathname.startsWith('/admin/quote/') && request.method === 'POST') {
         const user = await getAdminUserFromSession(request, env);
         if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
-        return handleTessereQuotePost(request, env, url);
+        return handleTessereQuotePost(request, env, url, () => caricaImpostazioni(env));
       }
 
       // Registro Minori, Tutori & Consensi POST (Sezione 1.4)
