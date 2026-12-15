@@ -6,6 +6,7 @@
 
 import { ARCHIVIO_ICONE, CATEGORIE_ICONE, getIconSvg } from "../shared/archivio-icone.js";
 import { cardTemiLoghi } from "../shared/aspetto-temi.js";
+import { cardFont } from "../shared/font-media.js";
 
 export function renderAspettoBrandView(settings = {}, messaggi = {}) {
   const s = settings || {};
@@ -384,6 +385,9 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
 
       <!-- BLOCCO 2: TEMI, LOGHI E LEGGIBILITÀ (shared/aspetto-temi.js) -->
       ${cardTemiLoghi(s)}
+
+      <!-- BLOCCO 2-bis: CARATTERI (FONT) (shared/font-media.js) -->
+      ${cardFont(s)}
 
       <!-- BLOCCO 3: LE 5 MACRO-AREE GESTIONALI -->
       <div class="brand-card">
