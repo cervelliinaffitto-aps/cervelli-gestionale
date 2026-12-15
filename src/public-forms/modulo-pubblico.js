@@ -3,6 +3,7 @@
 // - Grafica condivisa (stessa del wizard di iscrizione, tema chiaro/scuro senza D1)
 // - renderFormSchema: disegna qualsiasi modulo a passi partendo dal suo schema
 // - /modulo/<codice>: moduli liberi pubblicati, risposte salvate in moduli_risposte
+import { conDocumenti, linkDocumento, registraConsensi } from '../area6-sistema/6-6-dati-legali.js';
 import { caricaModulo, etichetteCampi, valoreLeggibile } from '../area5-builder/5-1-form-builder.js';
 import { notificaInvio } from '../shared/notifiche-email.js';
 import { applicaTema, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, scriptCambiaTemaPubblico } from '../shared/aspetto-temi.js';
@@ -90,7 +91,7 @@ export function intestazione(settings, sottotitolo, opz = {}) {
 
 export function piede(settings) {
   return `
-  <footer>&copy; ${new Date().getFullYear()} ${esc(settings.nome_aps || 'Cervelli in Affitto APS')} &bull; Affiliata UILT${settings.email_contatto ? ` &bull; ${esc(settings.email_contatto)}` : ''}<br><a href="/accessibilita">Dichiarazione di accessibilità</a></footer>
+  <footer>&copy; ${new Date().getFullYear()} ${esc(settings.nome_aps || 'Cervelli in Affitto APS')} &bull; Affiliata UILT${settings.email_contatto ? ` &bull; ${esc(settings.email_contatto)}` : ''}<br><a href="/privacy">Informativa privacy</a> &bull; <a href="/cookie">Cookie policy</a> &bull; <a href="/accessibilita">Dichiarazione di accessibilità</a></footer>
   ${scriptCambiaTemaPubblico}
   ${scriptControlliTesto}`;
 }
@@ -128,7 +129,7 @@ function renderCampo(c, settings) {
   const req = c.obbligatorio ? ' data-req="1"' : '';
   const stella = c.obbligatorio ? '<span aria-hidden="true"> *</span>' : '';
   const ph = c.placeholder ? ` placeholder="${esc(c.placeholder)}"` : '';
-  const aiuto = c.aiuto ? `<div class="aiuto">${esc(conNomeAps(c.aiuto, settings))}</div>` : '';
+  const aiuto = (c.aiuto ? `<div class="aiuto">${esc(conNomeAps(c.aiuto, settings))}</div>` : '') + linkDocumento(c); // link al documento legale (6.6)
   const et = esc(conNomeAps(c.etichetta, settings));
   const pieno = c.larghezza === 'piena' || ['conferma', 'info', 'scelta_singola', 'scelta_multipla', 'testo_lungo'].includes(c.tipo);
   const cls = `form-group${pieno ? ' full' : ''}`;
@@ -427,6 +428,7 @@ export async function renderModuloPubblico(env, slug, settings = {}) {
   const op = opzioniPagina(imp, { settings, sottotitolo: m.titolo });
   const chiuso = moduloChiuso(settings, imp, op);
   if (chiuso) return chiuso;
+  m.schema = await conDocumenti(env, m.schema, m.slug); // documenti legali in vigore (6.6)
   return new Response(renderFormSchema(m.schema, settings, {
     ...op, action: '/modulo/' + m.slug, titoloPagina: op.sottotitolo || m.titolo
   }), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
@@ -445,14 +447,16 @@ export async function handleModuloPubblicoPost(request, env, slug, settings = {}
     const grazie = () => paginaMessaggio(settings, 'Richiesta inviata!', '✓', '#16a34a',
       esc(conNomeAps(imp.messaggioConferma || 'Grazie! La tua richiesta è stata ricevuta da {nome_aps}: ti contatteremo ai recapiti indicati.', settings)).replace(/\n/g, '<br>'), 200, { senzaLink: true, sottotitolo: op.sottotitolo, senzaLogo: op.senzaLogo });
     if ((f.get('sito_web') || '').toString()) return grazie(); // campo trappola compilato solo dai bot
+    m.schema = await conDocumenti(env, m.schema, m.slug); // documenti legali in vigore (6.6)
     const { dati, errori } = leggiRisposte(m.schema, f, null);
     if (errori.length) {
       return paginaMessaggio(settings, 'Richiesta non inviata', '⚠️', '#f59e0b', `Controlla questi punti e riprova:<br><strong>${errori.map(esc).join('<br>')}</strong>`, 400, { ...opzErr, sottotitolo: op.sottotitolo, senzaLogo: op.senzaLogo });
     }
     const nominativo = [dati.nome, dati.cognome].filter(Boolean).join(' ').slice(0, 120) || null;
     const campoEmail = etichetteCampi(m.schema).find(c => c.tipo === 'email' && dati[c.chiave]);
-    await env.DB.prepare("INSERT INTO moduli_risposte (slug, versione, dati_json, nominativo, email, stato) VALUES (?, ?, ?, ?, ?, 'nuova')")
+    const salvata = await env.DB.prepare("INSERT INTO moduli_risposte (slug, versione, dati_json, nominativo, email, stato) VALUES (?, ?, ?, ?, ?, 'nuova')")
       .bind(m.slug, m.versione, JSON.stringify(dati), nominativo, campoEmail ? String(dati[campoEmail.chiave]).toLowerCase() : null).run();
+    await registraConsensi(env, m.schema, f, { modulo: m.slug, rispostaId: salvata.meta && salvata.meta.last_row_id, nominativo, email: campoEmail ? String(dati[campoEmail.chiave]) : '' });
     await notificaInvio(env, settings, { titolo: m.titolo, imp, nominativo, emailMittente: campoEmail ? String(dati[campoEmail.chiave]) : '', righe: etichetteCampi(m.schema).map(c => [c.etichetta, valoreLeggibile(c, dati[c.chiave])]), link: new URL(request.url).origin + '/admin?view=5-1&risposte=' + encodeURIComponent(m.slug) });
     return grazie();
   } catch (err) {
