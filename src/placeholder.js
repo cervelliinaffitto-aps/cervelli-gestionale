@@ -80,7 +80,8 @@ export function renderMacroAreaHub(areaNum, settings = {}) {
         { id: '6-2', titolo: '6.2 Aspetto, Colori & Brand', desc: 'Configurazione logo, zoom, scala font, colori ed icone delle 6 Macro-Aree.' },
         { id: '6-3', titolo: '6.3 Database D1 & Backup', desc: 'Esportazione snapshot, pulizia dati test e manutenzione Cloudflare D1.' },
         { id: '6-4', titolo: '6.4 Log & Tracciamento', desc: 'Registro temporale degli accessi e modifiche effettuate dagli utenti.' },
-        { id: '6-5', titolo: '6.5 Relazione ETS & RUNTS', desc: 'Indicatori statutari, ore di volontariato e relazioni di missione.' }
+        { id: '6-5', titolo: '6.5 Relazione ETS & RUNTS', desc: 'Indicatori statutari, ore di volontariato e relazioni di missione.' },
+        { id: '6-6', titolo: '6.6 Dati legali & Informative', desc: 'Informativa privacy, cookie policy, liberatorie e statuto con versioni e registro consensi.' }        
       ]
     }
   };
