@@ -138,13 +138,14 @@ export function renderSidebar(currentView = 'dashboard', settings = {}) {
       colore: c6,
       iconaId: i6,
       hubView: 'hub-6',
-      views: ['hub-6', 'utenti', '6-1', 'aspetto', '6-2', 'config-db', '6-3', 'log-sistema', '6-4', 'report-runts', '6-5'],
+      views: ['hub-6', 'utenti', '6-1', 'aspetto', '6-2', 'config-db', '6-3', 'log-sistema', '6-4', 'report-runts', '6-5', 'legale', '6-6'],
       voci: [
         { id: '6-1', label: '6.1 Utenti & Permessi RBAC' },
         { id: '6-2', label: '6.2 Aspetto, Colori & Brand' },
         { id: '6-3', label: '6.3 Database D1 & Backup' },
         { id: '6-4', label: '6.4 Log & Tracciamento' },
-        { id: '6-5', label: '6.5 Relazione ETS & RUNTS' }
+        { id: '6-5', label: '6.5 Relazione ETS & RUNTS' },
+        { id: '6-6', label: '6.6 Dati legali & Informative' }
       ]
     }
   ];
