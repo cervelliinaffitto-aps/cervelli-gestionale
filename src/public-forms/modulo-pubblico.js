@@ -36,7 +36,7 @@ export function testaPagina(titolo, settings) {
       --text: ${C.colore_testo_primario}; --muted: ${C.testo_secondario_leggibile}; --border: #94a3b8; --btn2: #f1f5f9; --btn2-text: #334155;
       --shadow: 0 4px 16px rgba(15,23,42,0.08);
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Font Testo', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; transition: background .2s, color .2s; }
     header { background: var(--bg-head); border-bottom: 1px solid var(--border); padding: .75rem 1rem 1rem; text-align: center; }
     header .strumenti { display: flex; justify-content: flex-end; align-items: center; gap: .4rem; margin-bottom: .25rem; }
