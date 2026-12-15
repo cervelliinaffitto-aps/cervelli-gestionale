@@ -11,7 +11,7 @@ export const COOKIE_TEMA = 'gestionale_tema';
 export const TESTO_BASE_MIN = 90, TESTO_BASE_MAX = 130;
 export const PASSI_TESTO = [90, 100, 110, 125, 150, 175, 200];
 export const DATA_REVISIONE_ACCESSIBILITA = '09/12/2026';
-
+import { cssFont, controlloCaricaLogo } from './font-media.js';
 const LOGO_RISERVA = 'https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO';
 const AREE = [1, 2, 3, 4, 5, 6];
 const SFONDO = { scuro: '#1a1b24', chiaro: '#f1f5f9' }; // superficie più "difficile" di ciascun tema (margine di sicurezza)
@@ -118,7 +118,7 @@ export function testaAccessibile(settings, contesto = 'admin') {
   const baseTesto = num(s.testo_base ?? (s._base && s._base.testo_base), TESTO_BASE_MIN, TESTO_BASE_MAX, 100);
   const temaServer = s._tema === 'chiaro' ? 'light' : 'dark';
   const v = s._tema === 'chiaro' ? { t2: s.testo_secondario_leggibile || '#475569' } : { t2: s.testo_secondario_leggibile || '#A1A1AA' };
-  return `
+  return `${cssFont(s, contesto)}
   <script>
     (function () {
       var d = document.documentElement, f = parseInt(localStorage.getItem('gestionale_testo') || '100', 10);
@@ -322,7 +322,8 @@ export function cardTemiLoghi(base) {
       <div class="tl-campo">
         <label class="form-label" for="tl_${pre}logo">Indirizzo del logo ${chiaro ? '(usato anche nelle email e nelle stampe)' : '(versione per sfondi scuri)'}</label>
         <input type="url" class="form-input" id="tl_${pre}logo" name="${chiaro ? 'logo_url' : 'logo_negativo_url'}" value="${esc(chiaro ? (b.logo_url || '') : (b.logo_negativo_url || ''))}" placeholder="https://…" data-logo-per="${t}">
-        <div class="form-hint">Va bene anche un link di condivisione di Google Drive.${chiaro ? '' : ' Se vuoto si usa il logo del tema chiaro.'}</div>
+        <div class="form-hint">Consigliato: carica il file con il pulsante qui sotto, così il logo è servito dal nostro dominio.${chiaro ? '' : ' Se vuoto si usa il logo del tema chiaro.'}</div>
+        ${controlloCaricaLogo(t)}
       </div>
       <div class="tl-anteprima" aria-label="Anteprima del logo nella barra laterale">
         <div class="tl-palco" data-palco="${t}" style="height:${V.barraH}px;"><img alt="" src="${esc(V.logo)}" data-img="${t}" style="transform:scale(${V.barraZoom / 100});"></div>
