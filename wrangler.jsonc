@@ -12,5 +12,12 @@
       "database_name": "cervelli-gestionale-db",
       "database_id": "49774aa7-12a0-41e3-a493-01d2771b0db9"
     }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "cervelli-media",
+      "jurisdiction": "eu"
+    }
   ]
 }
