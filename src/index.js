@@ -18,6 +18,7 @@ import { gestisciResetPassword } from './shared/reset-password.js';
 import { loadFormBuilderView, handleFormBuilderPost } from './area5-builder/5-1-form-builder.js';
 import { renderModuloPubblico, handleModuloPubblicoPost } from './public-forms/modulo-pubblico.js';
 import { loadTemplateEmailView, handleTemplateEmailPost } from './area5-builder/5-2-template-email.js';
+import { gestisciMedia, CHIAVI_FONT } from './shared/font-media.js';
 import { applicaTema, temaDaRichiesta, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, paginaSemplice, paginaAccessibilita, CHIAVI_TEMI, COOKIE_TEMA } from './shared/aspetto-temi.js';
 
 const SESSION_COOKIE = "cervelli_admin_session";
@@ -143,9 +144,7 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${settings.nome_aps} - Gestionale</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
     <style>
       :root {
         --brand-primary: ${primaryColor};
@@ -382,6 +381,10 @@ export default {
       const resetResponse = await gestisciResetPassword(request, env, url, hashPassword, PBKDF2_SALT, () => caricaImpostazioni(env));
       if (resetResponse) return resetResponse;
 
+      // Font e immagini dal nostro dominio (Cloudflare R2) - shared/font-media.js
+      const mediaResponse = await gestisciMedia(request, env, url, () => getAdminUserFromSession(request, env));
+      if (mediaResponse) return mediaResponse;
+
       // Gestione Logout
       if (url.pathname === '/admin/logout') {
         return new Response(null, {
@@ -475,7 +478,8 @@ export default {
             'descrizione_area_1', 'descrizione_area_2', 'descrizione_area_3', 'descrizione_area_4', 'descrizione_area_5', 'descrizione_area_6',
             'icona_area_1', 'icona_area_2', 'icona_area_3', 'icona_area_4', 'icona_area_5', 'icona_area_6',
             'social_facebook', 'social_instagram', 'social_youtube', 'social_whatsapp', 'note_legali_footer',
-            ...CHIAVI_TEMI
+            ...CHIAVI_TEMI,
+            ...CHIAVI_FONT
           ];
 
           const stmts = [];
