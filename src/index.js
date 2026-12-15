@@ -19,6 +19,7 @@ import { loadFormBuilderView, handleFormBuilderPost } from './area5-builder/5-1-
 import { renderModuloPubblico, handleModuloPubblicoPost } from './public-forms/modulo-pubblico.js';
 import { loadTemplateEmailView, handleTemplateEmailPost } from './area5-builder/5-2-template-email.js';
 import { gestisciMedia, CHIAVI_FONT } from './shared/font-media.js';
+import { loadDatiLegaliView, handleLegalePost, gestisciPagineLegali } from './area6-sistema/6-6-dati-legali.js';
 import { applicaTema, temaDaRichiesta, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, paginaSemplice, paginaAccessibilita, CHIAVI_TEMI, COOKIE_TEMA } from './shared/aspetto-temi.js';
 
 const SESSION_COOKIE = "cervelli_admin_session";
@@ -384,6 +385,10 @@ export default {
       // Font e immagini dal nostro dominio (Cloudflare R2) - shared/font-media.js
       const mediaResponse = await gestisciMedia(request, env, url, () => getAdminUserFromSession(request, env));
       if (mediaResponse) return mediaResponse;
+      
+      // Pagine pubbliche dei documenti legali (Sezione 6.6): /privacy, /cookie, /documenti/...
+      const legaliResponse = await gestisciPagineLegali(request, env, url, () => caricaImpostazioni(env, request));
+      if (legaliResponse) return legaliResponse;
 
       // Gestione Logout
       if (url.pathname === '/admin/logout') {
@@ -739,6 +744,12 @@ export default {
         if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
         return handleTemplateEmailPost(request, env, url, user, await caricaImpostazioni(env));
       }
+      // Dati legali & Informative (Sezione 6.6): salvataggi, pubblicazioni ed esportazione CSV del registro consensi
+      if (url.pathname.startsWith('/admin/legale/')) {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+        return handleLegalePost(request, env, url, user);
+      }
 
       // Registro Volontari POST (Sezione 1.3)
       if (url.pathname.startsWith('/admin/volontari/') && request.method === 'POST') {
@@ -903,6 +914,8 @@ export default {
             messaggi.errore = url.searchParams.get('error');
           }
           contentHtml = renderAspettoBrandView(settings._base || settings, messaggi);
+        } else if (view === 'legale' || view === '6-6') {
+          contentHtml = await loadDatiLegaliView(env, settings, url);
         } else if (view.startsWith('hub-')) {
           const num = view.replace('hub-', '');
           contentHtml = renderMacroAreaHub(num, settings);
