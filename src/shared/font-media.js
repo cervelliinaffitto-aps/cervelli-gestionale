@@ -8,7 +8,8 @@
 //                                    scaricandoli UNA volta dal server ufficiale Fontsource: lo fa il Worker,
 //                                    non il visitatore, quindi nessun suo dato esce dal nostro dominio)
 //  - GET  /media/logo/<file>         loghi caricati da 6.2
-//  - POST /admin/media/carica        caricamento loghi e nuovi font (solo utenti collegati)
+//  - GET  /media/doc/<file>.pdf      PDF dei documenti legali caricati da 6.6
+//  - POST /admin/media/carica        caricamento loghi, nuovi font e PDF (solo utenti collegati)
 //
 // Scelte salvate in impostazioni_gestionale (6.2): font_titoli_admin, font_testo_admin,
 // font_titoli_pubblico, font_testo_pubblico, font_personalizzati (elenco JSON dei font caricati).
@@ -36,7 +37,7 @@ const PREDEFINITI = {
   font_titoli_pubblico: 'sistema', font_testo_pubblico: 'sistema'
 };
 const SISTEMA_SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-const MAX_LOGO = 2 * 1024 * 1024, MAX_FONT = 600 * 1024;
+const MAX_LOGO = 2 * 1024 * 1024, MAX_FONT = 600 * 1024, MAX_PDF = 10 * 1024 * 1024;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const json = (dati, status = 200) => new Response(JSON.stringify(dati), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -87,7 +88,7 @@ export async function gestisciMedia(request, env, url, utenteCollegato) {
 }
 
 async function servi(request, env, chiave) {
-  if (!/^(font|logo)\/[a-z0-9][a-z0-9._-]{0,120}$/.test(chiave) || chiave.includes('..')) return new Response('Non trovato', { status: 404 });
+  if (!/^(font|logo|doc)\/[a-z0-9][a-z0-9._-]{0,120}$/.test(chiave) || chiave.includes('..')) return new Response('Non trovato', { status: 404 });
   if (!env.MEDIA) return new Response('Archivio non disponibile', { status: 404 });
   let obj = await env.MEDIA.get(chiave, { onlyIf: request.headers });
   if (!obj && chiave.startsWith('font/')) obj = await copiaFontCatalogo(env, chiave.slice(5));
@@ -151,6 +152,14 @@ async function carica(request, env, url) {
     elenco.push({ id, nome, caricato: new Date().toISOString().slice(0, 10) });
     await env.DB.prepare("INSERT INTO impostazioni_gestionale (chiave, valore) VALUES ('font_personalizzati', ?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore").bind(JSON.stringify(elenco)).run();
     return json({ ok: true, id, nome, url: `/media/font/${id}.woff2` });
+  }
+  if (tipo === 'documento') {
+    // PDF dei documenti legali (6.6): statuto, regolamenti, informative
+    if (dati.byteLength > MAX_PDF) return json({ ok: false, errore: 'Il PDF supera 10 MB: riducilo e riprova.' }, 400);
+    if (!inizia(dati, [0x25, 0x50, 0x44, 0x46])) return json({ ok: false, errore: 'Il file non è un PDF.' }, 400);
+    const chiave = `doc/${slug(fd.get('nome')) || 'documento'}-${ora}.pdf`;
+    await env.MEDIA.put(chiave, dati, { httpMetadata: { contentType: 'application/pdf' } });
+    return json({ ok: true, url: '/media/' + chiave });
   }
   return json({ ok: false, errore: 'Tipo di caricamento sconosciuto.' }, 400);
 }
