@@ -7,6 +7,7 @@ import { salvaConsensiDaWizard } from '../area1-soci/1-4-registro-minori.js';
 import { caricaSchemaModulo } from '../area5-builder/5-1-form-builder.js';
 import { esc, conNomeAps, paginaMessaggio, renderFormSchema, leggiRisposte, riassuntoRisposte, opzioniPagina, moduloChiuso } from './modulo-pubblico.js';
 import { notificaInvio } from '../shared/notifiche-email.js';
+import { conDocumenti, registraConsensi } from '../area6-sistema/6-6-dati-legali.js';
 
 const SOTTOTITOLO = 'Domanda di ammissione a socio';
 
@@ -22,7 +23,7 @@ function etaDa(dataIso) {
 }
 
 export async function renderWizardIscrizione(env, settings = {}) {
-  const { schema } = await caricaSchemaModulo(env, 'iscrizione');
+  const schema = await conDocumenti(env, (await caricaSchemaModulo(env, 'iscrizione')).schema, 'iscrizione'); // documenti legali in vigore (6.6)
   const imp = schema.impostazioni || {};
   const op = opzioniPagina(imp, { settings, sottotitolo: SOTTOTITOLO, testoInvio: 'Invia Domanda Ufficiale' });
   const chiuso = moduloChiuso(settings, imp, op);
@@ -67,7 +68,7 @@ export async function handleIscrizionePost(request, env, settings = {}) {
       return paginaMessaggio(settings, 'Domanda inviata con successo!', '✓', '#22c55e', 'La domanda è stata ricevuta.');
     }
     const minorenne = g('percorso') === 'minorenne';
-    const { schema } = await caricaSchemaModulo(env, 'iscrizione');
+    const schema = await conDocumenti(env, (await caricaSchemaModulo(env, 'iscrizione')).schema, 'iscrizione'); // documenti legali in vigore (6.6)
     const imp = schema.impostazioni || {};
     const op = opzioniPagina(imp, { settings, sottotitolo: SOTTOTITOLO });
     const chiuso = moduloChiuso(settings, imp, op);
@@ -140,6 +141,8 @@ export async function handleIscrizionePost(request, env, settings = {}) {
 
     // 4. Consensi (letti da 1.2 Libro Soci e 1.4 Registro Minori)
     await salvaConsensiDaWizard(env, socioId, f);
+    // Registro consensi con la versione dei documenti accettati (6.6)
+    await registraConsensi(env, schema, f, { modulo: 'iscrizione', percorso, socioId, nominativo: `${nome} ${cognome}`, email });
     await notificaInvio(env, settings, { titolo: 'Domanda di ammissione a socio', imp: schema.impostazioni || {}, nominativo: `${nome} ${cognome}`, emailMittente: email, righe: [['Tipo di domanda', minorenne ? 'Socio minorenne (con genitore/tutore)' : 'Socio maggiorenne'], ['Nominativo', `${nome} ${cognome}`], ['Genitore/Tutore', minorenne ? `${nomeTutore} ${cognomeTutore}` : ''], ['Email di contatto', email], ['Telefono', telefono], ['Liberatoria foto/video', g('consenso_foto') === 'si' ? 'Sì' : (g('consenso_foto') === 'no' ? 'NO' : 'Non indicata')], ['Già presente in archivio', giaPresente ? 'Sì, stesso codice fiscale' : '']], link: new URL(request.url).origin + '/admin?view=1-1', testoRicevuta: 'La domanda di ammissione è stata ricevuta e sarà esaminata dal Consiglio Direttivo di {nome_aps}. Dopo la delibera ti contatteremo ai recapiti indicati.' });
 
     // 5. Risposte ai campi aggiunti dal Form Builder (registro completo, anche per domande ripetute)
