@@ -246,7 +246,7 @@ export function paginaSemplice({ settings, titolo, corpo, largo = false }) {
       <img class="logo logo-chiaro" src="${esc(chiaro.logo_tema_url)}" alt="" style="height:${chiaro.logo_accesso_h}px;">
       ${corpo}
     </div>
-    <footer><a href="/accessibilita">Dichiarazione di accessibilità</a></footer>
+    <footer><a href="/privacy">Privacy</a> &bull; <a href="/cookie">Cookie</a> &bull; <a href="/accessibilita">Accessibilità</a></footer>
   </main>
   ${scriptCambiaTemaPubblico}
   ${scriptControlliTesto}
