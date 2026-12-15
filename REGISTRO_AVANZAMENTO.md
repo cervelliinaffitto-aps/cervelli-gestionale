@@ -42,6 +42,12 @@ cervelli-gestionale/
         └── 5-2-aspetto-brand.js       <-- Aspetto, Colori, Icone & Regolazione Logo
 
 ---
+## 15/12/2026 · Messa a norma (parte 1) — Font e libreria media su R2
+- Attivato Cloudflare R2: bucket `cervelli-media`, giurisdizione UE, accesso pubblico disabilitato, avviso spesa 1 $. Binding `MEDIA` in `wrangler.jsonc`.
+- Nuovo `src/shared/font-media.js`: font e loghi serviti dal nostro dominio (`/media/...`); rimosso Google Fonts. Il browser dei visitatori non contatta servizi esterni.
+- 6.2: scheda «Caratteri (font)» (titoli/testo, separati per gestionale e pagine pubbliche) con 11 font OFL + caricamento nuovi `.woff2`; pulsante «Carica logo» per tema (PNG consigliato per le email).
+- Regola congelata: nessuna risorsa (font, immagini, locandine) da Google Drive o CDN esterni nelle pagine; tutto passa da R2.
+- Prossimo: Messa a norma parte 2 (Cookie Policy + informativa privacy versionate, Area 6).
 
 ## 13/12/2026 · Pacchetto C — Domanda non accolta + promemoria quota
 - **1.1:** pulsante «Non accogliere» nel fascicolo (data, verbale, motivazione obbligatoria, art. 23 c. 2 D.Lgs. 117/2017). Stato `respinto`, colonna `soci.motivazione_rigetto` creata alla prima necessità. Elenco «Domande non accolte» in fondo a 1.1 con «Riapri domanda» (torna `in_attesa`).
