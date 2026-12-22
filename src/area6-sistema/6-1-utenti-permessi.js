@@ -135,7 +135,14 @@ function stileExtra(c) {
   return `<style>
   .ut-nome{display:flex;align-items:center;gap:.6rem}
   .ut-modifica summary{cursor:pointer;list-style:none} .ut-modifica summary::-webkit-details-marker{display:none}
-  .ut-modifica[open]{grid-column:1/-1}
+  .ut-riga-modifica > td{padding:0 0 1rem;border-bottom:1px solid #272a37}
+  .ut-pannello{margin:0;border-left:4px solid ${c}}
+  .ut-pannello-testa{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap}
+  .ut-pannello-testa h4{margin:0;font-size:1.05rem}
+  .ut-form-largo{grid-template-columns:repeat(3,minmax(0,1fr))} .ut-form-largo .ut-avatar{grid-column:span 2}
+  .ut-pannello [hidden],.ut-pannello .dl-btn[hidden]{display:none!important}
+  @media (max-width:900px){.ut-form-largo{grid-template-columns:1fr} .ut-form-largo .ut-avatar{grid-column:auto}}
+  .dl-btn[aria-expanded="true"]{outline:2px solid ${c};outline-offset:1px}
   .ut-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.4rem 1rem;margin-top:.6rem}
   .ut-colori{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}
   .ut-colori label{position:relative;cursor:pointer} .ut-colori input{position:absolute;opacity:0;width:1px;height:1px}
@@ -169,25 +176,30 @@ function vistaUtenti(utenti, ruoli, soci, io, puoModificare, puoEliminare) {
     const bloccatoPerMe = sup && !eSuperAdmin(io);
     const socio = u.socio_id ? `${esc(`${u.socio_cognome || ''} ${u.socio_nome || ''}`.trim() || 'Scheda ' + u.socio_id)}${u.socio_tessera ? ' · n. ' + esc(u.socio_tessera) : ''}` : '<span class="dl-muto">—</span>';
     const inAttesa = Number(u.attivo) && !u.ultimo_accesso && u.invitato_il;
-    const azioni = (!puoModificare || bloccatoPerMe) ? '' : `
-      <details class="ut-modifica"><summary class="dl-btn dl-btn-mini">✏️ Modifica</summary>
-        <form method="POST" action="/admin/utenti/modifica" class="dl-card" style="margin-top:.5rem">
+    const modificabile = puoModificare && !bloccatoPerMe;
+    // Il modulo di modifica sta in una riga a tutta larghezza sotto l'utente (non più dentro la colonna Azioni)
+    const pannello = !modificabile ? '' : `
+      <tr class="ut-riga-modifica" id="um${u.id}" hidden><td colspan="6">
+        <form method="POST" action="/admin/utenti/modifica" class="dl-card ut-pannello">
+          <div class="ut-pannello-testa"><h4>✏️ Modifica ${esc(`${u.nome} ${u.cognome}`)}</h4>
+            <button type="button" class="dl-btn dl-btn-mini" data-chiudi-modifica="${u.id}">✕ Chiudi</button></div>
           <input type="hidden" name="utente_id" value="${u.id}">
-          <div class="ut-form">
+          <div class="ut-form ut-form-largo">
             <div class="dl-campo"><label class="dl-lab" for="n${u.id}">Nome</label><input class="dl-input" id="n${u.id}" name="nome" required value="${esc(u.nome)}"></div>
             <div class="dl-campo"><label class="dl-lab" for="c${u.id}">Cognome</label><input class="dl-input" id="c${u.id}" name="cognome" required value="${esc(u.cognome)}"></div>
             <div class="dl-campo"><label class="dl-lab" for="e${u.id}">Email (nome utente)</label><input class="dl-input" id="e${u.id}" name="email" type="email" required value="${esc(u.email)}"></div>
             <div class="dl-campo"><label class="dl-lab" for="r${u.id}">Ruolo</label><select class="dl-input" id="r${u.id}" name="ruolo"${me && !eSuperAdmin(io) ? ' disabled' : ''}>${opzioniRuolo(ruoli, sup ? 'super_admin' : u.ruolo_id, io)}</select></div>
             <div class="dl-campo"><label class="dl-lab" for="s${u.id}">Scheda socio collegata (facoltativa)</label><select class="dl-input" id="s${u.id}" name="socio_id">${opzioniSoci(soci, u.socio_id)}</select></div>
-            <div class="dl-campo"><span class="dl-lab">Avatar</span>${sceltaColore('avatar_colore', coloreAvatar(u))}
+            <div class="dl-campo ut-avatar"><span class="dl-lab">Avatar</span>${sceltaColore('avatar_colore', coloreAvatar(u))}
               <div class="dl-azioni"><label class="dl-btn dl-btn-mini">📷 Carica foto<input type="file" accept="image/png,image/jpeg,image/webp" hidden data-avatar="${u.id}"></label>
               <button type="button" class="dl-btn dl-btn-mini" data-togli-avatar="${u.id}"${u.avatar_url ? '' : ' hidden'}>Usa le iniziali</button></div>
               <input type="hidden" name="avatar_url" id="av${u.id}" value="${esc(u.avatar_url || '')}"><div class="dl-muto" id="ave${u.id}" aria-live="polite"></div></div>
           </div>
           <label class="dl-chk"><input type="checkbox" name="avvisa" value="1" checked> Se cambi il ruolo, invia all'utente l'email con i nuovi permessi</label>
-          <div class="dl-azioni"><button class="dl-btn dl-btn-primary" type="submit">💾 Salva</button></div>
+          <div class="dl-azioni"><button class="dl-btn dl-btn-primary" type="submit">💾 Salva</button><button type="button" class="dl-btn" data-chiudi-modifica="${u.id}">Annulla</button></div>
         </form>
-      </details>
+      </td></tr>`;
+    const azioni = `${!modificabile ? '' : `<button type="button" class="dl-btn dl-btn-mini" aria-expanded="false" aria-controls="um${u.id}" data-apri-modifica="${u.id}">✏️ Modifica</button>`}
       ${inAttesa ? `<form method="POST" action="/admin/utenti/reinvia" style="display:inline"><input type="hidden" name="utente_id" value="${u.id}"><button class="dl-btn dl-btn-mini" type="submit">✉️ Reinvia invito</button></form>` : ''}
       ${me ? '' : `<form method="POST" action="/admin/utenti/stato" style="display:inline"><input type="hidden" name="utente_id" value="${u.id}"><button class="dl-btn dl-btn-mini" type="submit" onclick="return confirm('${Number(u.attivo) ? 'Sospendere questo utente? Verrà scollegato subito.' : 'Riattivare questo utente?'}');">${Number(u.attivo) ? '⏸ Sospendi' : '▶ Riattiva'}</button></form>`}
       ${me || !puoEliminare ? '' : `<form method="POST" action="/admin/utenti/elimina" style="display:inline"><input type="hidden" name="utente_id" value="${u.id}"><button class="dl-btn dl-btn-mini" type="submit" onclick="return confirm('Eliminare definitivamente questo utente? Le sue operazioni resteranno nel registro attività. Se vuoi solo impedirgli di entrare, usa «Sospendi».');">🗑️ Elimina</button></form>`}`;
@@ -197,7 +209,7 @@ function vistaUtenti(utenti, ruoli, soci, io, puoModificare, puoEliminare) {
       <td>${statoUtente(u)}</td>
       <td>${esc(dataOraIt(u.ultimo_accesso))}</td>
       <td>${socio}</td>
-      <td class="dl-azioni" style="margin:0">${azioni}</td></tr>`;
+      <td class="dl-azioni" style="margin:0">${azioni}</td></tr>${pannello}`;
   }).join('');
 
   const invito = !puoModificare ? '' : `
@@ -226,6 +238,19 @@ function vistaUtenti(utenti, ruoli, soci, io, puoModificare, puoEliminare) {
   <script>
   (function () {
     var __name = function (f) { return f; };
+    function apriModifica(id, apri) {
+      var riga = document.getElementById('um' + id), btn = document.querySelector('[data-apri-modifica="' + id + '"]');
+      if (!riga) return;
+      riga.hidden = !apri; if (btn) btn.setAttribute('aria-expanded', apri ? 'true' : 'false');
+      if (apri) { var primo = riga.querySelector('input:not([type=hidden]),select'); if (primo) primo.focus(); riga.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      else if (btn) btn.focus();
+    }
+    document.querySelectorAll('[data-apri-modifica]').forEach(function (b) {
+      b.addEventListener('click', function () { var id = b.getAttribute('data-apri-modifica'); apriModifica(id, document.getElementById('um' + id).hidden); });
+    });
+    document.querySelectorAll('[data-chiudi-modifica]').forEach(function (b) {
+      b.addEventListener('click', function () { apriModifica(b.getAttribute('data-chiudi-modifica'), false); });
+    });
     document.querySelectorAll('input[data-avatar]').forEach(function (inp) {
       inp.addEventListener('change', function () {
         var id = inp.getAttribute('data-avatar'), es = document.getElementById('ave' + id), campo = document.getElementById('av' + id);
