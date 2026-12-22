@@ -20,11 +20,16 @@ import { renderModuloPubblico, handleModuloPubblicoPost } from './public-forms/m
 import { loadTemplateEmailView, handleTemplateEmailPost } from './area5-builder/5-2-template-email.js';
 import { gestisciMedia, CHIAVI_FONT } from './shared/font-media.js';
 import { loadDatiLegaliView, handleLegalePost, gestisciPagineLegali } from './area6-sistema/6-6-dati-legali.js';
+import { loadUtentiPermessiView, handleUtentiPost } from './area6-sistema/6-1-utenti-permessi.js';
+import { loadRegistroAttivitaView, handleRegistroGet } from './area6-sistema/6-4-registro-attivita.js';
+import {
+  assicuraSchemaAccessi, verificaPassword, nuovaPassword, MAX_TENTATIVI, BLOCCO_MINUTI, puo, puoArea, eSuperAdmin, nomeRuolo,
+  paginaDaVista, etichettaPagina, regolaRotta, daRegistrare, riferimentoRichiesta, registraAttivita, esitoRisposta, segnaAttivita, chiOnline, avatarHtml
+} from './shared/sicurezza-accessi.js';
 import { applicaTema, temaDaRichiesta, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, paginaSemplice, paginaAccessibilita, CHIAVI_TEMI, COOKIE_TEMA } from './shared/aspetto-temi.js';
 
 const SESSION_COOKIE = "cervelli_admin_session";
-const PBKDF2_SALT = "cervelli-aps-security-salt-2026";
-const LEGACY_SALT = "uilt-affiliazione-nazionale-2026";
+// Password: sale individuale per utente in shared/sicurezza-accessi.js (i vecchi sali fissi servono solo a convertire le password al primo accesso)
 
 const DEFAULT_SETTINGS = {
   nome_aps: "Cervelli in Affitto APS",
@@ -63,22 +68,6 @@ const DEFAULT_SETTINGS = {
   quota_sostenitore: "25.00"
 };
 
-async function hashPassword(password, salt) {
-  const enc = new TextEncoder();
-  const keyMaterial = await crypto.subtle.importKey(
-    "raw", enc.encode(password), { name: "PBKDF2" }, false, ["deriveBits", "deriveKey"]
-  );
-  const derived = await crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt: enc.encode(salt), iterations: 100000, hash: "SHA-256" },
-    keyMaterial,
-    { name: "HMAC", hash: "SHA-256", length: 256 },
-    true,
-    ["sign"]
-  );
-  const rawKey = await crypto.subtle.exportKey("raw", derived);
-  return Array.from(new Uint8Array(rawKey)).map(b => b.toString(16).padStart(2, "0")).join("");
-}
-
 function parseCookies(cookieHeader) {
   const list = {};
   if (!cookieHeader) return list;
@@ -92,20 +81,35 @@ function parseCookies(cookieHeader) {
   return list;
 }
 
+// Utente collegato (con ruolo e permessi). Calcolato una sola volta per richiesta.
+const utentiPerRichiesta = new WeakMap();
 async function getAdminUserFromSession(request, env) {
+  if (utentiPerRichiesta.has(request)) return utentiPerRichiesta.get(request);
   const cookies = parseCookies(request.headers.get("Cookie") || "");
   const token = cookies[SESSION_COOKIE];
-  if (!token) return null;
-
-  try {
-    const session = await env.DB.prepare(
-      "SELECT s.*, u.nome, u.cognome, u.email, u.ruolo FROM sessioni_admin s JOIN utenti_gestionale u ON s.utente_id = u.id WHERE s.token = ? AND s.scadenza > datetime('now')"
-    ).bind(token).first();
-    return session || null;
-  } catch (err) {
-    console.error("Errore verifica sessione:", err);
-    return null;
+  let utente = null;
+  if (token) {
+    try {
+      utente = await env.DB.prepare(
+        "SELECT s.*, u.nome, u.cognome, u.email, u.ruolo, u.ruolo_id, u.avatar_colore, u.avatar_url, u.socio_id, u.ultima_attivita, r.nome AS ruolo_nome, r.permessi_json FROM sessioni_admin s JOIN utenti_gestionale u ON s.utente_id = u.id LEFT JOIN ruoli_operatori r ON r.id = u.ruolo_id WHERE s.token = ? AND s.scadenza > datetime('now') AND u.attivo = 1"
+      ).bind(token).first();
+      if (utente) await segnaAttivita(env, utente);
+    } catch (err) {
+      console.error("Errore verifica sessione:", err);
+      utente = null;
+    }
   }
+  utentiPerRichiesta.set(request, utente || null);
+  return utente || null;
+}
+
+function paginaNegata(nome = '') {
+  return `<div style="max-width: 640px; margin: 3rem auto; text-align: center; padding: 2.5rem 2rem; background: #111218; border: 1px solid #272a37; border-radius: 12px;">
+    <div style="font-size: 2.5rem; margin-bottom: .8rem;" aria-hidden="true">🔒</div>
+    <h2 style="font-family: 'Outfit', sans-serif; color: #f4f4f5; font-size: 1.35rem; margin-bottom: .5rem;">Sezione non disponibile per il tuo ruolo</h2>
+    <p style="color: #a1a1aa; font-size: .95rem; line-height: 1.5;">${nome ? `Il tuo ruolo non comprende «${nome}». ` : ''}Se ti serve, chiedi a chi gestisce gli utenti (sezione 6.1) di aggiornare i tuoi permessi.</p>
+    <p style="margin-top: 1.2rem;"><a href="/admin?view=dashboard" style="display:inline-block;background:#272a37;color:#fff;padding:.6rem 1.2rem;border-radius:6px;text-decoration:none;font-weight:600;">Torna alla Dashboard</a></p>
+  </div>`;
 }
 
 // Con `request` restituisce le impostazioni nel tema di chi guarda (originali in settings._base)
@@ -131,8 +135,10 @@ async function leggiImpostazioniD1(env) {
   }
 }
 
-function renderAdminShell(contentHtml, currentView, settings, user) {
-  const sidebarHtml = renderSidebar(currentView, settings);
+function renderAdminShell(contentHtml, currentView, settings, user, online = []) {
+  const sidebarHtml = renderSidebar(currentView, settings, (id) => puo(user, id, 'v'));
+  const pulisci = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const onlineHtml = online.length ? `<div class="online-cluster" role="group" aria-label="Chi è online: ${online.length} altri utenti">${online.slice(0, 5).map((o, i) => `<span class="online-av" tabindex="0" title="${pulisci(o.nome + ' ' + o.cognome)} · ${pulisci(nomeRuolo(o))} · attivo alle ${pulisci(String(o.ultima_attivita || '').slice(11, 16))} UTC" style="margin-left:${i ? '-8px' : '0'}">${avatarHtml(o, 30, 'border:2px solid #111218;')}<span class="online-dot"></span><span class="sr-only">${pulisci(o.nome + ' ' + o.cognome)}, ${pulisci(nomeRuolo(o))}</span></span>`).join('')}${online.length > 5 ? `<span class="online-piu">+${online.length - 5}</span>` : ''}</div>` : '';
   const primaryColor = settings.colore_primario || '#D98295';
   const txtPrimario = settings.colore_testo_primario || '#F4F4F5';
 
@@ -287,6 +293,14 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
         color: #e4e4e7;
       }
       .user-pill strong { color: ${coloreTestoAccento}; }
+      .online-cluster { display: flex; align-items: center; }
+      .online-av { position: relative; display: inline-flex; border-radius: 50%; }
+      .online-av:focus-visible { outline: 3px solid #60A5FA; outline-offset: 2px; }
+      .online-dot { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: #22c55e; border: 2px solid #111218; }
+      .online-piu { margin-left: 6px; font-size: .8rem; color: #a1a1aa; font-weight: 600; }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      body.light-theme .online-dot { border-color: #ffffff; }
+      body.light-theme .online-piu { color: #475569; }
       body.light-theme { color: ${txtPrimario}; }
 
       .logout-btn {
@@ -321,13 +335,14 @@ function renderAdminShell(contentHtml, currentView, settings, user) {
             <h1 class="topbar-title">${settings.nome_aps} — Gestionale</h1>
           </div>
        <div class="topbar-right">
+        ${onlineHtml}
         ${controlliTesto()}
         <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" onclick="toggleTheme()" title="${temaChiaro ? 'Passa al tema scuro' : 'Passa al tema chiaro'}" aria-label="${temaChiaro ? 'Passa al tema scuro' : 'Passa al tema chiaro'}">
           <span aria-hidden="true">${temaChiaro ? '🌙' : '☀️'}</span>
         </button>
         <div class="user-pill">
-              <span>👤</span>
-              <span><strong>${user.nome} ${user.cognome}</strong> (${user.ruolo})</span>
+              ${avatarHtml(user, 26)}
+              <span><strong>${pulisci(user.nome)} ${pulisci(user.cognome)}</strong> (${pulisci(nomeRuolo(user))})</span>
             </div>
             <a href="/admin/logout" class="logout-btn">Esci</a>
           </div>
@@ -373,17 +388,48 @@ function renderLoginView(errorMsg = '', emailValue = '', successMsg = '', settin
   return paginaSemplice({ settings, titolo: 'Accesso', corpo });
 }
 
+// Rotte /admin senza permessi di pagina (le altre passano tutte dal controllo centrale qui sotto)
+const ROTTE_LIBERE = new Set(['/admin', '/admin/', '/admin/login', '/admin/logout', '/admin/password-dimenticata', '/admin/reset-password', '/admin/media/carica']);
+
 export default {
   async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/admin')) return gestisci(request, env, ctx, url);
+    try { await assicuraSchemaAccessi(env); } catch (e) { console.error('Schema accessi non aggiornato:', e); }
+
+    // PUNTO UNICO DI CONTROLLO (6.1): ogni operazione verifica il permesso del ruolo e finisce nel registro (6.4)
+    const regola = regolaRotta(url.pathname, request.method);
+    if (regola || (request.method === 'POST' && !ROTTE_LIBERE.has(url.pathname))) {
+      const user = await getAdminUserFromSession(request, env);
+      if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+      const ammesso = regola ? puo(user, regola.pagina, regola.azione) : eSuperAdmin(user);
+      const dettaglio = (regola && daRegistrare(regola)) || !regola ? await riferimentoRichiesta(request) : '';
+      const voce = { utente: user, request, area: regola ? regola.pagina.split('-')[0] : '', pagina: regola ? etichettaPagina(regola.pagina) : url.pathname, azione: regola ? regola.descrizione : 'Operazione ' + url.pathname, dettaglio };
+      if (!ammesso) {
+        ctx.waitUntil(registraAttivita(env, { ...voce, azione: 'Operazione rifiutata (permessi): ' + voce.azione, esito: 'errore' }));
+        if (request.headers.get('Accept')?.includes('application/json') || url.pathname.endsWith('.csv')) return new Response('Operazione non consentita dal tuo ruolo.', { status: 403 });
+        return Response.redirect(`${url.origin}/admin?view=dashboard&negato=1`, 302);
+      }
+      const risposta = await gestisci(request, env, ctx, url);
+      if (!regola || daRegistrare(regola)) ctx.waitUntil(registraAttivita(env, { ...voce, esito: esitoRisposta(risposta) }));
+      return risposta;
+    }
+    return gestisci(request, env, ctx, url);
+  }
+};
+
+async function gestisci(request, env, ctx, url) {
     try {
-      const url = new URL(request.url);
-      
-      // Recupero password (modulo isolato)
-      const resetResponse = await gestisciResetPassword(request, env, url, hashPassword, PBKDF2_SALT, () => caricaImpostazioni(env));
+      // Recupero password e primo accesso degli invitati (modulo isolato)
+      const resetResponse = await gestisciResetPassword(request, env, url, () => caricaImpostazioni(env));
       if (resetResponse) return resetResponse;
 
       // Font e immagini dal nostro dominio (Cloudflare R2) - shared/font-media.js
-      const mediaResponse = await gestisciMedia(request, env, url, () => getAdminUserFromSession(request, env));
+      // Caricamento permesso a chi modifica Aspetto (6.2), Dati legali (6.6) o Utenti (6.1, foto avatar)
+      const mediaResponse = await gestisciMedia(request, env, url, async () => {
+        const u = await getAdminUserFromSession(request, env);
+        return u && (puo(u, '6-2', 'm') || puo(u, '6-6', 'm') || puo(u, '6-1', 'm')) ? u : null;
+      });
       if (mediaResponse) return mediaResponse;
       
       // Pagine pubbliche dei documenti legali (Sezione 6.6): /privacy, /cookie, /documenti/...
@@ -392,6 +438,16 @@ export default {
 
       // Gestione Logout
       if (url.pathname === '/admin/logout') {
+        const uscente = await getAdminUserFromSession(request, env);
+        if (uscente) {
+          try {
+            await env.DB.batch([
+              env.DB.prepare("DELETE FROM sessioni_admin WHERE token = ?").bind(uscente.token),
+              env.DB.prepare("UPDATE utenti_gestionale SET ultima_attivita = datetime('now', '-10 minutes') WHERE id = ?").bind(uscente.utente_id)
+            ]);
+          } catch (_) {}
+          ctx.waitUntil(registraAttivita(env, { utente: uscente, request, area: 'accesso', azione: 'Uscita dal gestionale' }));
+        }
         return new Response(null, {
           status: 302,
           headers: {
@@ -408,25 +464,39 @@ export default {
           const email = (formData.get('email') || '').trim().toLowerCase();
           const password = formData.get('password') || '';
 
-          const user = await env.DB.prepare(
-           "SELECT * FROM utenti_gestionale WHERE LOWER(email) = ? AND attivo = 1"
-                     ).bind(email).first();
+          const errore = async (testo) => new Response(renderLoginView(testo, email, '', await caricaImpostazioni(env)), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+          const user = await env.DB.prepare("SELECT u.*, r.nome AS ruolo_nome FROM utenti_gestionale u LEFT JOIN ruoli_operatori r ON r.id = u.ruolo_id WHERE LOWER(u.email) = ?").bind(email).first();
 
-          if (!user) {
-            return new Response(renderLoginView('Nessun utente attivo con questa email: controlla di averla scritta correttamente.', email, '', await caricaImpostazioni(env)), {
-              headers: { 'Content-Type': 'text/html; charset=utf-8' }
-            });
+          // Stesso messaggio per email sconosciuta, account sospeso o password errata: non si rivela quali account esistono
+          if (!user || !Number(user.attivo)) {
+            ctx.waitUntil(registraAttivita(env, { operatore: email, request, area: 'accesso', azione: 'Accesso non riuscito', dettaglio: user ? 'account sospeso' : 'email sconosciuta', esito: 'errore' }));
+            return errore('Email o password non corretti.');
+          }
+          if (user.bloccato_fino && Date.parse(String(user.bloccato_fino).replace(' ', 'T') + 'Z') > Date.now()) {
+            const min = Math.max(1, Math.ceil((Date.parse(String(user.bloccato_fino).replace(' ', 'T') + 'Z') - Date.now()) / 60000));
+            return errore(`Troppi tentativi sbagliati: per sicurezza l'accesso è bloccato. Riprova tra ${min} minut${min === 1 ? 'o' : 'i'} oppure usa «Password dimenticata?».`);
           }
 
-          const inputHashPBKDF2 = await hashPassword(password, PBKDF2_SALT);
-          const inputHashLegacy = await hashPassword(password, LEGACY_SALT);
-          const isValid = (inputHashPBKDF2 === user.password_hash) || (inputHashLegacy === user.password_hash);
-
-          if (!isValid) {
-            return new Response(renderLoginView('Password errata: riprova.', email, '', await caricaImpostazioni(env)), {
-              headers: { 'Content-Type': 'text/html; charset=utf-8' }
-            });
+          const verifica = await verificaPassword(user, password);
+          if (!verifica.ok) {
+            const tentativi = Number(user.tentativi_falliti || 0) + 1;
+            const blocca = tentativi >= MAX_TENTATIVI;
+            await env.DB.prepare(blocca
+              ? `UPDATE utenti_gestionale SET tentativi_falliti = 0, bloccato_fino = datetime('now', '+${BLOCCO_MINUTI} minutes') WHERE id = ?`
+              : "UPDATE utenti_gestionale SET tentativi_falliti = ? WHERE id = ?").bind(...(blocca ? [user.id] : [tentativi, user.id])).run();
+            ctx.waitUntil(registraAttivita(env, { operatore: `${user.nome} ${user.cognome}`, request, area: 'accesso', azione: blocca ? `Account bloccato per ${BLOCCO_MINUTI} minuti dopo ${MAX_TENTATIVI} tentativi` : 'Accesso non riuscito: password errata', esito: 'errore' }));
+            return errore(blocca
+              ? `Troppi tentativi sbagliati: per sicurezza l'accesso è bloccato per ${BLOCCO_MINUTI} minuti.`
+              : `Email o password non corretti.${tentativi >= MAX_TENTATIVI - 2 ? ` Ancora ${MAX_TENTATIVI - tentativi} tentativ${MAX_TENTATIVI - tentativi === 1 ? 'o' : 'i'} prima del blocco temporaneo.` : ''}`);
           }
+
+          // Accesso riuscito: azzera i tentativi e, se serve, converte la password al sale individuale (trasparente per l'utente)
+          if (verifica.migra) {
+            const np = await nuovaPassword(password);
+            await env.DB.prepare("UPDATE utenti_gestionale SET password_hash = ?, password_salt = ? WHERE id = ?").bind(np.hash, np.sale, user.id).run();
+          }
+          await env.DB.prepare("UPDATE utenti_gestionale SET tentativi_falliti = 0, bloccato_fino = NULL, ultimo_accesso = datetime('now'), ultima_attivita = datetime('now') WHERE id = ?").bind(user.id).run();
+          ctx.waitUntil(registraAttivita(env, { utente: { ...user, utente_id: user.id }, request, area: 'accesso', azione: 'Accesso al gestionale' }));
 
           const sessionToken = crypto.randomUUID();
           await env.DB.prepare(
@@ -751,6 +821,19 @@ export default {
         return handleLegalePost(request, env, url, user);
       }
 
+      // Utenti & Permessi (Sezione 6.1)
+      if (url.pathname.startsWith('/admin/utenti/')) {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+        return handleUtentiPost(request, env, url, user, await caricaImpostazioni(env));
+      }
+      // Registro attività: esportazione CSV (Sezione 6.4)
+      if (url.pathname === '/admin/registro/csv') {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+        return handleRegistroGet(request, env, url, await caricaImpostazioni(env));
+      }
+
       // Registro Volontari POST (Sezione 1.3)
       if (url.pathname.startsWith('/admin/volontari/') && request.method === 'POST') {
         const user = await getAdminUserFromSession(request, env);
@@ -769,12 +852,19 @@ export default {
         const view = url.searchParams.get('view') || 'dashboard';
 
         let contentHtml = '';
+        // Permessi di pagina (6.1): la pagina richiesta deve essere visibile per il ruolo dell'utente
+        const paginaRichiesta = paginaDaVista(view);
+        const hubRichiesto = view.startsWith('hub-') ? view.slice(4) : null;
+        const vietata = (paginaRichiesta && !puo(user, paginaRichiesta, 'v')) || (hubRichiesto && !puoArea(user, hubRichiesto));
 
-        if (view === 'dashboard') {
+        if (vietata) {
+          contentHtml = paginaNegata(paginaRichiesta || '');
+        } else if (view === 'dashboard') {
           contentHtml = `
             <div style="max-width: 1000px; margin: 0 auto;">
               <h2 style="font-family: 'Outfit', sans-serif; font-size: 1.5rem; margin-bottom: 0.5rem; color: #ffffff;">Dashboard Gestionale</h2>
               <p style="color: #a1a1aa; font-size: 0.9rem; margin-bottom: 2rem;">Benvenuto nel pannello di controllo ufficiale di ${settings.nome_aps}.</p>
+              ${url.searchParams.get('negato') ? '<div role="alert" style="background: rgba(239,68,68,.12); border: 1px solid #ef4444; color: #fecaca; padding: .75rem 1rem; border-radius: 8px; margin-bottom: 1.5rem;">🔒 Operazione non consentita dal tuo ruolo. Se ti serve, chiedi a chi gestisce gli utenti (6.1) di aggiornare i tuoi permessi.</div>' : ''}
               
               <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin-bottom: 2.5rem;">
                 <div style="background: #111218; border: 1px solid #1e2029; border-radius: 10px; padding: 1.5rem;">
@@ -796,30 +886,30 @@ export default {
 
               <h3 style="font-size: 1.1rem; color: #e4e4e7; margin-bottom: 1rem;">Accesso Rapido Macro-Aree</h3>
               <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
-                <a href="/admin?view=hub-1" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_1}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
+                ${puoArea(user, '1') ? `<a href="/admin?view=hub-1" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_1}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
                   <div style="font-weight: 600; font-size: 0.95rem;">1. ${settings.nome_area_1}</div>
                   <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Domande, libro soci e UILT</div>
-                </a>
-                <a href="/admin?view=hub-2" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_2}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
+                </a>` : ''}
+                ${puoArea(user, '2') ? `<a href="/admin?view=hub-2" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_2}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
                   <div style="font-weight: 600; font-size: 0.95rem;">2. ${settings.nome_area_2}</div>
                   <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Iscritti, registri presenze e saggi</div>
-                </a>
-                <a href="/admin?view=hub-3" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_3}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
+                </a>` : ''}
+                ${puoArea(user, '3') ? `<a href="/admin?view=hub-3" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_3}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
                   <div style="font-weight: 600; font-size: 0.95rem;">3. ${settings.nome_area_3}</div>
                   <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Biglietteria, piantine e cassa</div>
-                </a>
-                <a href="/admin?view=hub-4" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_4}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
+                </a>` : ''}
+                ${puoArea(user, '4') ? `<a href="/admin?view=hub-4" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_4}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
                   <div style="font-weight: 600; font-size: 0.95rem;">4. ${settings.nome_area_4}</div>
                   <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Prima nota, bilancio RUNTS e fatture SDI</div>
-                </a>
-                <a href="/admin?view=hub-5" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_5}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
+                </a>` : ''}
+                ${puoArea(user, '5') ? `<a href="/admin?view=hub-5" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_5}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
                   <div style="font-weight: 600; font-size: 0.95rem;">5. ${settings.nome_area_5}</div>
                   <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Form builder, tessere e comunicazioni</div>
-                </a>
-                <a href="/admin?view=hub-6" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_6}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
+                </a>` : ''}
+                ${puoArea(user, '6') ? `<a href="/admin?view=hub-6" style="background: #111218; border: 1px solid #1e2029; border-left: 4px solid ${settings.colore_area_6}; padding: 1rem; border-radius: 8px; text-decoration: none; color: #ffffff; display: block;">
                   <div style="font-weight: 600; font-size: 0.95rem;">6. ${settings.nome_area_6}</div>
                   <div style="font-size: 0.78rem; color: #71717a; margin-top: 0.3rem;">Utenti, aspetto brand 6 aree e backup D1</div>
-                </a>
+                </a>` : ''}
               </div>
             </div>
           `;
@@ -914,16 +1004,20 @@ export default {
             messaggi.errore = url.searchParams.get('error');
           }
           contentHtml = renderAspettoBrandView(settings._base || settings, messaggi);
+        } else if (view === 'utenti' || view === '6-1') {
+          contentHtml = await loadUtentiPermessiView(env, settings, url, user);
+        } else if (view === 'log-sistema' || view === '6-4') {
+          contentHtml = await loadRegistroAttivitaView(env, settings, url);
         } else if (view === 'legale' || view === '6-6') {
           contentHtml = await loadDatiLegaliView(env, settings, url);
         } else if (view.startsWith('hub-')) {
           const num = view.replace('hub-', '');
-          contentHtml = renderMacroAreaHub(num, settings);
+          contentHtml = renderMacroAreaHub(num, settings, (id) => puo(user, id, 'v'));
         } else {
           contentHtml = renderPlaceholder(view, settings);
         }
 
-        return new Response(renderAdminShell(contentHtml, view, settings, user), {
+        return new Response(renderAdminShell(contentHtml, view, settings, user, await chiOnline(env, user.utente_id)), {
           headers: { 'Content-Type': 'text/html; charset=utf-8' }
         });
       }
@@ -979,5 +1073,4 @@ export default {
         headers: { 'Content-Type': 'text/html; charset=utf-8' }
       });
     }
-  }
-};
+}

@@ -25,7 +25,7 @@ const MAX_VERSIONI = 20;
 const MAX_BLOCCHI = 40;
 const CATEGORIE = { soci: 'Soci & Tesseramento', corsi: 'Corsi & Laboratori', eventi: 'Eventi & Spettacoli', generale: 'Generale', sistema: 'Sistema' };
 const TONI = { info: 'Informativo (azzurro)', ok: 'Positivo (verde)', attenzione: 'Attenzione (giallo)' };
-const NON_DISATTIVABILI = new Set(['reset-password']);
+const NON_DISATTIVABILI = new Set(['reset-password', 'invito-operatore', 'ruolo-modificato']);
 const ESITI = { inviata: 'Inviata', errore: 'Errore', saltata: 'Saltata', prova: 'Prova' };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -53,6 +53,8 @@ function variabiliEsempio(settings, perSegreteria = true) {
     link_gestionale: perSegreteria ? 'https://esempio.it/admin' : '', numero_tessera: 'CIA-2026-0042', quota: '10,00 €',
     metodo_pagamento: 'Contanti', data_delibera: new Date().toLocaleDateString('it-IT'), scadenza_tessera: '31/12/' + new Date().getFullYear(),
     link: 'https://esempio.it/azione', campi: {},
+    ruolo: 'Segreteria', mansioni: 'Domande di ammissione, Libro Soci, tessere e quote.',
+    permessi: '1 · Vita Associativa & Soci\n   – 1.1 Domande Ammissione: Visualizza, Crea/Modifica',
     righe: [['Nominativo', 'Mario Rossi'], ['Email di contatto', 'mario.rossi@esempio.it'], ['Telefono', '333 1234567'], ['Liberatoria foto/video', 'Sì']]
   };
 }

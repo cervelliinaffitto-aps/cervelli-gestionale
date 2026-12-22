@@ -22,7 +22,9 @@ export const EVENTI_EMAIL = {
   domanda_respinta:    { nome: 'Domanda di ammissione respinta',    ambito: 'sistema', descrizione: 'Parte dalla delibera in 1.1 quando la domanda non è accolta.' },
   tessera_rinnovata:   { nome: 'Tessera rinnovata',                 ambito: 'sistema', descrizione: 'Parte da 1.5 quando una tessera viene rinnovata.' },
   tessera_in_scadenza: { nome: 'Promemoria scadenza tessera',       ambito: 'sistema', descrizione: 'Parte da 1.5 per ricordare il rinnovo.' },
-  reset_password:      { nome: 'Reimpostazione password',           ambito: 'sistema', descrizione: 'Parte dalla pagina di accesso. Non scollegabile.', bloccato: true }
+  reset_password:      { nome: 'Reimpostazione password',           ambito: 'sistema', descrizione: 'Parte dalla pagina di accesso. Non scollegabile.', bloccato: true },
+  invito_operatore:    { nome: 'Invito nuovo utente del gestionale', ambito: 'sistema', descrizione: 'Parte da 6.1 quando inviti un utente. Non scollegabile.', bloccato: true },
+  ruolo_modificato:    { nome: 'Ruolo o permessi cambiati',         ambito: 'sistema', descrizione: 'Parte da 6.1 quando cambi il ruolo di un utente. Non scollegabile.', bloccato: true }
 };
 
 export const DESTINATARI_EMAIL = {
@@ -40,6 +42,8 @@ export const VARIABILI_EMAIL = [
   ['quota', 'Importo quota'], ['metodo_pagamento', 'Metodo di pagamento'], ['data_delibera', 'Data della delibera'],
   ['scadenza_tessera', 'Scadenza tessera'], ['link', 'Link dell\'azione (es. reimpostazione password)'],
   ['motivazione', 'Motivazione della delibera di non accoglimento'], ['anno_sociale', 'Anno sociale della quota'],
+  ['ruolo', 'Ruolo dell\'utente (solo email di 6.1)'], ['mansioni', 'Descrizione delle mansioni del ruolo (solo email di 6.1)'],
+  ['permessi', 'Elenco delle sezioni e azioni permesse (solo email di 6.1)'],
   ['campo:CHIAVE', 'Qualsiasi campo del modulo (sostituisci CHIAVE)']
 ];
 
@@ -136,6 +140,30 @@ export const TEMPLATE_SISTEMA = {
       { t: 'paragrafo', testo: 'Puoi versarla in contanti al prossimo incontro oppure con bonifico. Se hai già provveduto, ignora pure questo messaggio. Grazie!' }
     ]
   },
+  'invito-operatore': {
+    nome: 'Invito nuovo utente del gestionale', categoria: 'sistema',
+    oggetto: 'Il tuo accesso al gestionale – {{nome_aps}}',
+    blocchi: [
+      { t: 'titolo', testo: '🎭 Benvenuto nel gestionale di {{nome_aps}}' },
+      { t: 'paragrafo', testo: 'Ciao {{nome}}, ti è stato creato un account con il ruolo «{{ruolo}}».' },
+      { t: 'paragrafo', testo: 'Le tue mansioni: {{mansioni}}' },
+      { t: 'riquadro', tono: 'info', testo: 'Cosa puoi fare nel gestionale:\n{{permessi}}' },
+      { t: 'paragrafo', testo: 'Il tuo nome utente è questo indirizzo email: {{email}}. Per entrare scegli ora la tua password personale.' },
+      { t: 'pulsante', testo: 'Scegli la tua password', url: '{{link}}' },
+      { t: 'riquadro', tono: 'attenzione', testo: 'Il link vale 48 ore e si può usare una sola volta. Se è scaduto, chiedi un nuovo invito alla segreteria.' }
+    ]
+  },
+  'ruolo-modificato': {
+    nome: 'Ruolo o permessi cambiati', categoria: 'sistema',
+    oggetto: 'I tuoi permessi nel gestionale sono cambiati – {{nome_aps}}',
+    blocchi: [
+      { t: 'titolo', testo: '🔐 I tuoi permessi sono cambiati' },
+      { t: 'paragrafo', testo: 'Ciao {{nome}}, il tuo ruolo nel gestionale di {{nome_aps}} ora è «{{ruolo}}».' },
+      { t: 'paragrafo', testo: 'Le tue mansioni: {{mansioni}}' },
+      { t: 'riquadro', tono: 'info', testo: 'Cosa puoi fare da adesso:\n{{permessi}}' },
+      { t: 'pulsante', testo: 'Apri il gestionale', url: '{{link}}' }
+    ]
+  },
   'reset-password': {
     nome: 'Reimpostazione password', categoria: 'sistema',
     oggetto: 'Reimposta la password – {{nome_aps}}',
@@ -219,6 +247,27 @@ export async function inviaEmailDettagliato(env, { a, oggetto, html, rispondiA }
 // Compatibilità con il codice esistente: restituisce true/false
 export async function inviaEmail(env, dati) {
   return (await inviaEmailDettagliato(env, dati)).ok;
+}
+
+// Invio diretto di un template a un destinatario preciso (email personali: invito, cambio ruolo, reset password).
+// Non passa dalle regole di 5.1; scrive comunque nel registro invii. Restituisce { ok, errore }.
+export async function inviaTemplate(env, settings = {}, codice, destinatario, variabili = {}, evento = codice) {
+  try {
+    await assicuraTabelleEmail(env);
+    const a = elencoIndirizzi(destinatario);
+    const voce = { evento, ambito: 'sistema', template: codice, destinatario: a.join(', ') };
+    const tpl = await caricaTemplate(env, codice);
+    if (!tpl) { await registra(env, { ...voce, esito: 'errore', errore: 'Template inesistente: ' + codice }); return { ok: false, errore: 'Template inesistente: ' + codice }; }
+    if (!a.length) { await registra(env, { ...voce, esito: 'saltata', errore: 'Nessun indirizzo email valido' }); return { ok: false, errore: 'Indirizzo email non valido' }; }
+    const v = { nome_aps: NOME_APS(settings), campi: {}, righe: [], ...variabili };
+    const oggetto = sostituisciVariabili(tpl.oggetto, v);
+    const esito = await inviaEmailDettagliato(env, { a, oggetto, html: impaginaEmail(settings, tpl.blocchi, v), rispondiA: elencoIndirizzi(env.EMAIL_NOTIFICHE, settings.email_contatto)[0] });
+    await registra(env, { ...voce, oggetto, esito: esito.ok ? 'inviata' : 'errore', resend_id: esito.id, errore: esito.errore });
+    return esito;
+  } catch (err) {
+    console.error('Invio template non riuscito:', codice, err);
+    return { ok: false, errore: String(err && err.message || err) };
+  }
 }
 
 /* ============================================================

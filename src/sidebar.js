@@ -17,15 +17,9 @@ function renderAreaIconBadge(iconId, color = '#ffffff') {
   return getIconSvg(iconId, 18, color);
 }
 
-export function renderSidebar(currentView = 'dashboard', settings = {}) {
-  const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
-  const payoffAps = settings.payoff_aps || 'Compagnia Teatrale & APS';
-  // Logo e dimensioni del tema attivo (calcolati da shared/aspetto-temi.js); in riserva i valori storici
-  const logoUrl = settings.logo_tema_url || settings.logo_negativo_url || settings.logo_url || 'https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO';
-  const logoHeight = parseInt(settings.logo_barra_h || settings.logo_size || '80', 10);
-  const logoZoom = parseInt(settings.logo_barra_zoom || settings.logo_zoom || '100', 10) / 100;
-  const primaryColor = settings.colore_primario || '#D98295';
-
+// Elenco ufficiale di macroaree e pagine: lo usano il menu, la matrice dei permessi (6.1) e il controllo accessi.
+// Una pagina aggiunta qui compare da sola nella matrice dei ruoli.
+export function elencoMacroAree(settings = {}) {
   // Nomi personalizzati da D1 per le 6 Macro-Aree
   const n1 = settings.nome_area_1 || 'Vita Associativa & Soci';
   const n2 = settings.nome_area_2 || 'Corsi & Didattica';
@@ -50,7 +44,7 @@ export function renderSidebar(currentView = 'dashboard', settings = {}) {
   const i5 = settings.icona_area_5 || 'tool';
   const i6 = settings.icona_area_6 || 'settings';
 
-  const macroAree = [
+  return [
     {
       id: 'area-1',
       numero: '1',
@@ -149,6 +143,22 @@ export function renderSidebar(currentView = 'dashboard', settings = {}) {
       ]
     }
   ];
+
+}
+
+// puoVedere(idPagina) arriva da index.js: ogni utente vede solo le pagine permesse dal suo ruolo
+export function renderSidebar(currentView = 'dashboard', settings = {}, puoVedere = null) {
+  const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
+  const payoffAps = settings.payoff_aps || 'Compagnia Teatrale & APS';
+  // Logo e dimensioni del tema attivo (calcolati da shared/aspetto-temi.js); in riserva i valori storici
+  const logoUrl = settings.logo_tema_url || settings.logo_negativo_url || settings.logo_url || 'https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO';
+  const logoHeight = parseInt(settings.logo_barra_h || settings.logo_size || '80', 10);
+  const logoZoom = parseInt(settings.logo_barra_zoom || settings.logo_zoom || '100', 10) / 100;
+  const primaryColor = settings.colore_primario || '#D98295';
+
+  const macroAree = elencoMacroAree(settings)
+    .map(a => ({ ...a, voci: a.voci.filter(v => !puoVedere || puoVedere(v.id)) }))
+    .filter(a => a.voci.length > 0);
 
   const isDashboardActive = (currentView === 'dashboard');
 

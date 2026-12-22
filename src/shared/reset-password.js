@@ -2,10 +2,14 @@
  * Cervelli in Affitto APS - Gestionale
  * Modulo isolato: Recupero / Reset Password amministratori
  * Rotte: GET/POST /admin/password-dimenticata  ·  GET/POST /admin/reset-password
- * Email inviate tramite Resend (secret Cloudflare: RESEND_API_KEY, variabile opzionale: RESEND_FROM)
+ * Lo stesso link serve anche al PRIMO ACCESSO degli utenti invitati da 6.1 (codici di tipo 'invito', validi 48 ore).
+ * Email: template «reset-password» modificabile in 5.2, inviato con Resend (RESEND_API_KEY, RESEND_FROM).
+ * Password: sale diverso per ogni utente (shared/sicurezza-accessi.js).
  */
 
 import { paginaSemplice } from './aspetto-temi.js';
+import { assicuraSchemaAccessi, nuovaPassword, registraAttivita } from './sicurezza-accessi.js';
+import { inviaTemplate } from './notifiche-email.js';
 
 const DURATA_LINK_MINUTI = 30;
 const ATTESA_TRA_RICHIESTE_MINUTI = 2;
@@ -30,11 +34,10 @@ function nuovoToken() {
   return Array.from(b).map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
-async function assicuraTabella(env) {
-  await env.DB.prepare(
-    "CREATE TABLE IF NOT EXISTS reset_password_token (token_hash TEXT PRIMARY KEY, utente_id TEXT NOT NULL, scadenza TEXT NOT NULL, usato INTEGER NOT NULL DEFAULT 0, creato_il TEXT NOT NULL DEFAULT (datetime('now')))"
-  ).run();
-}
+// Tabella reset_password_token: creata e portata al formato giusto (utente_id numerico, colonna tipo) da sicurezza-accessi.js
+async function assicuraTabella(env) { await assicuraSchemaAccessi(env); }
+
+export { sha256Hex, nuovoToken };
 
 // Stessa cornice della pagina di accesso (tema chiaro/scuro, logo, A− A A+): vedi shared/aspetto-temi.js
 let impostazioniPagina = {};
@@ -67,10 +70,11 @@ function formRichiesta(msgErr = '', msgOk = '', email = '') {
   );
 }
 
-function formNuovaPassword(token, msgErr = '') {
+function formNuovaPassword(token, msgErr = '', invito = false) {
   return pagina(
-    'Nuova password',
-    'Scegli una nuova password di almeno ' + PASSWORD_MIN + ' caratteri. Dopo il salvataggio tutte le sessioni aperte verranno chiuse.',
+    invito ? 'Benvenuto! Scegli la tua password' : 'Nuova password',
+    invito ? 'Per il primo accesso scegli una password personale di almeno ' + PASSWORD_MIN + ' caratteri. Il tuo nome utente è la tua email.'
+      : 'Scegli una nuova password di almeno ' + PASSWORD_MIN + ' caratteri. Dopo il salvataggio tutte le sessioni aperte verranno chiuse.',
     `${msgErr ? `<div class="avviso err" role="alert">${msgErr}</div>` : ''}
      <form method="POST" action="/admin/reset-password">
        <input type="hidden" name="token" value="${esc(token)}">
@@ -91,12 +95,16 @@ function formNuovaPassword(token, msgErr = '') {
 function linkNonValido() {
   return pagina(
     'Link non valido',
-    'Il link di recupero è scaduto, è già stato usato oppure non è corretto.',
+    'Il link è scaduto, è già stato usato oppure non è corretto. Se era un invito al primo accesso, chiedi alla segreteria di inviartene uno nuovo.',
     `<a href="/admin/password-dimenticata" class="btn" style="display:block;text-align:center;text-decoration:none;">Richiedi un nuovo link</a>`
   );
 }
 
 async function inviaEmailReset(env, destinatario, nome, link) {
+  // Prima scelta: il template «reset-password» di 5.2; il testo qui sotto resta solo come riserva
+  const esito = await inviaTemplate(env, impostazioniPagina, 'reset-password', destinatario, { nome: nome || '', email: destinatario, link }, 'reset_password');
+  if (esito.ok) return;
+  if (!/Template inesistente/.test(esito.errore || '')) throw new Error(esito.errore || 'invio non riuscito');
   const mittente = env.RESEND_FROM || 'Gestionale Cervelli in Affitto <onboarding@resend.dev>';
   const corpo = `
     <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#222;">
@@ -121,7 +129,7 @@ async function inviaEmailReset(env, destinatario, nome, link) {
  * Restituisce una Response se la richiesta riguarda il recupero password, altrimenti null.
  * hashPassword e salt arrivano da index.js, così l'hash resta identico a quello del login.
  */
-export async function gestisciResetPassword(request, env, url, hashPassword, salt, caricaImpostazioni = null) {
+export async function gestisciResetPassword(request, env, url, caricaImpostazioni = null) {
   if (url.pathname !== '/admin/password-dimenticata' && url.pathname !== '/admin/reset-password') return null;
   if (caricaImpostazioni) { try { impostazioniPagina = await caricaImpostazioni(); } catch (e) { impostazioniPagina = {}; } }
   const p = url.pathname;
@@ -149,16 +157,17 @@ export async function gestisciResetPassword(request, env, url, hashPassword, sal
 
       if (user) {
         const recente = await env.DB.prepare(
-          "SELECT token_hash FROM reset_password_token WHERE utente_id = ? AND usato = 0 AND creato_il > datetime('now', ?)"
-        ).bind(String(user.id), `-${ATTESA_TRA_RICHIESTE_MINUTI} minutes`).first();
+          "SELECT token_hash FROM reset_password_token WHERE utente_id = ? AND tipo = 'reset' AND usato = 0 AND creato_il > datetime('now', ?)"
+        ).bind(user.id, `-${ATTESA_TRA_RICHIESTE_MINUTI} minutes`).first();
 
         if (!recente) {
           const token = nuovoToken();
           const tokenHash = await sha256Hex(token);
-          await env.DB.prepare("UPDATE reset_password_token SET usato = 1 WHERE utente_id = ? AND usato = 0").bind(String(user.id)).run();
+          await env.DB.prepare("UPDATE reset_password_token SET usato = 1 WHERE utente_id = ? AND tipo = 'reset' AND usato = 0").bind(user.id).run();
           await env.DB.prepare(
-            "INSERT INTO reset_password_token (token_hash, utente_id, scadenza) VALUES (?, ?, datetime('now', ?))"
-          ).bind(tokenHash, String(user.id), `+${DURATA_LINK_MINUTI} minutes`).run();
+            "INSERT INTO reset_password_token (token_hash, utente_id, tipo, scadenza) VALUES (?, ?, 'reset', datetime('now', ?))"
+          ).bind(tokenHash, user.id, `+${DURATA_LINK_MINUTI} minutes`).run();
+          await registraAttivita(env, { operatore: user.email, request, area: 'accesso', azione: 'Richiesto link di reimpostazione password' });
           try {
             await inviaEmailReset(env, user.email, user.nome, `${url.origin}/admin/reset-password?token=${token}`);
           } catch (e) {
@@ -175,9 +184,9 @@ export async function gestisciResetPassword(request, env, url, hashPassword, sal
       const token = url.searchParams.get('token') || '';
       if (!/^[a-f0-9]{64}$/.test(token)) return html(linkNonValido(), 400);
       const valido = await env.DB.prepare(
-        "SELECT utente_id FROM reset_password_token WHERE token_hash = ? AND usato = 0 AND scadenza > datetime('now')"
+        "SELECT utente_id, tipo FROM reset_password_token WHERE token_hash = ? AND usato = 0 AND scadenza > datetime('now')"
       ).bind(await sha256Hex(token)).first();
-      return valido ? html(formNuovaPassword(token)) : html(linkNonValido(), 400);
+      return valido ? html(formNuovaPassword(token, '', valido.tipo === 'invito')) : html(linkNonValido(), 400);
     }
 
     const f = await request.formData();
@@ -188,19 +197,21 @@ export async function gestisciResetPassword(request, env, url, hashPassword, sal
 
     const tokenHash = await sha256Hex(token);
     const riga = await env.DB.prepare(
-      "SELECT utente_id FROM reset_password_token WHERE token_hash = ? AND usato = 0 AND scadenza > datetime('now')"
+      "SELECT t.utente_id, t.tipo, u.email FROM reset_password_token t JOIN utenti_gestionale u ON u.id = t.utente_id WHERE t.token_hash = ? AND t.usato = 0 AND t.scadenza > datetime('now') AND u.attivo = 1"
     ).bind(tokenHash).first();
     if (!riga) return html(linkNonValido(), 400);
+    const invito = riga.tipo === 'invito';
 
-    if (password.length < PASSWORD_MIN) return html(formNuovaPassword(token, `La password deve avere almeno ${PASSWORD_MIN} caratteri.`));
-    if (password !== conferma) return html(formNuovaPassword(token, 'Le due password non coincidono.'));
+    if (password.length < PASSWORD_MIN) return html(formNuovaPassword(token, `La password deve avere almeno ${PASSWORD_MIN} caratteri.`, invito));
+    if (password !== conferma) return html(formNuovaPassword(token, 'Le due password non coincidono.', invito));
 
-    const nuovoHash = await hashPassword(password, salt);
+    const np = await nuovaPassword(password);
     await env.DB.batch([
-      env.DB.prepare("UPDATE utenti_gestionale SET password_hash = ? WHERE id = ?").bind(nuovoHash, riga.utente_id),
+      env.DB.prepare("UPDATE utenti_gestionale SET password_hash = ?, password_salt = ?, tentativi_falliti = 0, bloccato_fino = NULL WHERE id = ?").bind(np.hash, np.sale, riga.utente_id),
       env.DB.prepare("UPDATE reset_password_token SET usato = 1 WHERE utente_id = ?").bind(riga.utente_id),
       env.DB.prepare("DELETE FROM sessioni_admin WHERE utente_id = ?").bind(riga.utente_id)
     ]);
+    await registraAttivita(env, { operatore: riga.email, request, area: 'accesso', azione: invito ? 'Primo accesso: password scelta dall\'utente invitato' : 'Password reimpostata con il link via email' });
 
     return new Response(null, { status: 302, headers: { 'Location': '/admin/login?reset=ok' } });
   } catch (err) {

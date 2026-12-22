@@ -3,7 +3,7 @@
 
 import { getIconSvg } from './shared/archivio-icone.js';
 
-export function renderMacroAreaHub(areaNum, settings = {}) {
+export function renderMacroAreaHub(areaNum, settings = {}, puoVedere = () => true) {
   const hubs = {
     '1': {
       titolo: settings.nome_area_1 || 'Vita Associativa & Soci',
@@ -104,7 +104,7 @@ export function renderMacroAreaHub(areaNum, settings = {}) {
       <p style="color: #a1a1aa; font-size: 0.95rem; margin-bottom: 2rem; max-width: 700px;">${hub.descrizione}</p>
 
       <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.25rem;">
-        ${hub.cards.map(c => `
+        ${hub.cards.map(c => puoVedere(c.id)).map(c => `
           <a href="/admin?view=${c.id}" style="background: #111218; border: 1px solid #1e2029; border-top: 3px solid ${hub.colore}; border-radius: 10px; padding: 1.25rem; text-decoration: none; display: flex; flex-direction: column; justify-content: space-between; transition: all 0.2s ease;">
             <div>
               <h3 style="font-size: 1.05rem; font-weight: 600; color: #ffffff; margin-bottom: 0.4rem;">${c.titolo}</h3>

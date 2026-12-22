@@ -460,7 +460,7 @@ async function vistaEditor(env, d, settings) {
   </script>`;
 }
 
-function stile(c, acc) {
+export function stile(c, acc) {
   return `<style>
   .dl-wrap{max-width:1300px;margin:0 auto}
   .dl-titolo{font-family:'Outfit',sans-serif;color:#f4f4f5;font-size:1.5rem;margin:0 0 .3rem}
