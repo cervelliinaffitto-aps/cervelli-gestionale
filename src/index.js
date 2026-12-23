@@ -138,7 +138,13 @@ async function leggiImpostazioniD1(env) {
 function renderAdminShell(contentHtml, currentView, settings, user, online = []) {
   const sidebarHtml = renderSidebar(currentView, settings, (id) => puo(user, id, 'v'));
   const pulisci = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const onlineHtml = online.length ? `<div class="online-cluster" role="group" aria-label="Chi è online: ${online.length} altri utenti">${online.slice(0, 5).map((o, i) => `<span class="online-av" tabindex="0" title="${pulisci(o.nome + ' ' + o.cognome)} · ${pulisci(nomeRuolo(o))} · attivo alle ${pulisci(String(o.ultima_attivita || '').slice(11, 16))} UTC" style="margin-left:${i ? '-8px' : '0'}">${avatarHtml(o, 30, 'border:2px solid #111218;')}<span class="online-dot"></span><span class="sr-only">${pulisci(o.nome + ' ' + o.cognome)}, ${pulisci(nomeRuolo(o))}</span></span>`).join('')}${online.length > 5 ? `<span class="online-piu">+${online.length - 5}</span>` : ''}</div>` : '';
+  // Ora dell'ultima attività in ora italiana (nel database è salvata in UTC)
+  const oraItalia = (v) => {
+    const d = new Date(String(v || '').replace(' ', 'T') + 'Z');
+    return isNaN(d) ? '' : d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
+  };
+  // Passando sopra (o con il tasto Tab) compare il fumetto con nome e cognome, ruolo e ora dell'ultima attività
+  const onlineHtml = online.length ? `<div class="online-cluster" role="group" aria-label="Chi è online: ${online.length} altri utenti">${online.slice(0, 5).map((o, i) => `<span class="online-av" tabindex="0" style="margin-left:${i ? '-8px' : '0'}">${avatarHtml(o, 30, 'border:2px solid #111218;')}<span class="online-dot"></span><span class="online-tip" role="tooltip"><strong>${pulisci(o.nome + ' ' + o.cognome)}</strong><span>${pulisci(nomeRuolo(o))}${oraItalia(o.ultima_attivita) ? ` · attivo alle ${oraItalia(o.ultima_attivita)}` : ''}</span></span></span>`).join('')}${online.length > 5 ? `<span class="online-av online-piu" tabindex="0">+${online.length - 5}<span class="online-tip" role="tooltip">${online.slice(5).map(o => `<strong>${pulisci(o.nome + ' ' + o.cognome)}</strong>`).join('')}</span></span>` : ''}</div>` : '';
   const primaryColor = settings.colore_primario || '#D98295';
   const txtPrimario = settings.colore_testo_primario || '#F4F4F5';
 
@@ -248,11 +254,11 @@ function renderAdminShell(contentHtml, currentView, settings, user, online = [])
         border-color: ${primaryColor};
       }
       body.light-theme {
-        background-color: #f8fafc !important;
+        background-color: #eef1f6 !important;
         color: #0f172a !important;
       }
       body.light-theme .admin-main {
-        background-color: #f8fafc !important;
+        background-color: #eef1f6 !important;
       }
       body.light-theme .admin-topbar {
         background: #ffffff !important;
@@ -298,6 +304,11 @@ function renderAdminShell(contentHtml, currentView, settings, user, online = [])
       .online-av:focus-visible { outline: 3px solid #60A5FA; outline-offset: 2px; }
       .online-dot { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: #22c55e; border: 2px solid #111218; }
       .online-piu { margin-left: 6px; font-size: .8rem; color: #a1a1aa; font-weight: 600; }
+      .online-tip { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); display: none; flex-direction: column; gap: 2px; min-width: 150px; max-width: 260px; padding: .5rem .7rem; border-radius: 8px; background: #f4f4f5; color: #18181b; font-size: .8rem; font-weight: 400; line-height: 1.35; text-align: center; white-space: normal; box-shadow: 0 8px 24px rgba(0,0,0,.35); z-index: 1300; pointer-events: none; }
+      .online-tip strong { font-size: .86rem; font-weight: 700; }
+      .online-tip::before { content: ''; position: absolute; top: -5px; left: 50%; transform: translateX(-50%) rotate(45deg); width: 10px; height: 10px; background: inherit; }
+      .online-av:hover .online-tip, .online-av:focus-visible .online-tip, .online-av:focus .online-tip { display: flex; }
+      body.light-theme .online-tip { background: #0f172a; color: #f8fafc; }
       .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
       body.light-theme .online-dot { border-color: #ffffff; }
       body.light-theme .online-piu { color: #475569; }
@@ -323,6 +334,45 @@ function renderAdminShell(contentHtml, currentView, settings, user, online = [])
         overflow-y: auto;
         padding: 2rem;
       }
+
+      /* ===== Popup leggibili (tutti i moduli): sfondo coperto e sfocato, testi più grandi ===== */
+      .fb-modal, .tq-modal, .min-modal, .vol-modal, .et-modal {
+        background: rgba(6, 8, 14, 0.84) !important;
+        backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      }
+      body.light-theme .fb-modal, body.light-theme .tq-modal, body.light-theme .min-modal, body.light-theme .vol-modal, body.light-theme .et-modal {
+        background: rgba(15, 23, 42, 0.62) !important;
+      }
+      .fb-modal .fb-box, .tq-modal .tq-box, .min-modal .min-box, .vol-modal .vol-box { box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5); }
+      .fb-modal .fb-muted { font-size: 0.86rem; line-height: 1.5; }
+      .fb-modal .fb-lab { font-size: 0.86rem; }
+      .fb-modal .fb-btn { font-size: 0.86rem; }
+      .fb-modal .fb-btn-mini { font-size: 0.82rem; padding: 0.38rem 0.7rem; }
+      .fb-modal .fb-stato { font-size: 0.76rem; }
+      .fb-modal .fb-badge { font-size: 0.74rem; }
+      .fb-modal .fb-input { font-size: 0.92rem; }
+      .fb-modal .fb-box h3 { font-size: 1.3rem; }
+      body.light-theme .fb-modal .fb-muted, body.light-theme .fb-modal .fb-lab { color: #334155; }
+
+      /* ===== Cellulare e tablet in verticale: barra laterale a scomparsa con il pulsante ☰ ===== */
+      .menu-btn { display: none; width: 40px; height: 40px; border-radius: 8px; border: 1px solid #272a37; background: #181922; color: inherit; cursor: pointer; align-items: center; justify-content: center; flex-shrink: 0; }
+      .menu-btn:focus-visible { outline: 3px solid #60A5FA; outline-offset: 2px; }
+      body.light-theme .menu-btn { background: #f1f5f9; border-color: #cbd5e1; color: #0f172a; }
+      .menu-velo { display: none; }
+      @media (max-width: 900px) {
+        .menu-btn { display: inline-flex; }
+        .admin-sidebar { position: fixed !important; left: 0; top: 0; bottom: 0; height: 100vh; height: 100dvh; z-index: 1200; transform: translateX(-100%); transition: transform 0.25s ease; box-shadow: none; max-width: 86vw; }
+        body.menu-aperto .admin-sidebar { transform: translateX(0); box-shadow: 0 0 40px rgba(0, 0, 0, 0.45); }
+        body.menu-aperto .menu-velo { display: block; position: fixed; inset: 0; background: rgba(6, 8, 14, 0.6); z-index: 1150; }
+        body.menu-aperto { overflow: hidden; }
+        .admin-topbar { padding: 0.6rem 1rem; }
+        .topbar-left { gap: 0.6rem; min-width: 0; }
+        .topbar-title { font-size: 1rem !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .topbar-right { flex-wrap: wrap; gap: 0.5rem; }
+        .user-pill .user-pill-testo { display: none; }
+        .admin-content-scroll { padding: 1.1rem 0.9rem; }
+      }
+      @media (prefers-reduced-motion: reduce) { .admin-sidebar { transition: none !important; } }
     </style>
   </head>
   <body${temaChiaro ? ' class="light-theme"' : ''}>
@@ -332,6 +382,9 @@ function renderAdminShell(contentHtml, currentView, settings, user, online = [])
       <main class="admin-main">
         <header class="admin-topbar">
           <div class="topbar-left">
+            <button type="button" class="menu-btn" id="menu-btn" onclick="apriMenu()" aria-label="Apri il menu" aria-expanded="false" aria-controls="barra-laterale">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
             <h1 class="topbar-title">${settings.nome_aps} — Gestionale</h1>
           </div>
        <div class="topbar-right">
@@ -342,7 +395,7 @@ function renderAdminShell(contentHtml, currentView, settings, user, online = [])
         </button>
         <div class="user-pill">
               ${avatarHtml(user, 26)}
-              <span><strong>${pulisci(user.nome)} ${pulisci(user.cognome)}</strong> (${pulisci(nomeRuolo(user))})</span>
+              <span class="user-pill-testo"><strong>${pulisci(user.nome)} ${pulisci(user.cognome)}</strong> (${pulisci(nomeRuolo(user))})</span>
             </div>
             <a href="/admin/logout" class="logout-btn">Esci</a>
           </div>
@@ -352,6 +405,24 @@ function renderAdminShell(contentHtml, currentView, settings, user, online = [])
         </div>
       </main>
     </div>
+    <div class="menu-velo" onclick="apriMenu(false)"></div>
+    <script>
+      // Menu a scomparsa su cellulare: ☰ apre, tocco sul velo o tasto Esc chiude
+      (function () {
+        var sb = document.querySelector('.admin-sidebar');
+        if (sb) sb.id = 'barra-laterale';
+        window.apriMenu = function (apri) {
+          var aperto = typeof apri === 'boolean' ? apri : !document.body.classList.contains('menu-aperto');
+          document.body.classList.toggle('menu-aperto', aperto);
+          var b = document.getElementById('menu-btn');
+          if (b) { b.setAttribute('aria-expanded', aperto ? 'true' : 'false'); b.setAttribute('aria-label', aperto ? 'Chiudi il menu' : 'Apri il menu'); }
+          if (aperto && sb) { var primo = sb.querySelector('a, button'); if (primo) primo.focus(); }
+        };
+        document.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Escape' && document.body.classList.contains('menu-aperto')) { apriMenu(false); var b = document.getElementById('menu-btn'); if (b) b.focus(); }
+        });
+      })();
+    </script>
     <script>
       // Tema: scelto dal server (cookie ${COOKIE_TEMA}); al cambio si ricarica per applicare logo e colori del nuovo tema
       function toggleTheme() {
@@ -867,17 +938,17 @@ async function gestisci(request, env, ctx, url) {
               ${url.searchParams.get('negato') ? '<div role="alert" style="background: rgba(239,68,68,.12); border: 1px solid #ef4444; color: #fecaca; padding: .75rem 1rem; border-radius: 8px; margin-bottom: 1.5rem;">🔒 Operazione non consentita dal tuo ruolo. Se ti serve, chiedi a chi gestisce gli utenti (6.1) di aggiornare i tuoi permessi.</div>' : ''}
               
               <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin-bottom: 2.5rem;">
-                <div style="background: #111218; border: 1px solid #1e2029; border-radius: 10px; padding: 1.5rem;">
+                <div style="background: #111218; border: 1px solid #1e2029; border-top: 4px solid ${settings.colore_area_1}; border-radius: 10px; padding: 1.5rem;">
                   <div style="font-size: 0.8rem; color: #71717a; text-transform: uppercase; font-weight: 600;">Soci Registrati</div>
                   <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">—</div>
                   <div style="font-size: 0.8rem; color: #10b981;">Libro Soci Attivo</div>
                 </div>
-                <div style="background: #111218; border: 1px solid #1e2029; border-radius: 10px; padding: 1.5rem;">
+                <div style="background: #111218; border: 1px solid #1e2029; border-top: 4px solid ${settings.colore_area_2}; border-radius: 10px; padding: 1.5rem;">
                   <div style="font-size: 0.8rem; color: #71717a; text-transform: uppercase; font-weight: 600;">Laboratori & Corsi</div>
                   <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">—</div>
                   <div style="font-size: 0.8rem; color: #3b82f6;">Anno Accademico 2026/27</div>
                 </div>
-                <div style="background: #111218; border: 1px solid #1e2029; border-radius: 10px; padding: 1.5rem;">
+                <div style="background: #111218; border: 1px solid #1e2029; border-top: 4px solid ${settings.colore_area_3}; border-radius: 10px; padding: 1.5rem;">
                   <div style="font-size: 0.8rem; color: #71717a; text-transform: uppercase; font-weight: 600;">Spettacoli & Repliche</div>
                   <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">—</div>
                   <div style="font-size: 0.8rem; color: ${settings.testo_primario || settings.colore_primario};">Cartellone Attivo</div>

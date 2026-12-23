@@ -281,7 +281,7 @@ export function renderSidebar(currentView = 'dashboard', settings = {}, puoVeder
       justify-content: space-between;
       padding: 0.55rem 0.7rem;
       cursor: pointer;
-      border-left: 3px solid transparent;
+      border-left: 4px solid transparent;
       transition: background 0.15s ease;
     }
     .macro-header-row:hover {
@@ -357,7 +357,7 @@ export function renderSidebar(currentView = 'dashboard', settings = {}, puoVeder
 
     /* Regole Tema Chiaro (Light Mode) per Sidebar */
     body.light-theme .admin-sidebar {
-      background: #ffffff;
+      background: #f6f8fb;
       border-right-color: #e2e8f0;
     }
     body.light-theme .sidebar-header {
@@ -380,7 +380,8 @@ export function renderSidebar(currentView = 'dashboard', settings = {}, puoVeder
     }
     body.light-theme .macro-group {
       background: #ffffff;
-      border-color: #e2e8f0;
+      border-color: #dbe1ea;
+      box-shadow: 0 1px 2px rgba(15,23,42,0.05);
     }
     body.light-theme .macro-group.is-active-area {
       border-color: #cbd5e1;
@@ -449,7 +450,7 @@ export function renderSidebar(currentView = 'dashboard', settings = {}, puoVeder
 
         return `
         <div class="macro-group ${isActiveArea ? 'is-active-area' : ''}">
-          <div class="macro-header-row" style="border-left-color: ${isActiveArea ? area.colore : 'transparent'};">
+          <div class="macro-header-row" style="border-left-color: ${area.colore};${isActiveArea ? ` background: ${area.colore}1f;` : ''}">
             <a href="/admin?view=${area.hubView}" class="macro-header-left" title="${area.numero}. ${String(area.titolo).replace(/"/g, '&quot;')}">
               <div class="macro-icon-box" id="sidebar-icon-${area.numero}" style="background: ${area.colore}22; border: 1px solid ${area.colore}44;">
                 ${iconHtml}

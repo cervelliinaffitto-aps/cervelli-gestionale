@@ -35,6 +35,11 @@ function leggiQuote(settings) {
   return lista;
 }
 
+// Registro dei promemoria quota (email e WhatsApp) per anno sociale: mostra in 1.5 chi è già stato avvisato
+export async function ensurePromemoriaTable(env) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS promemoria_quote (id INTEGER PRIMARY KEY AUTOINCREMENT, socio_id TEXT NOT NULL, anno INTEGER NOT NULL, canale TEXT NOT NULL, inviato_il TEXT DEFAULT (datetime('now')))").run();
+}
+
 export async function ensureQuoteTable(env) {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS quote_sociali (
@@ -108,7 +113,15 @@ export async function loadTessereQuoteView(env, settings = {}, url) {
   } catch (err) {
     console.error('Lettura quote_sociali non riuscita:', err);
   }
-  return renderTessereQuoteView(soci, quote, settings, anno, errore || msg);
+  let promemoria = [];
+  try {
+    await ensurePromemoriaTable(env);
+    const r = await env.DB.prepare('SELECT socio_id, canale, inviato_il FROM promemoria_quote WHERE anno = ? ORDER BY inviato_il').bind(anno).all();
+    promemoria = r.results || [];
+  } catch (err) {
+    console.error('Lettura promemoria_quote non riuscita:', err);
+  }
+  return renderTessereQuoteView(soci, quote, settings, anno, errore || msg, promemoria);
 }
 
 export async function handleTessereQuotePost(request, env, url, leggiImpostazioni = async () => ({})) {
@@ -121,6 +134,13 @@ export async function handleTessereQuotePost(request, env, url, leggiImpostazion
 
     // Promemoria quota via email (Resend, template «Promemoria rinnovo tessera» di 5.2, attivazione in 5.1)
     if (url.pathname === '/admin/quote/promemoria') {
+      await ensurePromemoriaTable(env);
+      // WhatsApp: il messaggio lo invia l'operatore; qui si registra solo che è stato inviato
+      if (g('canale') === 'whatsapp') {
+        if (!g('socio_id')) return back('errore_azione');
+        await env.DB.prepare("INSERT INTO promemoria_quote (socio_id, anno, canale) VALUES (?, ?, 'whatsapp')").bind(g('socio_id'), anno).run();
+        return back('promemoria_wa_ok');
+      }
       if (!(await eventoSistemaAttivo(env, 'tessera_in_scadenza'))) return back('promemoria_non_attivo');
       const settings = await leggiImpostazioni();
       let ids = [];
@@ -145,7 +165,11 @@ export async function handleTessereQuotePost(request, env, url, leggiImpostazion
       let inviati = 0;
       for (let i = 0; i < lotto.length; i++) {
         if (i) await new Promise(res => setTimeout(res, 600)); // Resend: massimo 2 invii al secondo
-        inviati += (await emailEventoSocio(env, settings, 'tessera_in_scadenza', lotto[i], { anno })) > 0 ? 1 : 0;
+        const ok = (await emailEventoSocio(env, settings, 'tessera_in_scadenza', lotto[i], { anno })) > 0;
+        if (ok) {
+          inviati++;
+          try { await env.DB.prepare("INSERT INTO promemoria_quote (socio_id, anno, canale) VALUES (?, ?, 'email')").bind(String(lotto[i]), anno).run(); } catch (e) { console.error(e); }
+        }
       }
       return back(`promemoria_ok_${inviati}_${lotto.length - inviati}_${ids.length - lotto.length}`);
     }
@@ -206,7 +230,7 @@ export async function handleTessereQuotePost(request, env, url, leggiImpostazion
   }
 }
 
-export function renderTessereQuoteView(soci = [], quote = [], settings = {}, anno = new Date().getFullYear(), msg = '') {
+export function renderTessereQuoteView(soci = [], quote = [], settings = {}, anno = new Date().getFullYear(), msg = '', promemoria = []) {
   const colore = settings.colore_area_1 || '#1E40AF';
   const coloreTesto = settings.testo_area_1 || leggibileSu(colore, '#1a1b24'); // stesso colore, leggibile come testo nel tema attivo
   const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
@@ -217,6 +241,20 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
   const annoCorrente = new Date().getFullYear();
 
   const quotaDi = (id) => quote.find(q => String(q.socio_id) === String(id));
+  // Promemoria già inviati nell'anno sociale: quanti e l'ultimo (data e canale)
+  const avvisi = {};
+  promemoria.forEach(p => {
+    const k = String(p.socio_id);
+    const a = avvisi[k] || (avvisi[k] = { n: 0, ultimo: null });
+    a.n++; a.ultimo = p;
+  });
+  const dataBreve = (d) => { const t = String(d || ''); return t.length >= 10 ? `${t.slice(8, 10)}/${t.slice(5, 7)}/${t.slice(0, 4)}` : ''; };
+  const badgeAvviso = (id) => {
+    const a = avvisi[String(id)];
+    if (!a) return `<div style="font-size:0.72rem;color:#a1a1aa;margin-top:0.3rem;">Non ancora avvisato</div>`;
+    const canale = a.ultimo.canale === 'whatsapp' ? 'WhatsApp' : 'email';
+    return `<div title="Promemoria inviati per il ${anno}: ${a.n}" style="display:inline-block;margin-top:0.35rem;font-size:0.72rem;font-weight:600;color:#f59e0b;background:#f59e0b1f;border:1px solid #f59e0b55;padding:2px 8px;border-radius:999px;">Avvisato il ${dataBreve(a.ultimo.inviato_il)} via ${canale}${a.n > 1 ? ` · ${a.n} volte` : ''}</div>`;
+  };
   // Conta solo i soci già ammessi entro l'anno visualizzato
   const sociAnno = soci.filter(s => {
     const a = parseInt(String(s.data_delibera || '').slice(0, 4), 10);
@@ -241,7 +279,8 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     errore_db: ['Impossibile leggere i soci da D1.', '#ef4444'],
     promemoria_non_attivo: ["L'email di promemoria non è attiva: accendila in 5.1 → «Domanda di ammissione a socio» → Email automatiche → «Promemoria scadenza tessera».", '#f59e0b'],
     promemoria_nessuno: ['Nessun socio da avvisare: tutti in regola oppure senza email in anagrafica.', '#f59e0b'],
-    promemoria_gia_inviati: ['Tutti i soci da avvisare hanno già ricevuto un promemoria negli ultimi 7 giorni.', '#f59e0b']
+    promemoria_gia_inviati: ['Tutti i soci da avvisare hanno già ricevuto un promemoria negli ultimi 7 giorni.', '#f59e0b'],
+    promemoria_wa_ok: ['Promemoria WhatsApp registrato: il socio risulta avvisato.', '#10b981']
   };
   // Esito dei promemoria email: promemoria_ok_<inviati>_<non inviati>_<rimasti per il prossimo giro>
   const pm = String(msg).match(/^promemoria_ok_(\d+)_(\d+)_(\d+)$/);
@@ -250,7 +289,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     messaggi[msg] = [`✉️ Promemoria inviati: ${ok}.` + (ko ? ` Non inviati: ${ko} (indirizzo mancante o errore: dettagli in 5.2 → Registro invii).` : '') + (resto ? ` Ne restano ${resto}: premi di nuovo «Promemoria a chi deve versare».` : ''), ko ? '#f59e0b' : '#10b981'];
   }
   const avviso = messaggi[msg]
-    ? `<div style="background:${messaggi[msg][1]}1f;border:1px solid ${messaggi[msg][1]}66;color:#f4f4f5;padding:0.75rem 1rem;border-radius:8px;margin-bottom:1.25rem;font-size:0.88rem;">${messaggi[msg][0]}</div>`
+    ? `<div id="tq-avviso" data-temporaneo="${messaggi[msg][1] === '#10b981' ? '1' : ''}" role="status" style="transition:opacity .5s ease;background:${messaggi[msg][1]}1f;border:1px solid ${messaggi[msg][1]}66;color:#f4f4f5;padding:0.75rem 1rem;border-radius:8px;margin-bottom:1.25rem;font-size:0.88rem;">${messaggi[msg][0]}</div>`
     : '';
 
   const righe = sociAnno.map(s => {
@@ -259,9 +298,9 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     const cerca = `${nome} ${s.codice_fiscale || ''} ${s.numero_tessera_aps || ''} ${q && q.tessera_uilt ? q.tessera_uilt : ''}`.toLowerCase();
     const stato = q
       ? `<span style="font-size:0.72rem;font-weight:600;color:#10b981;background:#10b9811f;border:1px solid #10b98155;padding:2px 8px;border-radius:999px;">Versata ${euro(q.importo)}</span>`
-      : `<span style="font-size:0.72rem;font-weight:600;color:#ef4444;background:#ef44441f;border:1px solid #ef444455;padding:2px 8px;border-radius:999px;">Da versare</span>`;
+      : `<span style="font-size:0.72rem;font-weight:600;color:#ef4444;background:#ef44441f;border:1px solid #ef444455;padding:2px 8px;border-radius:999px;">Da versare</span>${badgeAvviso(s.id)}`;
     return `
-      <tr class="tq-row" data-stato="${q ? 'versate' : 'daversare'}" data-cerca="${esc(cerca)}" onclick="tqApri('${s.id}')" style="border-bottom:1px solid #1e2029;cursor:pointer;">
+      <tr class="tq-row" data-stato="${q ? 'versate' : 'daversare'}" data-avvisato="${avvisi[String(s.id)] ? '1' : '0'}" data-cerca="${esc(cerca)}" onclick="tqApri('${s.id}')" style="border-bottom:1px solid #1e2029;cursor:pointer;">
         <td style="padding:0.7rem;font-weight:700;color:${s.numero_tessera_aps ? coloreTesto : '#ef4444'};">${esc(s.numero_tessera_aps || 'Senza tessera')}</td>
         <td style="padding:0.7rem;"><div style="font-weight:600;color:#f4f4f5;">${esc(nome)}</div><div style="font-size:0.75rem;color:#71717a;">${esc(s.codice_fiscale || '')}</div></td>
         <td style="padding:0.7rem;">${stato}</td>
@@ -343,6 +382,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem;">
     <button type="button" class="tq-tab attivo" onclick="tqFiltra('tutti', this)">Tutti</button>
     <button type="button" class="tq-tab" onclick="tqFiltra('daversare', this)">Da versare</button>
+    <button type="button" class="tq-tab" onclick="tqFiltra('nonavvisati', this)">Da versare, non ancora avvisati</button>
     <button type="button" class="tq-tab" onclick="tqFiltra('versate', this)">Versate</button>
     <input type="search" id="tq-cerca" class="tq-input" placeholder="Cerca socio, codice fiscale o tessera…" oninput="tqApplica()" style="max-width:290px;margin-left:auto;">
   </div>
@@ -424,6 +464,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     <input type="hidden" name="anno" value="${anno}">
     <input type="hidden" name="socio_id" value="">
     <input type="hidden" name="tutti" value="">
+    <input type="hidden" name="canale" value="">
   </form>
   <form method="POST" action="/admin/quote/elimina" id="tq-form-elimina" style="display:none;">
     <input type="hidden" name="socio_id" id="tq-e-socio"><input type="hidden" name="anno" value="${anno}">
@@ -442,6 +483,14 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         document.querySelectorAll(sel).forEach(function (b) { b.classList.toggle('attivo', b.getAttribute(attr) === val); });
       }
 
+      // Conferme verdi: spariscono da sole dopo 6 secondi e non ricompaiono ricaricando la pagina
+      (function () {
+        var av = document.getElementById('tq-avviso');
+        if (!av) return;
+        try { var u = new URL(location.href); u.searchParams.delete('msg'); history.replaceState(null, '', u.toString()); } catch (e) {}
+        if (av.getAttribute('data-temporaneo') !== '1') return;
+        setTimeout(function () { av.style.opacity = '0'; setTimeout(function () { av.remove(); }, 500); }, 6000);
+      })();
       window.tqFiltra = function (f, btn) {
         filtro = f;
         btn.parentNode.querySelectorAll('.tq-tab').forEach(function (b) { b.classList.remove('attivo'); });
@@ -452,7 +501,8 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         var q = (document.getElementById('tq-cerca').value || '').toLowerCase();
         var n = 0;
         document.querySelectorAll('.tq-row').forEach(function (r) {
-          var ok = (filtro === 'tutti' || r.dataset.stato === filtro) && r.dataset.cerca.indexOf(q) !== -1;
+          var passa = filtro === 'tutti' || r.dataset.stato === filtro || (filtro === 'nonavvisati' && r.dataset.stato === 'daversare' && r.dataset.avvisato === '0');
+          var ok = passa && r.dataset.cerca.indexOf(q) !== -1;
           r.style.display = ok ? '' : 'none';
           if (ok) n++;
         });
@@ -532,18 +582,26 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
           if (!dest.indirizzo) return alert('Nessuna email in anagrafica per ' + nome + '. Aggiungila dall\\'anagrafica del socio in 1.2 Libro Soci.');
           if (!confirm('Inviare ora il promemoria via email a ' + nome + '?\\n\\nIndirizzo: ' + dest.indirizzo + (dest.tutore ? ' (genitore/tutore)' : '') + '\\n\\nSe l\\'indirizzo non è corretto premi Annulla e correggilo nell\\'anagrafica del socio (1.2 Libro Soci).')) return;
           var f = document.getElementById('tq-form-promemoria');
-          f.socio_id.value = s.id; f.tutti.value = '';
+          f.socio_id.value = s.id; f.tutti.value = ''; f.canale.value = '';
           f.submit();
         } else {
           if (!s.telefono) return alert('Nessun telefono in anagrafica per questo socio.');
           window.open('https://wa.me/' + telWa(s.telefono) + '?text=' + encodeURIComponent(testoPromemoria(s)), '_blank');
+          // Al ritorno sulla pagina: chiede se il messaggio è partito, per segnare il socio come avvisato
+          setTimeout(function () {
+            var nomeWa = ((s.nome || '') + ' ' + (s.cognome || '')).trim();
+            if (!confirm('Hai inviato il messaggio WhatsApp a ' + nomeWa + '?\\n\\nPremi OK per segnarlo come avvisato (la data comparirà accanto al pagamento). Premi Annulla se non l\\'hai inviato.')) return;
+            var fw = document.getElementById('tq-form-promemoria');
+            fw.socio_id.value = s.id; fw.tutti.value = ''; fw.canale.value = 'whatsapp';
+            fw.submit();
+          }, 1500);
         }
       };
       window.tqPromemoriaTutti = function () {
         // Un'email separata per ogni socio (nessuno vede gli indirizzi degli altri), dal mittente dell'associazione
         if (!confirm('Inviare il promemoria via email a tutti i soci che devono ancora versare la quota ' + D.anno + '?\\nChi lo ha già ricevuto negli ultimi 7 giorni viene saltato.')) return;
         var f = document.getElementById('tq-form-promemoria');
-        f.socio_id.value = ''; f.tutti.value = '1';
+        f.socio_id.value = ''; f.tutti.value = '1'; f.canale.value = '';
         f.submit();
       };
       window.tqCopiaTesto = function () {

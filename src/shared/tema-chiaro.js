@@ -60,10 +60,14 @@ ${S} .filter-btn.active, ${S} .libro-chip.active { background:#e2e8f0 !important
 ${S} .min-tab.attivo, ${S} .tq-tab.attivo { color:#0f172a !important; font-weight:600; }
 
 /* Bordi scuri -> grigio chiaro (il bordo superiore colorato delle card HUB resta del colore della Macro-Area) */
-${BORDI.flatMap(h => [`${S} [style*="${h}"]:not([style*="border-top:"]):not([style*="border-top: "])`]).join(',\n')},
+${BORDI.flatMap(h => [`${S} [style*="${h}"]:not([style*="border-top:"]):not([style*="border-top: "]):not([style*="border-left:"]):not([style*="border-left: "])`]).join(',\n')},
 ${pre(CLASSI_SUPERFICIE)} { border-color:#e2e8f0 !important; }
 ${BORDI.map(h => `${S} [style*="${h}"][style*="border-top"]`).join(',\n')} {
   border-left-color:#e2e8f0 !important; border-right-color:#e2e8f0 !important; border-bottom-color:#e2e8f0 !important;
+}
+/* Card con la striscia sinistra colorata (es. Accesso Rapido della Dashboard): la striscia resta del colore della Macro-Area */
+${BORDI.map(h => `${S} [style*="${h}"][style*="border-left"]:not([style*="border-top"])`).join(',\n')} {
+  border-top-color:#e2e8f0 !important; border-right-color:#e2e8f0 !important; border-bottom-color:#e2e8f0 !important;
 }
 
 ${BORDI.flatMap(h => [`${S} [style*="border-top:1px solid ${h}"]`, `${S} [style*="border-top: 1px solid ${h}"]`]).join(',\n')} { border-top-color:#e2e8f0 !important; }

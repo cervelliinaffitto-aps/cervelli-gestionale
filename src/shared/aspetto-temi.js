@@ -235,6 +235,11 @@ export function paginaSemplice({ settings, titolo, corpo, largo = false }) {
     .avviso.err { background:rgba(239,68,68,0.12); border-color:#ef4444; color:#fca5a5; } html.light-theme .avviso.err { color:#991b1b; background:#fee2e2; }
     .avviso.ok { background:rgba(16,185,129,0.12); border-color:#10b981; color:#6ee7b7; } html.light-theme .avviso.ok { color:#065f46; background:#d1fae5; }
     footer { margin-top:1.5rem; font-size:0.85rem; color:var(--muted); text-align:center; }
+    .pw-box { position:relative; }
+    .pw-box input { padding-right:3rem; }
+    .pw-occhio { position:absolute; top:50%; right:0.35rem; transform:translateY(-50%); width:2.4rem; height:2.4rem; display:flex; align-items:center; justify-content:center; background:transparent; border:none; border-radius:6px; color:var(--muted); cursor:pointer; }
+    .pw-occhio:hover { color:var(--text); }
+    .pw-occhio:focus-visible { outline:3px solid #60A5FA; outline-offset:1px; }
   </style>
 </head>
 <body>
@@ -250,9 +255,45 @@ export function paginaSemplice({ settings, titolo, corpo, largo = false }) {
   </main>
   ${scriptCambiaTemaPubblico}
   ${scriptControlliTesto}
+  ${scriptOcchioPassword}
 </body>
 </html>`;
 }
+
+// Occhietto «mostra/nascondi password» su ogni campo password (accesso, nuova password, ripeti, primo accesso)
+const OCCHIO_APERTO = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const OCCHIO_CHIUSO = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+export const scriptOcchioPassword = `
+  <script>
+    (function () {
+      var aperto = ${JSON.stringify(OCCHIO_APERTO)}, chiuso = ${JSON.stringify(OCCHIO_CHIUSO)};
+      document.querySelectorAll('input[type="password"]').forEach(function (inp) {
+        var box = document.createElement('div');
+        box.className = 'pw-box';
+        inp.parentNode.insertBefore(box, inp);
+        box.appendChild(inp);
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pw-occhio';
+        b.innerHTML = aperto;
+        b.setAttribute('aria-label', 'Mostra la password');
+        b.setAttribute('aria-pressed', 'false');
+        b.title = 'Mostra la password';
+        b.addEventListener('click', function () {
+          var mostra = inp.type === 'password';
+          inp.type = mostra ? 'text' : 'password';
+          b.innerHTML = mostra ? chiuso : aperto;
+          b.setAttribute('aria-pressed', mostra ? 'true' : 'false');
+          b.setAttribute('aria-label', mostra ? 'Nascondi la password' : 'Mostra la password');
+          b.title = mostra ? 'Nascondi la password' : 'Mostra la password';
+          inp.focus();
+        });
+        box.appendChild(b);
+        // Prima di inviare il modulo la password torna nascosta (il browser non la salva in chiaro nella cronologia dei campi)
+        if (inp.form) inp.form.addEventListener('submit', function () { inp.type = 'password'; });
+      });
+    })();
+  </script>`;
 
 export const scriptCambiaTemaPubblico = `
   <script>
