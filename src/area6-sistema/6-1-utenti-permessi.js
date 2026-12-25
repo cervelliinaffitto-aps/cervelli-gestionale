@@ -26,6 +26,8 @@ const MESSAGGI = {
   modificato_email: ['ok', 'Dati salvati e email con i nuovi permessi inviata all\'utente.'],
   sospeso: ['ok', 'Utente sospeso: è stato scollegato e non può più entrare finché non lo riattivi.'],
   riattivato: ['ok', 'Utente riattivato.'],
+  sbloccato: ['ok', 'Account sbloccato: l\'utente può riprovare subito ad accedere. Se non ricorda la password, usi «Password dimenticata?».'],
+  non_bloccato: ['warn', 'L\'account non era bloccato (il blocco di 15 minuti era già scaduto).'],
   eliminato: ['ok', 'Utente eliminato. Le sue operazioni restano nel registro attività (6.4).'],
   ruolo_salvato: ['ok', 'Ruolo salvato. Vale subito per tutti gli utenti che lo hanno.'],
   ruolo_salvato_email: ['ok', 'Ruolo salvato e email con i nuovi permessi inviata agli utenti che lo hanno.'],
@@ -48,7 +50,7 @@ async function leggiRuoli(env) {
   return (r.results || []).map(x => { let p = {}; try { p = JSON.parse(x.permessi_json || '{}'); } catch (_) {} return { ...x, permessi: { aree: p.aree || {}, pagine: p.pagine || {} } }; });
 }
 async function leggiUtenti(env) {
-  const r = await env.DB.prepare(`SELECT u.id, u.email, u.nome, u.cognome, u.ruolo, u.ruolo_id, u.attivo, u.ultimo_accesso, u.ultima_attivita, u.avatar_colore, u.avatar_url, u.socio_id, u.invitato_il,
+  const r = await env.DB.prepare(`SELECT u.id, u.email, u.nome, u.cognome, u.ruolo, u.ruolo_id, u.attivo, u.ultimo_accesso, u.ultima_attivita, u.bloccato_fino, u.tentativi_falliti, u.avatar_colore, u.avatar_url, u.socio_id, u.invitato_il,
       r.nome AS ruolo_nome, s.nome AS socio_nome, s.cognome AS socio_cognome, s.numero_tessera_aps AS socio_tessera,
       (SELECT MAX(t.scadenza) FROM reset_password_token t WHERE t.utente_id = u.id AND t.tipo = 'invito' AND t.usato = 0) AS invito_scadenza
     FROM utenti_gestionale u LEFT JOIN ruoli_operatori r ON r.id = u.ruolo_id LEFT JOIN soci s ON s.id = u.socio_id
@@ -64,8 +66,13 @@ async function contaSuperAttivi(env, escludiId = null) {
   return (r && r.n) || 0;
 }
 
+// Blocco temporaneo dopo 5 password sbagliate: true finché bloccato_fino è nel futuro
+export const eBloccato = (u) => !!(u && u.bloccato_fino && Date.parse(String(u.bloccato_fino).replace(' ', 'T') + 'Z') > Date.now());
+const oraIt = (s) => new Date(String(s).replace(' ', 'T') + 'Z').toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
+
 function statoUtente(u) {
   if (!Number(u.attivo)) return '<span class="dl-badge">⏸ Sospeso</span>';
+  if (eBloccato(u)) return `<span class="dl-badge err">🔒 Bloccato fino alle ${oraIt(u.bloccato_fino)}</span>`;
   if (!u.ultimo_accesso && u.invitato_il) {
     const valido = u.invito_scadenza && Date.parse(String(u.invito_scadenza).replace(' ', 'T') + 'Z') > Date.now();
     return valido ? '<span class="dl-badge warn">✉️ Invito in attesa</span>' : '<span class="dl-badge warn">⌛ Invito scaduto</span>';
@@ -147,6 +154,7 @@ function stileExtra(c) {
   .ut-colori{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}
   .ut-colori label{position:relative;cursor:pointer} .ut-colori input{position:absolute;opacity:0;width:1px;height:1px}
   .ut-colori span{display:block;width:28px;height:28px;border-radius:50%;border:3px solid transparent}
+  .dl-badge.err{border-color:#ef4444;color:#fca5a5} body.light-theme .dl-badge.err{color:#991b1b;border-color:#dc2626}
   .ut-colori input:checked + span{border-color:#f4f4f5;box-shadow:0 0 0 2px ${c}} .ut-colori input:focus-visible + span{outline:3px solid #60A5FA;outline-offset:2px}
   .ut-matrice th,.ut-matrice td{text-align:center} .ut-matrice th:first-child,.ut-matrice td:first-child{text-align:left}
   .ut-matrice input{width:1.15rem;height:1.15rem;cursor:pointer}
@@ -200,6 +208,7 @@ function vistaUtenti(utenti, ruoli, soci, io, puoModificare, puoEliminare) {
         </form>
       </td></tr>`;
     const azioni = `${!modificabile ? '' : `<button type="button" class="dl-btn dl-btn-mini" aria-expanded="false" aria-controls="um${u.id}" data-apri-modifica="${u.id}">✏️ Modifica</button>`}
+      ${eBloccato(u) && puoModificare && !bloccatoPerMe ? `<form method="POST" action="/admin/utenti/sblocca" style="display:inline"><input type="hidden" name="utente_id" value="${u.id}"><button class="dl-btn dl-btn-mini dl-btn-primary" type="submit">🔓 Sblocca ora</button></form>` : ''}
       ${inAttesa ? `<form method="POST" action="/admin/utenti/reinvia" style="display:inline"><input type="hidden" name="utente_id" value="${u.id}"><button class="dl-btn dl-btn-mini" type="submit">✉️ Reinvia invito</button></form>` : ''}
       ${me ? '' : `<form method="POST" action="/admin/utenti/stato" style="display:inline"><input type="hidden" name="utente_id" value="${u.id}"><button class="dl-btn dl-btn-mini" type="submit" onclick="return confirm('${Number(u.attivo) ? 'Sospendere questo utente? Verrà scollegato subito.' : 'Riattivare questo utente?'}');">${Number(u.attivo) ? '⏸ Sospendi' : '▶ Riattiva'}</button></form>`}
       ${me || !puoEliminare ? '' : `<form method="POST" action="/admin/utenti/elimina" style="display:inline"><input type="hidden" name="utente_id" value="${u.id}"><button class="dl-btn dl-btn-mini" type="submit" onclick="return confirm('Eliminare definitivamente questo utente? Le sue operazioni resteranno nel registro attività. Se vuoi solo impedirgli di entrare, usa «Sospendi».');">🗑️ Elimina</button></form>`}`;
@@ -229,11 +238,13 @@ function vistaUtenti(utenti, ruoli, soci, io, puoModificare, puoEliminare) {
     </form>
   </details>`;
 
-  return `${invito}
+  const bloccati = utenti.filter(eBloccato);
+  const avvisoBlocchi = !bloccati.length ? '' : `<div class="dl-msg err" role="alert">🔒 <b>${bloccati.length === 1 ? 'Un account è bloccato' : bloccati.length + ' account sono bloccati'}</b> per troppe password sbagliate: ${bloccati.map(u => `${esc(`${u.nome} ${u.cognome}`)} (fino alle ${oraIt(u.bloccato_fino)})`).join(', ')}.${puoModificare ? ' Se sei sicuro che sia davvero la persona giusta, premi «🔓 Sblocca ora» nella sua riga.' : ''} Ogni tentativo è nel Registro attività (6.4).</div>`;
+  return `${avvisoBlocchi}${invito}
   <div class="dl-card"><h3>Utenti del gestionale (${utenti.length})</h3>
     <div class="dl-tab-wrap"><table class="dl-tabella"><thead><tr><th scope="col">Utente</th><th scope="col">Ruolo</th><th scope="col">Stato</th><th scope="col">Ultimo accesso</th><th scope="col">Socio collegato</th><th scope="col">Azioni</th></tr></thead>
     <tbody>${righe}</tbody></table></div>
-    <p class="dl-muto">🛡️ Dopo 5 password sbagliate di fila l'account si blocca per 15 minuti. Per togliere a qualcuno l'accesso senza perdere la sua storia usa «Sospendi».</p>
+    <p class="dl-muto">🛡️ Dopo 5 password sbagliate di fila l'account si blocca per 15 minuti; chi gestisce gli utenti può sbloccarlo subito con «🔓 Sblocca ora». Per togliere a qualcuno l'accesso senza perdere la sua storia usa «Sospendi».</p>
   </div>
   <script>
   (function () {
@@ -448,6 +459,12 @@ export async function handleUtentiPost(request, env, url, io, settings) {
   if (azione === 'reinvia') {
     const esito = await mandaInvito(env, settings, url.origin, u);
     return esito.ok ? vai('reinviato') : vai('invitato_noemail', 'utenti', '&det=' + encodeURIComponent(esito.errore || ''));
+  }
+  if (azione === 'sblocca') {
+    if (!eBloccato(u)) { await env.DB.prepare('UPDATE utenti_gestionale SET tentativi_falliti = 0 WHERE id = ?').bind(uid).run(); return vai('non_bloccato'); }
+    await env.DB.prepare('UPDATE utenti_gestionale SET tentativi_falliti = 0, bloccato_fino = NULL WHERE id = ?').bind(uid).run();
+    await registraAttivita(env, { utente: io, request, area: '6', pagina: '6.1 Utenti & Permessi', azione: 'Account sbloccato prima dei 15 minuti', dettaglio: `${u.nome} ${u.cognome} <${u.email}>` });
+    return vai('sbloccato');
   }
   if (azione === 'stato') {
     if (uid === mioId) return vai('te_stesso');

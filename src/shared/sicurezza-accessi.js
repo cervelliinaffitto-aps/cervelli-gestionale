@@ -186,7 +186,7 @@ const PAROLE = {
   salva: 'salvataggio', elimina: 'eliminazione', crea: 'creazione', duplica: 'duplicazione', stato: 'cambio di stato',
   pubblica: 'pubblicazione', ripristina: 'ripristino', promemoria: 'invio promemoria', tessera: 'tessera', cessa: 'cessazione',
   csv: 'esportazione CSV', 'consensi.csv': 'esportazione CSV dei consensi', prova: 'invio di prova', svuota: 'svuotamento registro',
-  invita: 'invito nuovo utente', reinvia: 'nuovo invio dell\'invito', modifica: 'modifica', 'ruolo-salva': 'salvataggio ruolo',
+  invita: 'invito nuovo utente', sblocca: 'sblocco account', reinvia: 'nuovo invio dell\'invito', modifica: 'modifica', 'ruolo-salva': 'salvataggio ruolo',
   'ruolo-elimina': 'eliminazione ruolo', 'ruolo-duplica': 'duplicazione ruolo', titolare: 'dati del titolare', nuovo: 'nuovo elemento'
 };
 function azioneDa(resto, metodo) {

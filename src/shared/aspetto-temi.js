@@ -15,6 +15,16 @@ import { cssFont, controlloCaricaLogo } from './font-media.js';
 const LOGO_RISERVA = 'https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO';
 const AREE = [1, 2, 3, 4, 5, 6];
 const SFONDO = { scuro: '#1a1b24', chiaro: '#f1f5f9' }; // superficie più "difficile" di ciascun tema (margine di sicurezza)
+// Sfondo della pagina (configurabile in 6.2): valori di partenza e verifica di leggibilità
+export const SFONDO_PAGINA = { scuro: '#0B0C10', chiaro: '#EEF1F6' };
+// Uno sfondo è accettato solo se testo principale e secondario restano leggibili (≥ 4,5:1) e se è davvero
+// scuro (tema scuro) o chiaro (tema chiaro): le schede del gestionale sono pensate per quel tipo di sfondo.
+export function sfondoValido(sfondo, testo, testo2, tema) {
+  if (!/^#[0-9a-f]{6}$/i.test(String(sfondo || ''))) return false;
+  const l = lum(sfondo);
+  if (tema === 'chiaro' ? l < 0.6 : l > 0.04) return false;
+  return contrasto(testo, sfondo) >= 4.5 && contrasto(testo2, sfondo) >= 4.5;
+}
 
 // Chiavi salvate da 6.2 in impostazioni_gestionale (index.js le aggiunge alla lista consentita)
 export const CHIAVI_TEMI = [
@@ -22,6 +32,7 @@ export const CHIAVI_TEMI = [
   'logo_scuro_accesso_h', 'logo_scuro_moduli_h',
   'logo_chiaro_barra_h', 'logo_chiaro_barra_zoom', 'logo_chiaro_accesso_h', 'logo_chiaro_moduli_h',
   'chiaro_colore_primario', 'chiaro_colore_testo_primario', 'chiaro_colore_testo_secondario',
+  'sfondo_scuro', 'sfondo_chiaro',
   ...AREE.map(n => 'chiaro_colore_area_' + n)
 ];
 
@@ -63,6 +74,7 @@ export function valoriTema(base, tema) {
     return {
       tema, primario, aree,
       testo: scelto('chiaro_colore_testo_primario', '#0F172A'), testo2: scelto('chiaro_colore_testo_secondario', '#475569'),
+      sfondo: scelto('sfondo_chiaro', SFONDO_PAGINA.chiaro),
       logo: (b.logo_url || b.logo_negativo_url || LOGO_RISERVA),
       barraH: num(b.logo_chiaro_barra_h, 30, 200, num(b.logo_size, 30, 200, 80)), barraZoom: num(b.logo_chiaro_barra_zoom, 50, 200, num(b.logo_zoom, 50, 200, 100)),
       accessoH: num(b.logo_chiaro_accesso_h, 30, 240, 90), moduliH: num(b.logo_chiaro_moduli_h, 24, 200, 56)
@@ -72,6 +84,7 @@ export function valoriTema(base, tema) {
   return {
     tema: 'scuro', primario: scelto('colore_primario', '#D98295'), aree,
     testo: scelto('colore_testo_primario', '#F4F4F5'), testo2: scelto('colore_testo_secondario', '#A1A1AA'),
+    sfondo: scelto('sfondo_scuro', SFONDO_PAGINA.scuro),
     logo: (b.logo_negativo_url || b.logo_url || LOGO_RISERVA),
     barraH: num(b.logo_size, 30, 200, 80), barraZoom: num(b.logo_zoom, 50, 200, 100),
     accessoH: num(b.logo_scuro_accesso_h, 30, 240, 90), moduliH: num(b.logo_scuro_moduli_h, 24, 200, 56)
@@ -104,6 +117,11 @@ export function applicaTema(settings, tema) {
   out.logo_barra_h = v.barraH; out.logo_barra_zoom = v.barraZoom;
   out.logo_accesso_h = v.accessoH; out.logo_moduli_h = v.moduliH;
   out.testo_base = num(base.testo_base, TESTO_BASE_MIN, TESTO_BASE_MAX, 100);
+  // Sfondo pagina di entrambi i temi (il pulsante ☀️/🌙 cambia tema senza ricaricare): se illeggibile si usa quello di partenza
+  ['scuro', 'chiaro'].forEach(t => {
+    const vt = t === v.tema ? v : valoriTema(base, t);
+    out['sfondo_pagina_' + t] = sfondoValido(vt.sfondo, vt.testo, leggibileSu(vt.testo2, SFONDO[t]), t) ? vt.sfondo : SFONDO_PAGINA[t];
+  });
   return out;
 }
 
@@ -381,9 +399,12 @@ export function cardTemiLoghi(base) {
         ? campoColore('c_primario', 'chiaro_colore_primario', b.chiaro_colore_primario, 'Accento primario', S.primario)
           + campoColore('c_testo', 'chiaro_colore_testo_primario', b.chiaro_colore_testo_primario, 'Testo principale', '#0F172A')
           + campoColore('c_testo2', 'chiaro_colore_testo_secondario', b.chiaro_colore_testo_secondario, 'Testo secondario', '#475569')
+          + campoColore('c_sfondo', 'sfondo_chiaro', b.sfondo_chiaro, 'Sfondo delle pagine', SFONDO_PAGINA.chiaro)
         : campoColore('s_primario', 'colore_primario', S.primario, 'Accento primario')
           + campoColore('s_testo', 'colore_testo_primario', S.testo, 'Testo principale')
-          + campoColore('s_testo2', 'colore_testo_secondario', S.testo2, 'Testo secondario')}
+          + campoColore('s_testo2', 'colore_testo_secondario', S.testo2, 'Testo secondario')
+          + campoColore('s_sfondo', 'sfondo_scuro', b.sfondo_scuro, 'Sfondo delle pagine', SFONDO_PAGINA.scuro)}
+      <div class="form-hint" style="margin-top:-0.4rem;">Sfondo vuoto = quello di partenza (${chiaro ? SFONDO_PAGINA.chiaro : SFONDO_PAGINA.scuro}). Uno sfondo che rende i testi poco leggibili non viene applicato.</div>
       ${chiaro ? `<details class="tl-aree"><summary>Colori delle Macro-Aree nel tema chiaro</summary>
         <p class="form-hint" style="margin:0.4rem 0 0.6rem;">Lascia vuoto per usare lo stesso colore del tema scuro (scelto più sotto, nelle schede delle Macro-Aree).</p>
         <div class="tl-griglia-aree">${AREE.map(n => campoColore('c_area_' + n, 'chiaro_colore_area_' + n, b['chiaro_colore_area_' + n], (b['nome_area_' + n] || ('Macro-Area ' + n)), S.aree[n])).join('')}</div>
@@ -439,6 +460,18 @@ export function cardTemiLoghi(base) {
       var tema = input.closest('[data-tema]').getAttribute('data-tema');
       var v = input.value.trim() || input.placeholder;
       if (!ok(v)) { box.textContent = input.value.trim() ? 'Scrivi il colore nel formato #RRGGBB.' : ''; box.className = 'tl-esito'; return; }
+      if (/sfondo/.test(input.id)) {
+        var col = input.closest('[data-tema]');
+        var tp = col.querySelector('[name$="colore_testo_primario"]'), ts = col.querySelector('[name$="colore_testo_secondario"]');
+        var vt = (tp.value.trim() || tp.placeholder), vs = (ts.value.trim() || ts.placeholder);
+        var lu = lum(v), tipoOk = tema === 'chiaro' ? lu >= 0.6 : lu <= 0.04;
+        var c1 = ok(vt) ? cr(vt, v) : 21, c2 = ok(vs) ? cr(vs, v) : 21, buono = tipoOk && c1 >= 4.5 && c2 >= 4.5;
+        box.textContent = !tipoOk ? '✗ Troppo ' + (tema === 'chiaro' ? 'scuro' : 'chiaro') + ' per il tema ' + tema + ': non verrà applicato.'
+          : 'Testo principale ' + c1.toFixed(1).replace('.', ',') + ':1 · secondario ' + c2.toFixed(1).replace('.', ',') + ':1 ' + (buono ? '✓ leggibile' : '✗ poco leggibile: non verrà applicato');
+        box.className = 'tl-esito ' + (buono ? 'ok' : 'no');
+        var pr = col.querySelector('.tl-anteprima'); if (pr) pr.style.setProperty('background', buono ? v : '', 'important');
+        return;
+      }
       var c = cr(v, SF[tema]);
       var txt = 'Contrasto con lo sfondo ' + c.toFixed(1).replace('.', ',') + ':1 ';
       if (/primario/.test(input.id) || /area/.test(input.id)) txt += c >= 4.5 ? '✓ leggibile anche come testo' : '· come testo verrà schiarito/scurito in automatico';
@@ -449,7 +482,8 @@ export function cardTemiLoghi(base) {
     document.querySelectorAll('#temi-loghi [data-colore-per]').forEach(function (pk) {
       var t = document.getElementById(pk.getAttribute('data-colore-per'));
       pk.addEventListener('input', function () { t.value = pk.value.toUpperCase(); esito(t); });
-      t.addEventListener('input', function () { var v = t.value.trim(); if (v && v[0] !== '#') v = '#' + v; if (ok(v)) pk.value = v; esito(t); });
+      t.addEventListener('input', function () { var v = t.value.trim(); if (v && v[0] !== '#') v = '#' + v; if (ok(v)) pk.value = v; esito(t);
+        if (/testo/.test(t.id)) { var sf = t.closest('[data-tema]').querySelector('[name^="sfondo_"]'); if (sf) esito(sf); } });
       esito(t);
     });
     document.querySelectorAll('#temi-loghi input[type="range"]').forEach(function (r) {

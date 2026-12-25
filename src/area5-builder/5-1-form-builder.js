@@ -725,6 +725,12 @@ function stili(colore) {
     .fb-modal.aperto { display:flex; }
     .fb-box { background:#13141b; border:1px solid #272a37; border-radius:12px; width:100%; max-width:620px; padding:1.4rem; }
     .fb-box-largo { max-width:960px; }
+    /* Popup cartella: al centro, tinto col colore della cartella, cresce con i moduli fino all'80% dello schermo */
+    #fb-modal-cartella.aperto { align-items:center; }
+    #fb-modal-cartella .fb-box { --tinta:${colore}; display:flex; flex-direction:column; max-height:80vh; border-top:4px solid var(--tinta); background:#16131f; background:color-mix(in srgb, var(--tinta) 14%, #13141b); border-color:color-mix(in srgb, var(--tinta) 45%, #272a37); }
+    #fb-modal-cartella #fb-mc-lista { overflow-y:auto; min-height:0; margin-right:-0.5rem; padding-right:0.5rem; }
+    body.light-theme #fb-modal-cartella .fb-box { background:#f6f2fb !important; background:color-mix(in srgb, var(--tinta) 9%, #ffffff) !important; border-color:color-mix(in srgb, var(--tinta) 40%, #cbd5e1) !important; }
+    @media (max-width: 600px) { #fb-modal-cartella { padding:0.75rem; } #fb-modal-cartella .fb-box { max-height:90vh; } }
     .fb-box h3 { font-family:'Outfit',sans-serif; color:#f4f4f5; margin:0 0 1rem; }
     .fb-lab { display:flex; flex-direction:column; gap:0.3rem; font-size:0.78rem; color:#a1a1aa; margin-bottom:0.75rem; }
     .fb-input { background:#0d0e13; border:1px solid #272a37; color:#f4f4f5; padding:0.55rem 0.65rem; border-radius:6px; font-size:0.86rem; font-family:inherit; width:100%; box-sizing:border-box; }
@@ -867,7 +873,7 @@ async function vistaElenco(env, settings, url) {
   </div>
 
   <!-- Popup cartella -->
-  <div class="fb-modal" id="fb-modal-cartella">
+  <div class="fb-modal" id="fb-modal-cartella" role="dialog" aria-modal="true" aria-labelledby="fb-mc-titolo">
     <div class="fb-box fb-box-largo">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
         <h3 id="fb-mc-titolo" style="margin:0;"></h3>
@@ -978,6 +984,8 @@ function clientElenco() {
     var arch = tutti.filter(function (m) { return m.stato === 'archiviato'; }).length;
     var lista = tutti.filter(function (m) { return filtro === 'tutti' ? true : (filtro === 'archiviati' ? m.stato === 'archiviato' : m.stato !== 'archiviato'); });
     $('fb-mc-titolo').innerHTML = '<span style="font-size:1.4rem;">' + e(c.icona) + '</span> ' + e(c.nome);
+    if (/^#[0-9a-f]{6}$/i.test(c.colore || '')) document.querySelector('#fb-modal-cartella .fb-box').style.setProperty('--tinta', c.colore);
+    else document.querySelector('#fb-modal-cartella .fb-box').style.removeProperty('--tinta');
     $('fb-mc-nuovo').style.display = c.virtuale ? 'none' : '';
     var f = [['attivi', 'Attivi (' + (tutti.length - arch) + ')'], ['archiviati', '🗄️ Archiviati (' + arch + ')'], ['tutti', 'Tutti (' + tutti.length + ')']];
     $('fb-mc-filtri').innerHTML = f.map(function (x) { return '<button type="button" class="fb-btn fb-btn-mini' + (filtro === x[0] ? ' fb-btn-primary' : '') + '" data-filtro="' + x[0] + '">' + x[1] + '</button>'; }).join('');

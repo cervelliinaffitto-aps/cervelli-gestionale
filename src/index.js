@@ -188,7 +188,7 @@ function renderAdminShell(contentHtml, currentView, settings, user, online = [])
 
       body {
         font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-        background-color: #0b0c10;
+        background-color: ${settings.sfondo_pagina_scuro || '#0b0c10'};
         color: var(--brand-text-main);
         display: flex;
         min-height: 100vh;
@@ -203,7 +203,7 @@ function renderAdminShell(contentHtml, currentView, settings, user, online = [])
         flex: 1;
         display: flex;
         flex-direction: column;
-        background-color: #0b0c10;
+        background-color: ${settings.sfondo_pagina_scuro || '#0b0c10'};
         min-width: 0;
       }
       .admin-topbar {
@@ -254,11 +254,11 @@ function renderAdminShell(contentHtml, currentView, settings, user, online = [])
         border-color: ${primaryColor};
       }
       body.light-theme {
-        background-color: #eef1f6 !important;
+        background-color: ${settings.sfondo_pagina_chiaro || '#eef1f6'} !important;
         color: #0f172a !important;
       }
       body.light-theme .admin-main {
-        background-color: #eef1f6 !important;
+        background-color: ${settings.sfondo_pagina_chiaro || '#eef1f6'} !important;
       }
       body.light-theme .admin-topbar {
         background: #ffffff !important;
@@ -864,7 +864,7 @@ async function gestisci(request, env, ctx, url) {
       if (url.pathname.startsWith('/admin/quote/') && request.method === 'POST') {
         const user = await getAdminUserFromSession(request, env);
         if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
-        return handleTessereQuotePost(request, env, url, () => caricaImpostazioni(env));
+        return handleTessereQuotePost(request, env, url, () => caricaImpostazioni(env), user);
       }
 
       // Registro Minori, Tutori & Consensi POST (Sezione 1.4)
@@ -931,10 +931,20 @@ async function gestisci(request, env, ctx, url) {
         if (vietata) {
           contentHtml = paginaNegata(paginaRichiesta || '');
         } else if (view === 'dashboard') {
+          // Avviso account bloccati (solo per chi può gestire gli utenti in 6.1)
+          let avvisoBloccati = '';
+          if (puo(user, '6-1', 'm')) {
+            try {
+              const b = await env.DB.prepare("SELECT nome, cognome FROM utenti_gestionale WHERE bloccato_fino IS NOT NULL AND bloccato_fino > datetime('now')").all();
+              const el = b.results || [];
+              if (el.length) avvisoBloccati = `<div role="alert" style="background: rgba(239,68,68,.12); border: 1px solid #ef4444; color: #fca5a5; padding: .75rem 1rem; border-radius: 8px; margin-bottom: 1.5rem;">🔒 Accesso bloccato per troppe password sbagliate: <b>${el.map(x => `${x.nome} ${x.cognome}`.replace(/[&<>"']/g, '')).join(', ')}</b>. <a href="/admin?view=6-1" style="color: inherit; font-weight: 700;">Vai a 6.1 per sbloccare →</a></div>`;
+            } catch (_) {}
+          }
           contentHtml = `
             <div style="max-width: 1000px; margin: 0 auto;">
               <h2 style="font-family: 'Outfit', sans-serif; font-size: 1.5rem; margin-bottom: 0.5rem; color: #ffffff;">Dashboard Gestionale</h2>
               <p style="color: #a1a1aa; font-size: 0.9rem; margin-bottom: 2rem;">Benvenuto nel pannello di controllo ufficiale di ${settings.nome_aps}.</p>
+              ${avvisoBloccati}
               ${url.searchParams.get('negato') ? '<div role="alert" style="background: rgba(239,68,68,.12); border: 1px solid #ef4444; color: #fecaca; padding: .75rem 1rem; border-radius: 8px; margin-bottom: 1.5rem;">🔒 Operazione non consentita dal tuo ruolo. Se ti serve, chiedi a chi gestisce gli utenti (6.1) di aggiornare i tuoi permessi.</div>' : ''}
               
               <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin-bottom: 2.5rem;">
