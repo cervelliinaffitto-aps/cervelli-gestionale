@@ -1,5 +1,5 @@
 /**
- * Sezione 5.2: Aspetto, Colori Macro-Aree & Brand
+ * Sezione 6.2: Aspetto, Colori Macro-Aree & Brand
  * Bibbia v2.4 - Gestione completa logo, zoom, scala font, colori testi, colori ed icone macro-aree con descrizioni
  * Connesso all'archivio universale Lucide ed Emoji da src/shared/archivio-icone.js
  */
@@ -336,7 +336,7 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
   <div class="brand-container">
     <div class="brand-header">
       <h1>Aspetto, Colori Macro-Aree & Brand</h1>
-      <p>Personalizzazione dell'identità visiva per il gestionale e per il portale pubblico (Bibbia v2.4, sez. 5.2).</p>
+      <p>Personalizzazione dell'identità visiva per il gestionale e per il portale pubblico (Bibbia v2.4, sez. 6.2).</p>
     </div>
 
        <!-- Toast Fluttuante in Sovraimpressione (sempre visibile ovunque ti trovi) -->
@@ -389,19 +389,20 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       <!-- BLOCCO 2-bis: CARATTERI (FONT) (shared/font-media.js) -->
       ${cardFont(s)}
 
-      <!-- BLOCCO 3: LE 5 MACRO-AREE GESTIONALI -->
-      <div class="brand-card">
+      <!-- BLOCCO 3: LE 6 MACRO-AREE GESTIONALI (colori del tema scuro E del tema chiaro, Pacchetto F) -->
+      <div class="brand-card" id="macro-aree">
         <div class="brand-card-title">
           <svg width="22" height="22" fill="none" stroke="${s.colore_primario || "#D98295"}" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-          <span>3. Configurazione Icone & Colori delle 5 Macro-Aree</span>
+          <span>3. Icone & Colori delle 6 Macro-Aree</span>
         </div>
-        <div class="brand-card-subtitle">Ogni Macro-Area dispone di nome personalizzabile, descrizione HUB, colore accento e icona scelta dal catalogo con oltre 300 icone Lucide ed Emoji teatrali.</div>
+        <div class="brand-card-subtitle">Ogni Macro-Area ha nome, descrizione HUB, icona e un colore per ciascun tema. Nel tema chiaro, se lasci vuoto, si usa lo stesso colore del tema scuro. Sotto ogni colore c'è il controllo del contrasto (minimo 4,5 a 1).</div>
 
         ${macroAree.map(area => {
           const currentColor = s[`colore_${area.key}`] || area.defaultColor;
           const currentName = s[`nome_${area.key}`] || area.defaultName;
           const currentDesc = s[`descrizione_${area.key}`] || area.defaultDesc;
           const currentIconId = s[`icona_${area.key}`] || area.defaultIcon;
+          const coloreChiaro = /^#[0-9a-f]{6}$/i.test(s[`chiaro_colore_${area.key}`] || '') ? s[`chiaro_colore_${area.key}`] : '';
           const iconHtml = getIconSvg(currentIconId, 20, "#ffffff");
 
           return `
@@ -416,18 +417,27 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
               </button>
             </div>
 
-            <div class="form-grid-2">
+            <div class="form-grid-3">
               <div class="form-group">
                 <label class="form-label" for="f62_nome_${area.key}">Titolo Ufficiale Macro-Area</label>
                 <input id="f62_nome_${area.key}" type="text" name="nome_${area.key}" class="form-input" value="${currentName}" oninput="updateAreaName('${area.key}', this.value)" required />
               </div>
               <div class="form-group">
-                <label class="form-label" for="hex_${area.key}">Colore accento nel tema scuro (Sidebar & HUB)</label>
+                <label class="form-label" for="hex_${area.key}">🌙 Colore nel tema scuro</label>
                 <div class="color-picker-row">
                   <input type="color" id="picker_${area.key}" aria-label="Selettore colore della Macro-Area ${area.num}" class="color-swatch-input" value="${currentColor}" oninput="syncAreaColor('${area.key}', this.value)" />
                   <input type="text" id="hex_${area.key}" name="colore_${area.key}" class="form-input color-hex-text" value="${currentColor}" oninput="syncAreaHex('${area.key}', this.value)" />
                   <input type="hidden" id="input_icon_${area.key}" name="icona_${area.key}" value="${currentIconId}" />
                 </div>
+                <div class="form-hint" id="contr_s_${area.key}" aria-live="polite"></div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="hexc_${area.key}">☀️ Colore nel tema chiaro</label>
+                <div class="color-picker-row">
+                  <input type="color" id="pickerc_${area.key}" aria-label="Selettore colore della Macro-Area ${area.num} nel tema chiaro" class="color-swatch-input" value="${coloreChiaro || currentColor}" oninput="syncChiaro('${area.key}', this.value, true)" />
+                  <input type="text" id="hexc_${area.key}" name="chiaro_colore_${area.key}" class="form-input color-hex-text" value="${coloreChiaro}" placeholder="${currentColor}" maxlength="7" oninput="syncChiaro('${area.key}', this.value, false)" />
+                </div>
+                <div class="form-hint" id="contr_c_${area.key}" aria-live="polite"></div>
               </div>
             </div>
 
@@ -556,7 +566,31 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       if (badgeText) badgeText.innerText = "Area " + areaKey.replace("area_", "") + ": " + (val || "Macro-Area");
     }
 
+    // Pacchetto F: controllo contrasto dei colori Macro-Area su sfondo scuro e chiaro
+    function _lum(h) { h = h.replace('#', ''); return [0, 2, 4].map(function (i) { var v = parseInt(h.substr(i, 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce(function (s, v, i) { return s + v * [0.2126, 0.7152, 0.0722][i]; }, 0); }
+    function _cr(a, b) { var x = _lum(a), y = _lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+    function contrastoArea(areaKey) {
+      var sc = (document.getElementById('hex_' + areaKey) || {}).value || '';
+      var hc = document.getElementById('hexc_' + areaKey), ch = (hc && (hc.value.trim() || hc.placeholder)) || '';
+      if (hc && !hc.value.trim()) hc.placeholder = sc;
+      [['contr_s_', sc, '#111218'], ['contr_c_', ch, '#FFFFFF']].forEach(function (x) {
+        var box = document.getElementById(x[0] + areaKey); if (!box) return;
+        if (!/^#[0-9a-f]{6}$/i.test(x[1])) { box.textContent = 'Formato: #RRGGBB'; return; }
+        var c = _cr(x[1], x[2]);
+        box.textContent = 'Contrasto ' + c.toFixed(1).replace('.', ',') + ':1 ' + (c >= 4.5 ? '✓ leggibile anche come testo' : '· come testo verrà schiarito/scurito in automatico');
+        box.style.color = c >= 4.5 ? '#34d399' : '#fbbf24';
+      });
+    }
+    function syncChiaro(areaKey, val, daPicker) {
+      var hex = document.getElementById('hexc_' + areaKey), pk = document.getElementById('pickerc_' + areaKey);
+      if (daPicker) { hex.value = val.toUpperCase(); }
+      else { var v = val.trim(); if (v && v[0] !== '#') v = '#' + v; if (/^#[0-9a-f]{6}$/i.test(v)) pk.value = v; }
+      contrastoArea(areaKey);
+    }
+    document.addEventListener('DOMContentLoaded', function () { ['area_1', 'area_2', 'area_3', 'area_4', 'area_5', 'area_6'].forEach(contrastoArea); });
+
     function syncAreaColor(areaKey, val) {
+      setTimeout(function () { contrastoArea(areaKey); }, 0);
       var hex = document.getElementById("hex_" + areaKey);
       if (hex) hex.value = val.toUpperCase();
       var badge = document.getElementById("badge_prev_" + areaKey);
@@ -564,6 +598,7 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
     }
 
     function syncAreaHex(areaKey, val) {
+      setTimeout(function () { contrastoArea(areaKey); }, 0);
       if (!val.startsWith("#")) val = "#" + val;
       var picker = document.getElementById("picker_" + areaKey);
       if (picker && val.length === 7) {

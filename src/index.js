@@ -26,6 +26,7 @@ import {
   assicuraSchemaAccessi, verificaPassword, nuovaPassword, MAX_TENTATIVI, BLOCCO_MINUTI, puo, puoArea, eSuperAdmin, nomeRuolo,
   paginaDaVista, etichettaPagina, regolaRotta, daRegistrare, riferimentoRichiesta, registraAttivita, esitoRisposta, segnaAttivita, chiOnline, avatarHtml
 } from './shared/sicurezza-accessi.js';
+import { descriviRichiesta, conEsito } from './shared/descrizioni-registro.js';
 import { applicaTema, temaDaRichiesta, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, paginaSemplice, paginaAccessibilita, CHIAVI_TEMI, COOKIE_TEMA } from './shared/aspetto-temi.js';
 
 const SESSION_COOKIE = "cervelli_admin_session";
@@ -433,6 +434,10 @@ function renderAdminShell(contentHtml, currentView, settings, user, online = [])
       }
     </script>
     ${scriptControlliTesto}
+    <script>
+      // Pagina riaperta col tasto Indietro dalla memoria del browser: si richiede al server (dopo «Esci» porta al login)
+      window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
+    </script>
   </body>
   </html>`;
 }
@@ -466,6 +471,22 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/admin')) return gestisci(request, env, ctx, url);
+    // Pacchetto F: le pagine riservate non restano nella memoria del browser, così dopo «Esci»
+    // il tasto Indietro non può più mostrarle (le chiede di nuovo al server, che manda al login)
+    return senzaCache(await gestisciAdmin(request, env, ctx, url));
+  }
+};
+
+function senzaCache(r) {
+  if (!r) return r;
+  const out = new Response(r.body, r);
+  out.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  out.headers.set('Pragma', 'no-cache');
+  out.headers.set('Expires', '0');
+  return out;
+}
+
+async function gestisciAdmin(request, env, ctx, url) {
     try { await assicuraSchemaAccessi(env); } catch (e) { console.error('Schema accessi non aggiornato:', e); }
 
     // PUNTO UNICO DI CONTROLLO (6.1): ogni operazione verifica il permesso del ruolo e finisce nel registro (6.4)
@@ -474,7 +495,7 @@ export default {
       const user = await getAdminUserFromSession(request, env);
       if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
       const ammesso = regola ? puo(user, regola.pagina, regola.azione) : eSuperAdmin(user);
-      const dettaglio = (regola && daRegistrare(regola)) || !regola ? await riferimentoRichiesta(request) : '';
+      const dettaglio = (regola && daRegistrare(regola)) || !regola ? await descriviRichiesta(env, request, url.pathname) : '';
       const voce = { utente: user, request, area: regola ? regola.pagina.split('-')[0] : '', pagina: regola ? etichettaPagina(regola.pagina) : url.pathname, azione: regola ? regola.descrizione : 'Operazione ' + url.pathname, dettaglio };
       if (!ammesso) {
         ctx.waitUntil(registraAttivita(env, { ...voce, azione: 'Operazione rifiutata (permessi): ' + voce.azione, esito: 'errore' }));
@@ -482,12 +503,42 @@ export default {
         return Response.redirect(`${url.origin}/admin?view=dashboard&negato=1`, 302);
       }
       const risposta = await gestisci(request, env, ctx, url);
-      if (!regola || daRegistrare(regola)) ctx.waitUntil(registraAttivita(env, { ...voce, esito: esitoRisposta(risposta) }));
+      if (!regola || daRegistrare(regola)) {
+        const esito = esitoRisposta(risposta);
+        ctx.waitUntil(registraAttivita(env, { ...voce, dettaglio: conEsito(dettaglio, risposta, esito), esito }));
+      }
       return risposta;
     }
     return gestisci(request, env, ctx, url);
+}
+
+/* Pacchetto F: numeri veri della Dashboard (solo dati che esistono già: Area 1).
+   Laboratori (Area 2) e Spettacoli (Area 3) compariranno quando quelle aree saranno costruite. */
+async function riquadriDashboard(env, settings, user) {
+  const anno = new Date().getFullYear();
+  const conta = async (sql, ...b) => { try { const r = await env.DB.prepare(sql).bind(...b).first(); return Number(r && r.n) || 0; } catch (_) { return null; } };
+  const vedeSoci = puo(user, '1-2', 'v'), vedeDomande = puo(user, '1-1', 'v'), vedeQuote = puo(user, '1-5', 'v');
+  const attivi = vedeSoci || vedeQuote ? await conta("SELECT COUNT(*) AS n FROM soci WHERE LOWER(COALESCE(stato_richiesta, '')) IN ('approvato', 'attivo')") : null;
+  const minori = vedeSoci ? await conta("SELECT COUNT(*) AS n FROM soci WHERE LOWER(COALESCE(stato_richiesta, '')) IN ('approvato', 'attivo') AND is_minore = 1") : null;
+  const attesa = vedeDomande ? await conta("SELECT COUNT(*) AS n FROM soci WHERE stato_richiesta = 'in_attesa' OR stato_richiesta IS NULL") : null;
+  const versate = vedeQuote ? await conta("SELECT COUNT(DISTINCT q.socio_id) AS n FROM quote_sociali q JOIN soci s ON CAST(s.id AS TEXT) = CAST(q.socio_id AS TEXT) WHERE q.anno = ? AND LOWER(COALESCE(s.stato_richiesta, '')) IN ('approvato', 'attivo')", anno) : null;
+  const num = (v) => v === null ? 'n.d.' : String(v);
+  const card = (colore, titolo, valore, nota, link, coloreNota = '#a1a1aa') => `
+                <a href="${link}" style="background: #111218; border: 1px solid #1e2029; border-top: 4px solid ${colore}; border-radius: 10px; padding: 1.5rem; text-decoration: none; display: block;">
+                  <div style="font-size: 0.8rem; color: #a1a1aa; text-transform: uppercase; font-weight: 600;">${titolo}</div>
+                  <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">${valore}</div>
+                  <div style="font-size: 0.8rem; color: ${coloreNota};">${nota}</div>
+                </a>`;
+  const c = [];
+  if (vedeSoci) c.push(card(settings.colore_area_1, 'Soci nel Libro Soci', num(attivi), minori ? `di cui ${minori} minori` : 'Libro Soci →', '/admin?view=1-2'));
+  if (vedeDomande) c.push(card(settings.colore_area_1, 'Domande da esaminare', num(attesa), attesa ? 'In attesa del Consiglio Direttivo →' : 'Nessuna domanda in sospeso', '/admin?view=1-1', attesa ? '#fbbf24' : '#34d399'));
+  if (vedeQuote) {
+    const mancano = attivi !== null && versate !== null ? Math.max(attivi - versate, 0) : null;
+    c.push(card(settings.colore_area_1, `Quote ${anno} versate`, versate === null || attivi === null ? 'n.d.' : `${versate} / ${attivi}`, mancano ? `${mancano} da versare →` : 'Tutti in regola', '/admin?view=1-5', mancano ? '#fbbf24' : '#34d399'));
   }
-};
+  if (!c.length) return '';
+  return `<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.25rem; margin-bottom: 2.5rem;">${c.join('')}</div>`;
+}
 
 async function gestisci(request, env, ctx, url) {
     try {
@@ -522,8 +573,10 @@ async function gestisci(request, env, ctx, url) {
         return new Response(null, {
           status: 302,
           headers: {
-            'Location': '/admin/login',
-            'Set-Cookie': `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
+            'Location': '/admin/login?uscito=1',
+            'Set-Cookie': `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+            // Svuota la memoria del browser per questo sito (pagine riservate già viste)
+            'Clear-Site-Data': '"cache"'
           }
         });
       }
@@ -600,7 +653,7 @@ async function gestisci(request, env, ctx, url) {
         if (user) {
           return Response.redirect(`${url.origin}/admin?view=dashboard`, 302);
         }
-                return new Response(renderLoginView('', '', url.searchParams.get('reset') === 'ok' ? 'Password aggiornata: ora puoi accedere con la nuova password.' : '', await caricaImpostazioni(env)), {
+                return new Response(renderLoginView('', '', url.searchParams.get('reset') === 'ok' ? 'Password aggiornata: ora puoi accedere con la nuova password.' : url.searchParams.get('uscito') ? 'Sei uscito dal gestionale. Per rientrare accedi di nuovo.' : '', await caricaImpostazioni(env)), {
           headers: { 'Content-Type': 'text/html; charset=utf-8' }
         });
       }
@@ -947,23 +1000,7 @@ async function gestisci(request, env, ctx, url) {
               ${avvisoBloccati}
               ${url.searchParams.get('negato') ? '<div role="alert" style="background: rgba(239,68,68,.12); border: 1px solid #ef4444; color: #fecaca; padding: .75rem 1rem; border-radius: 8px; margin-bottom: 1.5rem;">🔒 Operazione non consentita dal tuo ruolo. Se ti serve, chiedi a chi gestisce gli utenti (6.1) di aggiornare i tuoi permessi.</div>' : ''}
               
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin-bottom: 2.5rem;">
-                <div style="background: #111218; border: 1px solid #1e2029; border-top: 4px solid ${settings.colore_area_1}; border-radius: 10px; padding: 1.5rem;">
-                  <div style="font-size: 0.8rem; color: #71717a; text-transform: uppercase; font-weight: 600;">Soci Registrati</div>
-                  <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">—</div>
-                  <div style="font-size: 0.8rem; color: #10b981;">Libro Soci Attivo</div>
-                </div>
-                <div style="background: #111218; border: 1px solid #1e2029; border-top: 4px solid ${settings.colore_area_2}; border-radius: 10px; padding: 1.5rem;">
-                  <div style="font-size: 0.8rem; color: #71717a; text-transform: uppercase; font-weight: 600;">Laboratori & Corsi</div>
-                  <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">—</div>
-                  <div style="font-size: 0.8rem; color: #3b82f6;">Anno Accademico 2026/27</div>
-                </div>
-                <div style="background: #111218; border: 1px solid #1e2029; border-top: 4px solid ${settings.colore_area_3}; border-radius: 10px; padding: 1.5rem;">
-                  <div style="font-size: 0.8rem; color: #71717a; text-transform: uppercase; font-weight: 600;">Spettacoli & Repliche</div>
-                  <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">—</div>
-                  <div style="font-size: 0.8rem; color: ${settings.testo_primario || settings.colore_primario};">Cartellone Attivo</div>
-                </div>
-              </div>
+              ${await riquadriDashboard(env, settings, user)}
 
               <h3 style="font-size: 1.1rem; color: #e4e4e7; margin-bottom: 1rem;">Accesso Rapido Macro-Aree</h3>
               <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">

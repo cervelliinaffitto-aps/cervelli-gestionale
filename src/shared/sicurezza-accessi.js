@@ -234,7 +234,7 @@ export async function registraAttivita(env, { utente = null, operatore = '', req
       .bind(utente ? utente.utente_id || utente.id || null : null,
         String(operatore || (utente ? `${utente.nome || ''} ${utente.cognome || ''}`.trim() : '')).slice(0, 120),
         utente ? nomeRuolo(utente) : '', ipDi(request), String(area).slice(0, 20), String(pagina).slice(0, 80),
-        String(azione).slice(0, 200), String(dettaglio || '').slice(0, 300), esito).run();
+        String(azione).slice(0, 200), String(dettaglio || '').slice(0, 500), esito).run();
   } catch (e) { console.error('Registro attività non scritto:', e); }
 }
 // Esito dedotto dalla risposta: errore se stato >= 400 o se il redirect porta un messaggio d'errore

@@ -214,7 +214,7 @@ export const scriptControlliTesto = `
   </script>`;
 
 /* ------------------------------ PAGINE SEMPLICI (accesso, recupero password, accessibilità) ------------------------------ */
-export function paginaSemplice({ settings, titolo, corpo, largo = false }) {
+export function paginaSemplice({ settings, titolo, corpo, largo = false, indietro = largo }) {
   const s = settings || {};
   const scuro = applicaTema(s, 'scuro'), chiaro = applicaTema(s, 'chiaro');
   const nome = esc(s.nome_aps || 'Cervelli in Affitto APS');
@@ -252,6 +252,8 @@ export function paginaSemplice({ settings, titolo, corpo, largo = false }) {
     .avviso { padding:0.75rem 0.9rem; border-radius:8px; font-size:0.92rem; margin-bottom:1.25rem; border:1px solid; }
     .avviso.err { background:rgba(239,68,68,0.12); border-color:#ef4444; color:#fca5a5; } html.light-theme .avviso.err { color:#991b1b; background:#fee2e2; }
     .avviso.ok { background:rgba(16,185,129,0.12); border-color:#10b981; color:#6ee7b7; } html.light-theme .avviso.ok { color:#065f46; background:#d1fae5; }
+    .torna { display:inline-flex; align-items:center; gap:0.35rem; margin:0 0 0.75rem; padding:0.5rem 0.9rem; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--text); text-decoration:none; font-weight:600; font-size:0.92rem; }
+    .torna:hover { border-color:var(--primary); }
     footer { margin-top:1.5rem; font-size:0.85rem; color:var(--muted); text-align:center; }
     .pw-box { position:relative; }
     .pw-box input { padding-right:3rem; }
@@ -264,6 +266,7 @@ export function paginaSemplice({ settings, titolo, corpo, largo = false }) {
   ${linkSaltaContenuto()}
   <div class="strumenti">${controlliTesto()}<button type="button" class="theme-btn" onclick="cambiaTema()" aria-label="Cambia tema chiaro o scuro" title="Tema chiaro / scuro"><span class="sun" aria-hidden="true">☀️</span><span class="moon" aria-hidden="true">🌙</span></button></div>
   <main id="contenuto">
+    ${indietro ? `<a href="/" class="torna" onclick="try { if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) { history.back(); return false; } } catch (e) {} return true;">← Torna indietro</a>` : ''}
     <div class="card">
       <img class="logo logo-scuro" src="${esc(scuro.logo_tema_url)}" alt="" style="height:${scuro.logo_accesso_h}px;">
       <img class="logo logo-chiaro" src="${esc(chiaro.logo_tema_url)}" alt="" style="height:${chiaro.logo_accesso_h}px;">
@@ -405,10 +408,7 @@ export function cardTemiLoghi(base) {
           + campoColore('s_testo2', 'colore_testo_secondario', S.testo2, 'Testo secondario')
           + campoColore('s_sfondo', 'sfondo_scuro', b.sfondo_scuro, 'Sfondo delle pagine', SFONDO_PAGINA.scuro)}
       <div class="form-hint" style="margin-top:-0.4rem;">Sfondo vuoto = quello di partenza (${chiaro ? SFONDO_PAGINA.chiaro : SFONDO_PAGINA.scuro}). Uno sfondo che rende i testi poco leggibili non viene applicato.</div>
-      ${chiaro ? `<details class="tl-aree"><summary>Colori delle Macro-Aree nel tema chiaro</summary>
-        <p class="form-hint" style="margin:0.4rem 0 0.6rem;">Lascia vuoto per usare lo stesso colore del tema scuro (scelto più sotto, nelle schede delle Macro-Aree).</p>
-        <div class="tl-griglia-aree">${AREE.map(n => campoColore('c_area_' + n, 'chiaro_colore_area_' + n, b['chiaro_colore_area_' + n], (b['nome_area_' + n] || ('Macro-Area ' + n)), S.aree[n])).join('')}</div>
-      </details>` : ''}
+      ${chiaro ? `<p class="form-hint" style="margin-top:0.6rem;">🎨 I colori delle Macro-Aree, per il tema scuro e per quello chiaro, si scelgono nella scheda <a href="#macro-aree">3. Icone & Colori delle Macro-Aree</a>.</p>` : ''}
     </fieldset>`;
   };
   return `

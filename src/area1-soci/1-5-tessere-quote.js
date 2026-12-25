@@ -60,9 +60,11 @@ async function destinatarioPromemoria(env, socioId, canale) {
   return s.email || '';
 }
 
-export async function ensureQuoteTable(env) {
-  await env.DB.prepare(`
-    CREATE TABLE IF NOT EXISTS quote_sociali (
+// Pacchetto F: la tabella quote_sociali esisteva in D1 con uno schema più vecchio (anno_sociale, quota_aps_importo…)
+// e «CREATE TABLE IF NOT EXISTS» non la aggiorna. Se lo schema non è quello attuale, la tabella vecchia viene
+// rinominata (non cancellata: resta come archivio), si crea quella nuova e vi si copiano le quote riconoscibili.
+const COLONNE_QUOTE = ['socio_id', 'anno', 'categoria', 'importo', 'metodo', 'data_versamento', 'numero_ricevuta', 'tessera_uilt', 'note'];
+const SQL_QUOTE = `CREATE TABLE IF NOT EXISTS quote_sociali (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       socio_id INTEGER NOT NULL,
       anno INTEGER NOT NULL,
@@ -76,8 +78,33 @@ export async function ensureQuoteTable(env) {
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
       UNIQUE(socio_id, anno)
-    )
-  `).run();
+    )`;
+let quoteOk = false;
+export async function ensureQuoteTable(env) {
+  if (quoteOk) return;
+  const info = await env.DB.prepare('PRAGMA table_info(quote_sociali)').all();
+  const nomi = new Set((info.results || []).map(c => c.name));
+  if (nomi.size && !COLONNE_QUOTE.every(c => nomi.has(c))) {
+    const archivio = 'quote_sociali_schema_vecchio_' + new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    await env.DB.prepare(`ALTER TABLE quote_sociali RENAME TO ${archivio}`).run();
+    await env.DB.prepare(SQL_QUOTE).run();
+    // Recupero delle quote dallo schema vecchio, quando le colonne lo permettono
+    const anno = nomi.has('anno') ? 'anno' : nomi.has('anno_sociale') ? "CAST(substr(anno_sociale, 1, 4) AS INTEGER)" : nomi.has('stagione') ? "CAST(substr(stagione, 1, 4) AS INTEGER)" : null;
+    const importo = nomi.has('importo') ? 'importo' : nomi.has('quota_aps_importo') ? 'quota_aps_importo' : null;
+    if (nomi.has('socio_id') && anno && importo) {
+      try {
+        await env.DB.prepare(`INSERT OR IGNORE INTO quote_sociali (socio_id, anno, importo, note)
+          SELECT socio_id, ${anno}, COALESCE(${importo}, 0), 'Recuperata dallo schema precedente' FROM ${archivio} WHERE socio_id IS NOT NULL AND ${anno} IS NOT NULL`).run();
+      } catch (e) { console.error('Recupero quote dallo schema vecchio non riuscito (restano nella tabella ' + archivio + '):', e); }
+    }
+    console.log('quote_sociali aggiornata: la tabella precedente è conservata come ' + archivio);
+  } else {
+    await env.DB.prepare(SQL_QUOTE).run();
+  }
+  // «ON CONFLICT(socio_id, anno)» richiede questo indice univoco
+  try { await env.DB.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_quote_socio_anno ON quote_sociali (socio_id, anno)').run(); }
+  catch (e) { console.error('Indice univoco quote non creato (quote doppie per lo stesso anno?):', e); }
+  quoteOk = true;
 }
 
 async function salvaQuota(env, v) {
@@ -247,7 +274,9 @@ export async function handleTessereQuotePost(request, env, url, leggiImpostazion
     return back('errore_azione');
   } catch (err) {
     console.error('Errore azione Tessere & Quote:', err);
-    return back('errore_azione');
+    // Il motivo tecnico arriva al Registro attività (6.4) tramite il parametro «causa»
+    const causa = encodeURIComponent(String((err && err.message) || err).slice(0, 160));
+    return Response.redirect(`${url.origin}/admin?view=1-5&anno=${anno}&msg=errore_azione&causa=${causa}`, 302);
   }
 }
 
@@ -298,7 +327,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     tessera_vuota: ['Indica il numero di tessera da assegnare.', '#ef4444'],
     tessera_doppia: ['Numero tessera già assegnato a un altro socio.', '#ef4444'],
     importo_mancante: ["Indica l'importo versato.", '#ef4444'],
-    errore_azione: ['Operazione non riuscita. Riprova.', '#ef4444'],
+    errore_azione: ['Operazione non riuscita. Il motivo tecnico è scritto nel Registro attività (6.4): se si ripete, mandamelo.', '#ef4444'],
     errore_db: ['Impossibile leggere i soci da D1.', '#ef4444'],
     promemoria_non_attivo: ["L'email di promemoria non è attiva: accendila in 5.1 → «Domanda di ammissione a socio» → Email automatiche → «Promemoria scadenza tessera».", '#f59e0b'],
     promemoria_nessuno: ['Nessun socio da avvisare: tutti in regola oppure senza email in anagrafica.', '#f59e0b'],

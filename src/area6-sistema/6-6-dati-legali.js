@@ -7,7 +7,7 @@
 //  - I documenti si agganciano ai moduli di 5.1 senza toccarli: per chiave del campo (consenso_privacy,
 //    consenso_statuto, consenso_foto) oppure aggiungendo una casella ai moduli scelti (documenti liberi).
 import { paginaSemplice, leggibileSu } from '../shared/aspetto-temi.js';
-import { TESTO_PRIVACY, TESTO_COOKIE, TESTO_FOTO, TESTO_STATUTO } from './6-6-testi-legali.js';
+import { TESTO_PRIVACY, TESTO_COOKIE, TESTO_FOTO, TESTO_STATUTO, TESTO_ACCESSIBILITA } from './6-6-testi-legali.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const oggi = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
@@ -20,7 +20,9 @@ export const DOC_SISTEMA = [
   { codice: 'informativa-privacy', titolo: 'Informativa privacy', descrizione: 'Soci, minori, genitori/tutori e moduli online (artt. 13-14 GDPR).', campo: 'consenso_privacy', ordine: 1, testo: TESTO_PRIVACY },
   { codice: 'cookie-policy', titolo: 'Cookie policy', descrizione: 'Cookie tecnici e memoria del browser usati dal sito e dai moduli.', campo: '', ordine: 2, testo: TESTO_COOKIE },
   { codice: 'liberatoria-foto', titolo: 'Liberatoria foto e video', descrizione: 'Uso di immagini e riprese di soci e minori (facoltativa e revocabile).', campo: 'consenso_foto', ordine: 3, testo: TESTO_FOTO },
-  { codice: 'statuto', titolo: 'Statuto sociale', descrizione: 'Statuto dell\'associazione: allega il PDF ufficiale.', campo: 'consenso_statuto', ordine: 4, testo: TESTO_STATUTO }
+  { codice: 'statuto', titolo: 'Statuto sociale', descrizione: 'Statuto dell\'associazione: allega il PDF ufficiale.', campo: 'consenso_statuto', ordine: 4, testo: TESTO_STATUTO },
+  // Pacchetto F: la dichiarazione di accessibilità si gestisce qui come gli altri documenti (pagina /accessibilita)
+  { codice: 'dichiarazione-accessibilita', titolo: 'Dichiarazione di accessibilità', descrizione: 'Impegno volontario WCAG 2.1 AA, limiti noti e come segnalare un ostacolo.', campo: '', ordine: 5, testo: TESTO_ACCESSIBILITA }
 ];
 export const CHIAVI_TITOLARE = ['aps_codice_fiscale', 'aps_sede_legale', 'email_privacy', 'aps_pec'];
 const VARIABILI = {
@@ -141,6 +143,7 @@ export async function gestisciPagineLegali(request, env, url, caricaSettings) {
   let codice = null, versione = null;
   if (p === '/privacy') codice = 'informativa-privacy';
   else if (p === '/cookie') codice = 'cookie-policy';
+  else if (p === '/accessibilita') codice = 'dichiarazione-accessibilita';
   else if (p === '/documenti') codice = '';
   else { const m = p.match(/^\/documenti\/([a-z0-9-]+)(?:\/v\/(\d{1,4}))?$/); if (!m) return null; codice = m[1]; versione = m[2] ? Number(m[2]) : null; }
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
@@ -153,6 +156,8 @@ export async function gestisciPagineLegali(request, env, url, caricaSettings) {
     return pagina('Documenti', `<h1>Documenti dell'associazione</h1><p class="sotto">Informative e regolamenti in vigore</p>${pubblicati.length ? `<ul class="doc-elenco">${pubblicati.map(d => `<li><a href="/documenti/${esc(d.codice)}">${esc(d.titolo)}</a> <span class="doc-muto">· versione ${d.v_num} del ${esc(dataIt(d.v_dal))}</span></li>`).join('')}</ul>` : '<p>Nessun documento pubblicato.</p>'}`);
   }
   const d = docs.find(x => x.codice === codice && x.attivo);
+  // Accessibilità non ancora pubblicata da 6.6: resta la pagina di partenza (index.js)
+  if (codice === 'dichiarazione-accessibilita' && (!d || !d.v_num)) return null;
   if (!d || !d.v_num) return pagina('Documento in preparazione', `<h1>${esc(d ? d.titolo : 'Documento')}</h1><p class="sotto">Documento in preparazione</p><p>Questo documento non è ancora stato pubblicato. Per informazioni scrivi a ${settings.email_contatto ? `<a href="mailto:${esc(settings.email_contatto)}">${esc(settings.email_contatto)}</a>` : "all'associazione"}.</p>`, 404);
   const tutte = (await env.DB.prepare("SELECT versione, valida_dal, nota FROM documenti_legali_versioni WHERE codice = ? ORDER BY versione DESC").bind(codice).all()).results || [];
   const n = versione || d.v_num;
