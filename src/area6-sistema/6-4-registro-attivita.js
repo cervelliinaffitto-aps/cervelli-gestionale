@@ -32,13 +32,68 @@ function filtri(q) {
 }
 const nomeArea = (a, settings) => a === 'accesso' ? 'Accessi' : ((elencoMacroAree(settings).find(x => x.numero === String(a)) || {}).titolo ? `${a} · ${elencoMacroAree(settings).find(x => x.numero === String(a)).titolo}` : a || '—');
 
+
+const PER_PAGINA = 50;
+const giornoIt = (s) => { const d = new Date(String(s).replace(' ', 'T') + 'Z'); if (isNaN(d)) return ''; const g = (x) => x.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }); const oggi = new Date(); const ieri = new Date(Date.now() - 864e5); const v = g(d); return v === g(oggi) ? 'Oggi' : v === g(ieri) ? 'Ieri' : d.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); };
+const oraIt = (s) => { const d = new Date(String(s).replace(' ', 'T') + 'Z'); return isNaN(d) ? '' : d.toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
+
+// Ogni operazione è una voce che va a capo da sola: si legge tutta senza barra di scorrimento laterale
+function elencoVoci(righe, settings) {
+  let giorno = '', html = '';
+  for (const r of righe) {
+    const g = giornoIt(r.data_ora);
+    if (g !== giorno) { if (giorno) html += '</ol>'; giorno = g; html += `<h4 class="rg-giorno">${esc(g)}</h4><ol class="rg-lista">`; }
+    const ko = r.esito === 'errore';
+    const meta = [
+      `👤 ${esc(r.operatore || '—')}${r.ruolo ? ` <span class="rg-ruolo">${esc(r.ruolo)}</span>` : ''}`,
+      `📂 ${esc(nomeArea(r.area, settings))}${r.pagina ? ' › ' + esc(r.pagina) : ''}`,
+      r.ip ? `🌐 IP ${esc(r.ip)}` : ''
+    ].filter(Boolean).join('<span class="rg-sep" aria-hidden="true">·</span>');
+    html += `<li class="rg-voce${ko ? ' ko' : ''}">
+      <div class="rg-ora"><time datetime="${esc(r.data_ora)}">${esc(oraIt(r.data_ora))}</time><span class="dl-esito ${ko ? 'no' : 'si'}">${ko ? '✗ Errore' : '✓ Ok'}</span></div>
+      <div class="rg-corpo"><div class="rg-azione">${esc(r.azione || '')}</div>${r.dettaglio ? `<div class="rg-dettaglio">${esc(r.dettaglio)}</div>` : ''}<div class="rg-meta">${meta}</div></div>
+    </li>`;
+  }
+  return STILE_VOCI + html + '</ol>';
+}
+
+function navigazione(qs, pag, pagine) {
+  if (pagine < 2) return '';
+  const link = (p, t, attiva = true) => { const u = new URLSearchParams(qs); u.set('view', '6-4'); if (p > 1) u.set('pag', p); return attiva ? `<a class="dl-btn" href="/admin?${esc(u.toString())}">${t}</a>` : `<span class="dl-btn" aria-disabled="true" style="opacity:.45">${t}</span>`; };
+  return `<nav class="rg-pagine" aria-label="Pagine del registro">${link(1, '⏮ Prime', pag > 1)}${link(pag - 1, '← Più recenti', pag > 1)}<span class="dl-muto">Pagina ${pag} di ${pagine}</span>${link(pag + 1, 'Più vecchie →', pag < pagine)}${link(pagine, 'Ultime ⏭', pag < pagine)}</nav>`;
+}
+
+const STILE_VOCI = `<style>
+  .rg-giorno{font-family:'Outfit',sans-serif;font-size:.95rem;text-transform:capitalize;margin:1rem 0 .4rem;color:#d4d4d8;position:sticky;top:0;background:#13141b;padding:.35rem 0;z-index:1}
+  .rg-lista{list-style:none;margin:0;padding:0}
+  .rg-voce{display:flex;gap:1rem;padding:.7rem .4rem;border-bottom:1px solid #272a37;border-left:3px solid transparent}
+  .rg-voce.ko{border-left-color:#f87171;background:rgba(248,113,113,.06)}
+  .rg-ora{flex:0 0 5.5rem;display:flex;flex-direction:column;gap:.2rem;font-variant-numeric:tabular-nums;font-size:.88rem;color:#a1a1aa}
+  .rg-corpo{flex:1;min-width:0}
+  .rg-azione{font-weight:700;color:#f4f4f5;overflow-wrap:anywhere}
+  .rg-dettaglio{margin-top:.15rem;line-height:1.45;color:#e4e4e7;overflow-wrap:anywhere}
+  .rg-meta{margin-top:.3rem;font-size:.8rem;color:#a1a1aa;display:flex;flex-wrap:wrap;gap:.25rem .5rem}
+  .rg-ruolo{border:1px solid #3f3f46;border-radius:999px;padding:0 .45rem;margin-left:.2rem}
+  .rg-sep{opacity:.5}
+  .rg-pagine{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-top:1rem}
+  @media (max-width:600px){.rg-voce{flex-direction:column;gap:.3rem}.rg-ora{flex:none;flex-direction:row;gap:.6rem}}
+  body.light-theme .rg-giorno{background:#fff;color:#1e293b} body.light-theme .rg-voce{border-bottom-color:#e2e8f0}
+  body.light-theme .rg-azione{color:#0f172a} body.light-theme .rg-dettaglio{color:#1e293b}
+  body.light-theme .rg-ora,body.light-theme .rg-meta{color:#475569} body.light-theme .rg-ruolo{border-color:#cbd5e1}
+  body.light-theme .rg-voce.ko{background:#fef2f2;border-left-color:#b91c1c}
+</style>`;
+
 export async function loadRegistroAttivitaView(env, settings, url) {
   await assicuraSchemaAccessi(env);
   await oscuraIpVecchi(env);
   const q = url.searchParams;
   const { where, bind } = filtri(q);
-  const righe = (await env.DB.prepare(`SELECT * FROM registro_attivita ${where} ORDER BY id DESC LIMIT 300`).bind(...bind).all()).results || [];
+  // Pacchetto G: niente più tabella larga da scorrere di lato; elenco a voci, 50 per pagina, raggruppate per giorno
   const tot = await env.DB.prepare(`SELECT COUNT(*) AS n FROM registro_attivita ${where}`).bind(...bind).first();
+  const n = (tot && tot.n) || 0;
+  const pagine = Math.max(1, Math.ceil(n / PER_PAGINA));
+  const pag = Math.min(pagine, Math.max(1, parseInt(q.get('pag'), 10) || 1));
+  const righe = (await env.DB.prepare(`SELECT * FROM registro_attivita ${where} ORDER BY id DESC LIMIT ? OFFSET ?`).bind(...bind, PER_PAGINA, (pag - 1) * PER_PAGINA).all()).results || [];
   const operatori = (await env.DB.prepare('SELECT DISTINCT operatore FROM registro_attivita WHERE operatore IS NOT NULL AND operatore != \'\' ORDER BY operatore LIMIT 200').all()).results || [];
   const c = settings.colore_area_6 || '#334155';
   const acc = leggibileSu(c, '#13141b');
@@ -58,10 +113,8 @@ export async function loadRegistroAttivitaView(env, settings, url) {
       <div class="dl-campo"><label class="dl-lab" for="f_cerca">Cerca</label><input class="dl-input" id="f_cerca" name="cerca" value="${esc(q.get('cerca') || '')}" placeholder="es. socio, tessera, eliminazione"></div>
       <div class="dl-azioni"><button class="dl-btn dl-btn-primary" type="submit">🔎 Filtra</button><a class="dl-btn" href="/admin?view=6-4">Azzera</a><a class="dl-btn" href="/admin/registro/csv?${esc(qs.toString())}">⬇️ Esporta CSV</a></div>
     </form>
-    <div class="dl-card"><h3>Operazioni (${(tot && tot.n) || 0}${(tot && tot.n) > 300 ? ', mostrate le ultime 300: usa i filtri o il CSV' : ''})</h3>
-      ${righe.length ? `<div class="dl-tab-wrap"><table class="dl-tabella"><thead><tr><th scope="col">Data e ora</th><th scope="col">Operatore</th><th scope="col">Ruolo</th><th scope="col">Area</th><th scope="col">Azione</th><th scope="col">Riferimento</th><th scope="col">IP</th><th scope="col">Esito</th></tr></thead><tbody>
-      ${righe.map(r => `<tr><td style="white-space:nowrap">${esc(dataOraIt(r.data_ora))}</td><td>${esc(r.operatore || '—')}</td><td>${esc(r.ruolo || '')}</td><td>${esc(nomeArea(r.area, settings))}</td><td>${esc(r.azione || '')}</td><td>${esc(r.dettaglio || '')}</td><td>${esc(r.ip || '')}</td><td><span class="dl-esito ${r.esito === 'errore' ? 'no' : 'si'}">${r.esito === 'errore' ? '✗ Errore/rifiuto' : '✓ Ok'}</span></td></tr>`).join('')}
-      </tbody></table></div>` : '<p class="dl-muto">Nessuna operazione registrata con questi filtri.</p>'}
+    <div class="dl-card"><h3>Operazioni: ${n}${n ? ` <span class="dl-muto" style="font-weight:400">· pagina ${pag} di ${pagine}</span>` : ''}</h3>
+      ${righe.length ? elencoVoci(righe, settings) + navigazione(qs, pag, pagine) : '<p class="dl-muto">Nessuna operazione registrata con questi filtri.</p>'}
     </div>
   </div>`;
 }
