@@ -8,6 +8,7 @@ import { caricaModulo, etichetteCampi, valoreLeggibile } from '../area5-builder/
 import { notificaInvio } from '../shared/notifiche-email.js';
 import { applicaTema, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, scriptCambiaTemaPubblico, imgLogo } from '../shared/aspetto-temi.js';
 import { iconeSocialHtml, STILE_SOCIAL } from '../shared/social.js';
+import { rigaDati } from '../shared/dati-extra.js';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -92,7 +93,7 @@ export function intestazione(settings, sottotitolo, opz = {}) {
 
 export function piede(settings) {
   return `
-  <footer>${iconeSocialHtml(settings._base || settings)}&copy; ${new Date().getFullYear()} ${esc(settings.nome_aps || 'Cervelli in Affitto APS')} &bull; Affiliata UILT${settings.email_contatto ? ` &bull; ${esc(settings.email_contatto)}` : ''}<br><a href="/privacy">Informativa privacy</a> &bull; <a href="/cookie">Cookie policy</a> &bull; <a href="/accessibilita">Dichiarazione di accessibilità</a></footer>
+  <footer>${iconeSocialHtml(settings._base || settings)}&copy; ${new Date().getFullYear()} ${esc(settings.nome_aps || 'Cervelli in Affitto APS')} &bull; Affiliata UILT${settings.email_contatto ? ` &bull; ${esc(settings.email_contatto)}` : ''}${rigaDati(settings._base || settings, 'pubblico') ? `<br>${rigaDati(settings._base || settings, 'pubblico')}` : ''}<br><a href="/privacy">Informativa privacy</a> &bull; <a href="/cookie">Cookie policy</a> &bull; <a href="/accessibilita">Dichiarazione di accessibilità</a></footer>
   ${scriptCambiaTemaPubblico}
   ${scriptControlliTesto}`;
 }

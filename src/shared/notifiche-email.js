@@ -8,6 +8,7 @@
 
 import { testoSu, leggibileSu } from "./aspetto-temi.js";
 import { socialEmailHtml } from "./social.js";
+import { rigaDati } from "./dati-extra.js";
 import { meseInizio, annoSocialeDa, annoSocialeCorrente, etichettaAnno, scadenzaAnno } from "./anno-sociale.js";
 
 const EMAIL_OK = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/;
@@ -347,7 +348,11 @@ export function impaginaEmail(settingsTema, blocchi, variabili) {
     email ? `<a href="mailto:${esc(email)}" style="color:#3f3f46;text-decoration:underline;">${esc(email)}</a>` : '',
     sito ? `<a href="${sito}" style="color:#3f3f46;text-decoration:underline;">${esc(dominio)}</a>` : ''
   ].filter(Boolean).join(' &nbsp;·&nbsp; ');
-  const privacy = sito ? `<a href="${sito}/privacy" style="color:#52525b;text-decoration:underline;">Informativa privacy</a>` : 'Informativa privacy';
+  // Pacchetto H-bis: l'informativa sta sul gestionale (le pagine pubbliche sono lì), non sul sito principale
+  const gestionale = String(settings.indirizzo_gestionale || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  const basePubblica = /^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?$/i.test(gestionale) ? 'https://' + gestionale : sito;
+  const privacy = basePubblica ? `<a href="${basePubblica}/privacy" style="color:#52525b;text-decoration:underline;">Informativa privacy</a>` : 'Informativa privacy';
+  const altriDati = rigaDati(settings, 'email', ' &nbsp;·&nbsp; ');
   // Testo di anteprima (quello che la casella mostra accanto all'oggetto): primo paragrafo, nascosto nel corpo
   const pre = esc(anteprima.replace(/\s+/g, ' ').slice(0, 140));
   return `<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${nomeAps}</title></head>
@@ -366,6 +371,7 @@ export function impaginaEmail(settingsTema, blocchi, variabili) {
         <tr><td align="center" style="padding:18px 24px 22px;background:#fafafa;border-top:1px solid #f0f0f2;font-family:${font};font-size:12px;line-height:1.6;color:#52525b;">
           ${socialEmailHtml(settings, coloreTesto)}
           ${contatti ? `<div style="margin:0 0 8px;">${contatti}</div>` : ''}
+          ${altriDati ? `<div style="margin:0 0 8px;">${altriDati}</div>` : ''}
           <div>Messaggio automatico inviato dal gestionale di ${nomeAps}. I dati sono trattati secondo l'${privacy} (Reg. UE 2016/679).</div>
         </td></tr>
       </table>

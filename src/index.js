@@ -478,11 +478,25 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/admin')) return gestisci(request, env, ctx, url);
+    ctx.waitUntil(ricordaIndirizzoGestionale(env, url));
     // Pacchetto F: le pagine riservate non restano nella memoria del browser, così dopo «Esci»
     // il tasto Indietro non può più mostrarle (le chiede di nuovo al server, che manda al login)
     return senzaCache(await gestisciAdmin(request, env, ctx, url));
   }
 };
+
+// Pacchetto H-bis: il gestionale ricorda da solo il proprio indirizzo (es. gestionale.cervelliinaffitto-aps.it),
+// così le email portano a /privacy e alle pagine pubbliche sul dominio giusto anche quando il sito principale non risponde.
+// Scrive in D1 solo se l'indirizzo cambia; gli indirizzi di prova (workers.dev, localhost) non contano.
+let indirizzoRicordato = '';
+async function ricordaIndirizzoGestionale(env, url) {
+  try {
+    const host = url.host.toLowerCase();
+    if (host === indirizzoRicordato || /(^|\.)(workers\.dev|localhost)(:\d+)?$/.test(host) || /^[\d.:]+$/.test(host)) return;
+    await env.DB.prepare("INSERT INTO impostazioni_gestionale (chiave, valore) VALUES ('indirizzo_gestionale', ?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore WHERE impostazioni_gestionale.valore IS NOT excluded.valore").bind(host).run();
+    indirizzoRicordato = host;
+  } catch (e) { console.error('Indirizzo del gestionale non salvato:', e); }
+}
 
 function senzaCache(r) {
   if (!r) return r;
@@ -688,7 +702,7 @@ async function gestisci(request, env, ctx, url) {
             'desc_area_1', 'desc_area_2', 'desc_area_3', 'desc_area_4', 'desc_area_5', 'desc_area_6',
             'descrizione_area_1', 'descrizione_area_2', 'descrizione_area_3', 'descrizione_area_4', 'descrizione_area_5', 'descrizione_area_6',
             'icona_area_1', 'icona_area_2', 'icona_area_3', 'icona_area_4', 'icona_area_5', 'icona_area_6',
-            ...CHIAVI_SOCIAL, 'social_whatsapp', 'note_legali_footer',
+            ...CHIAVI_SOCIAL, 'social_whatsapp', 'note_legali_footer', 'dati_extra', 'nota_ricevuta',
             ...CHIAVI_TEMI,
             ...CHIAVI_FONT
           ];

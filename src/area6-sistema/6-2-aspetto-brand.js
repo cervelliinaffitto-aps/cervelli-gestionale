@@ -6,6 +6,7 @@
 
 import { ARCHIVIO_ICONE, CATEGORIE_ICONE, getIconSvg } from "../shared/archivio-icone.js";
 import { cardSocial } from "../shared/social.js";
+import { bloccoDatiExtra, NOTA_RICEVUTA_PREDEFINITA } from "../shared/dati-extra.js";
 import { cardTemiLoghi } from "../shared/aspetto-temi.js";
 import { cardFont } from "../shared/font-media.js";
 
@@ -353,7 +354,7 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       <div class="brand-card">
         <div class="brand-card-title">
           <svg width="22" height="22" fill="none" stroke="${s.colore_primario || "#D98295"}" stroke-width="2" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-          <span>1. Dati Istituzionali & Legali APS</span>
+          <span>Dati Istituzionali & Legali APS</span>
         </div>
         <div class="brand-card-subtitle">Informazioni utilizzate nei documenti ufficiali, ricevute, email e footer del portale.</div>
 
@@ -375,13 +376,24 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
           </div>
           <div class="form-group">
             <label class="form-label" for="f62_dominio_ufficiale">Dominio del Portale</label>
-            <input id="f62_dominio_ufficiale" type="text" name="dominio_ufficiale" class="form-input" value="${s.dominio_ufficiale || "cervellinaffitto-aps.it"}" />
+            <input id="f62_dominio_ufficiale" type="text" name="dominio_ufficiale" class="form-input" value="${s.dominio_ufficiale || "cervelliinaffitto-aps.it"}" />
           </div>
           <div class="form-group">
             <label class="form-label" for="f62_telefono_aps">Telefono / WhatsApp</label>
             <input id="f62_telefono_aps" type="text" name="telefono_aps" class="form-input" value="${s.telefono_aps || ""}" placeholder="+39 ..." />
           </div>
         </div>
+
+        <div class="form-group">
+          <label class="form-label" for="f62_nota_ricevuta">Nota fiscale in fondo alle ricevute delle quote</label>
+          <textarea id="f62_nota_ricevuta" name="nota_ricevuta" class="form-input" rows="2" maxlength="400" placeholder="Lascia vuoto per usare il testo predefinito">${escAttr(s.nota_ricevuta || "")}</textarea>
+          <div style="font-size:0.78rem;color:#71717a;margin-top:0.35rem;">Se vuoto: «${escAttr(NOTA_RICEVUTA_PREDEFINITA)}» Da confermare con il commercialista.</div>
+        </div>
+
+        <div style="font-size:0.8rem;color:#a1a1aa;background:#0d0e13;border:1px solid #232634;border-radius:8px;padding:0.6rem 0.8rem;">
+          🔗 Indirizzo del gestionale (rilevato da solo, serve ai link delle email): <b>${escAttr(s.indirizzo_gestionale || "non ancora rilevato")}</b>
+        </div>
+${bloccoDatiExtra(s)}
       </div>
 
       <!-- BLOCCO 2: TEMI, LOGHI E LEGGIBILITÀ (shared/aspetto-temi.js) -->
@@ -394,7 +406,7 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       <div class="brand-card" id="macro-aree">
         <div class="brand-card-title">
           <svg width="22" height="22" fill="none" stroke="${s.colore_primario || "#D98295"}" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-          <span>3. Icone & Colori delle 6 Macro-Aree</span>
+          <span>Icone & Colori delle 6 Macro-Aree</span>
         </div>
         <div class="brand-card-subtitle">Ogni Macro-Area ha nome, descrizione HUB, icona e un colore per ciascun tema. Nel tema chiaro, se lasci vuoto, si usa lo stesso colore del tema scuro. Sotto ogni colore c'è il controllo del contrasto (minimo 4,5 a 1).</div>
 
@@ -773,5 +785,97 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
       closeIconPicker();
     }
   </script>
+  ${SCRIPT_SCHEDE}
   `;
 }
+
+// Pacchetto H-bis: escape per testi inseriti negli attributi e nelle textarea di 6.2
+function escAttr(v) { return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+// Pacchetto H-bis - SCHEDE APRIBILI E NUMERATE DA SOLE.
+// Ogni «brand-card» del modulo diventa una scheda chiusa con il titolo cliccabile; il numero (1., 2., 3. …) segue
+// l'ordine in pagina, quindi aggiungendo o spostando una scheda la numerazione si sistema da sola.
+// Le schede aperte restano aperte dopo «Salva» (memoria della scheda del browser). Se un campo obbligatorio è vuoto
+// in una scheda chiusa, la scheda si apre da sola per mostrarlo.
+const SCRIPT_SCHEDE = `
+  <style>
+    #formBrand > .brand-card { padding: 0; overflow: hidden; margin-bottom: 1rem; }
+    #formBrand > .brand-card > .brand-card-title { margin: 0; }
+    .scheda-apri { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 0.6rem; padding: 1.15rem 1.5rem; cursor: pointer; color: inherit; font: inherit; }
+    .scheda-apri:hover { background: rgba(255,255,255,0.03); }
+    .scheda-apri:focus-visible { outline: 3px solid #60A5FA; outline-offset: -3px; border-radius: 14px; }
+    .scheda-freccia { margin-left: auto; display: inline-flex; transition: transform .2s ease; opacity: .8; }
+    .brand-card.aperta .scheda-freccia { transform: rotate(180deg); }
+    .scheda-corpo { padding: 0.25rem 1.75rem 1.75rem; }
+    .scheda-corpo[hidden] { display: none !important; }
+    .schede-comandi { display: flex; gap: 0.5rem; justify-content: flex-end; margin: -1rem 0 1rem; }
+    .schede-comandi button { background: transparent; border: 1px solid #33333a; color: inherit; border-radius: 8px; padding: 0.4rem 0.8rem; font-size: 0.82rem; cursor: pointer; }
+    .schede-comandi button:focus-visible { outline: 3px solid #60A5FA; outline-offset: 2px; }
+    @media (max-width: 768px) { .dx-riga, .soc-altro { grid-template-columns: 1fr !important; } }
+  </style>
+  <script>
+    (function () {
+      var form = document.getElementById('formBrand');
+      if (!form) return;
+      var CHIAVE = 'f62_schede_aperte';
+      var aperte = [];
+      try { aperte = JSON.parse(sessionStorage.getItem(CHIAVE) || '[]'); } catch (e) {}
+      var hash = location.hash.slice(1);
+      var schede = Array.prototype.filter.call(form.children, function (el) { return el.classList.contains('brand-card'); });
+      function imposta(s, ap) {
+        s.corpo.hidden = !ap;
+        s.btn.setAttribute('aria-expanded', ap ? 'true' : 'false');
+        s.card.classList.toggle('aperta', ap);
+      }
+      function ricorda() {
+        try { sessionStorage.setItem(CHIAVE, JSON.stringify(elenco.filter(function (s) { return !s.corpo.hidden; }).map(function (s) { return s.card.id; }))); } catch (e) {}
+      }
+      var elenco = schede.map(function (card, i) {
+        var n = i + 1;
+        if (!card.id) card.id = 'scheda-62-' + n;
+        var t = card.querySelector('.brand-card-title');
+        if (!t) return null;
+        var spans = t.querySelectorAll('span');
+        var lab = spans[spans.length - 1];
+        if (lab) lab.textContent = n + '. ' + lab.textContent.replace(/^\\s*\\d+(\\.\\d+)?\\s*[.)]\\s*/, '');
+        var corpo = document.createElement('div');
+        corpo.className = 'scheda-corpo';
+        corpo.id = card.id + '-corpo';
+        while (t.nextSibling) corpo.appendChild(t.nextSibling);
+        card.appendChild(corpo);
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'scheda-apri';
+        btn.setAttribute('aria-controls', corpo.id);
+        while (t.firstChild) btn.appendChild(t.firstChild);
+        var fr = document.createElement('span');
+        fr.className = 'scheda-freccia';
+        fr.setAttribute('aria-hidden', 'true');
+        fr.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+        btn.appendChild(fr);
+        t.appendChild(btn);
+        var s = { card: card, corpo: corpo, btn: btn };
+        imposta(s, aperte.indexOf(card.id) >= 0 || hash === card.id || hash === corpo.id);
+        btn.addEventListener('click', function () { imposta(s, corpo.hidden); ricorda(); });
+        return s;
+      }).filter(Boolean);
+      if (!elenco.length) return;
+      var cmd = document.createElement('div');
+      cmd.className = 'schede-comandi';
+      cmd.innerHTML = '<button type="button" data-tutte="1">Apri tutte</button><button type="button" data-tutte="0">Chiudi tutte</button>';
+      cmd.addEventListener('click', function (ev) {
+        var b = ev.target.closest('button'); if (!b) return;
+        elenco.forEach(function (s) { imposta(s, b.getAttribute('data-tutte') === '1'); });
+        ricorda();
+      });
+      form.insertBefore(cmd, elenco[0].card);
+      // Campo obbligatorio vuoto dentro una scheda chiusa: la apre prima che il browser lo segnali
+      form.addEventListener('invalid', function (ev) {
+        var s = elenco.find(function (x) { return x.card.contains(ev.target); });
+        if (s && s.corpo.hidden) { imposta(s, true); ricorda(); }
+      }, true);
+      form.addEventListener('submit', ricorda);
+      var bersaglio = elenco.find(function (s) { return s.card.id === hash; });
+      if (bersaglio) bersaglio.card.scrollIntoView({ block: 'start' });
+    })();
+  </script>`;

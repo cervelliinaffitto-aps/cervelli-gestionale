@@ -13,6 +13,7 @@ export const PASSI_TESTO = [90, 100, 110, 125, 150, 175, 200];
 export const DATA_REVISIONE_ACCESSIBILITA = '09/12/2026';
 import { cssFont, controlloCaricaLogo } from './font-media.js';
 import { iconeSocialHtml, STILE_SOCIAL } from './social.js';
+import { rigaDati } from './dati-extra.js';
 // Pacchetto H: nessun logo di riserva su Google Drive. Senza logo caricato in 6.2 resta scritto il nome dell'associazione.
 const LOGO_RISERVA = '';
 // <img> del logo solo se c'è un indirizzo (evita l'icona dell'immagine rotta)
@@ -276,7 +277,7 @@ export function paginaSemplice({ settings, titolo, corpo, largo = false, indietr
       ${imgLogo(chiaro.logo_tema_url, 'logo logo-chiaro', chiaro.logo_accesso_h)}
       ${corpo}
     </div>
-    <footer>${iconeSocialHtml(s._base || s)}<a href="/privacy">Privacy</a> &bull; <a href="/cookie">Cookie</a> &bull; <a href="/accessibilita">Accessibilità</a></footer>
+    <footer>${iconeSocialHtml(s._base || s)}${rigaDati(s._base || s, 'pubblico') ? `<div style="margin-bottom:0.4rem;">${rigaDati(s._base || s, 'pubblico')}</div>` : ''}<a href="/privacy">Privacy</a> &bull; <a href="/cookie">Cookie</a> &bull; <a href="/accessibilita">Accessibilità</a></footer>
   </main>
   ${scriptCambiaTemaPubblico}
   ${scriptControlliTesto}
@@ -443,7 +444,7 @@ export function cardTemiLoghi(base) {
     .tl-testo-anteprima { border:1px dashed #3f3f46; border-radius:10px; padding:0.9rem 1rem; margin-top:0.6rem; }
   </style>
   <div class="brand-card" id="temi-loghi">
-    <div class="brand-card-title"><span aria-hidden="true">🌗</span><span>2. Temi, loghi e leggibilità</span></div>
+    <div class="brand-card-title"><span aria-hidden="true">🌗</span><span>Temi, loghi e leggibilità</span></div>
     <div class="brand-card-subtitle">Ogni tema ha il suo logo, le sue dimensioni e i suoi colori. Sotto ogni colore trovi il controllo del contrasto (minimo di legge per l'accessibilità: 4,5 a 1).</div>
     <div class="tl-griglia">${colonna('scuro', S, 's_')}${colonna('chiaro', C, 'c_')}</div>
     <div class="tl-sottotitolo">🔠 Dimensione del testo di base</div>
