@@ -6,7 +6,7 @@
 import { conDocumenti, linkDocumento, registraConsensi } from '../area6-sistema/6-6-dati-legali.js';
 import { caricaModulo, etichetteCampi, valoreLeggibile } from '../area5-builder/5-1-form-builder.js';
 import { notificaInvio } from '../shared/notifiche-email.js';
-import { applicaTema, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, scriptCambiaTemaPubblico, imgLogo } from '../shared/aspetto-temi.js';
+import { applicaTema, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, scriptCambiaTemaPubblico, imgLogo, linkLogoHome, STILE_LOGO_HOME, INDIRIZZO_HOME } from '../shared/aspetto-temi.js';
 import { iconeSocialHtml, STILE_SOCIAL } from '../shared/social.js';
 import { rigaDati } from '../shared/dati-extra.js';
 
@@ -46,6 +46,9 @@ export function testaPagina(titolo, settings) {
     header .logo { width: auto; max-width: 90%; object-fit: contain; display: block; margin: 0 auto .4rem; }
     header .logo-chiaro { display: none; } html.light-theme header .logo-chiaro { display: block; } html.light-theme header .logo-scuro { display: none; }
     header h1 { font-size: 1.25rem; color: var(--primary-testo); text-transform: uppercase; letter-spacing: 1px; }
+    header h1 a { color: inherit; text-decoration: none; }
+    header h1 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+    header h1 a:focus-visible { outline: 3px solid #60A5FA; outline-offset: 3px; border-radius: 4px; }${STILE_LOGO_HOME}
     header p { font-size: .95rem; color: var(--muted); margin-top: .25rem; }
     .theme-btn { width: 2.25rem; height: 2.25rem; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 1.05rem; padding: 0; }
     .theme-btn:hover { border-color: var(--primary); }
@@ -80,15 +83,25 @@ export function testaPagina(titolo, settings) {
 
 export function intestazione(settings, sottotitolo, opz = {}) {
   const S = applicaTema(settings, 'scuro'), C = applicaTema(settings, 'chiaro');
-  const logo = opz.senzaLogo ? '' : imgLogo(S.logo_tema_url, 'logo logo-scuro', S.logo_moduli_h) + imgLogo(C.logo_tema_url, 'logo logo-chiaro', C.logo_moduli_h);
+  const nome = settings.nome_aps || 'Cervelli in Affitto APS';
+  // Pacchetto H-ter: logo e nome portano alla Home; se il modulo è già compilato in parte, prima si chiede conferma
+  const logo = opz.senzaLogo ? '' : linkLogoHome(imgLogo(S.logo_tema_url, 'logo logo-scuro', S.logo_moduli_h) + imgLogo(C.logo_tema_url, 'logo logo-chiaro', C.logo_moduli_h), nome);
   return `
   ${linkSaltaContenuto('#contenuto')}
   <header>
     <div class="strumenti">${controlliTesto()}<button type="button" class="theme-btn" onclick="cambiaTema()" title="Tema chiaro / scuro" aria-label="Cambia tema chiaro o scuro"><span class="sun" aria-hidden="true">☀️</span><span class="moon" aria-hidden="true">🌙</span></button></div>
     ${logo}
-    <h1>${esc(settings.nome_aps || 'Cervelli in Affitto APS')}</h1>
+    <h1><a href="${INDIRIZZO_HOME}" title="Vai alla Home" onclick="return window.uscitaModulo ? window.uscitaModulo() : true">${esc(nome)}</a></h1>
     <p>${esc(sottotitolo)}</p>
-  </header>`;
+  </header>
+  <script>
+    (function () {
+      var compilato = false;
+      document.addEventListener('input', function (e) { if (e.target && e.target.closest && e.target.closest('form')) compilato = true; }, true);
+      document.addEventListener('submit', function () { compilato = false; }, true);
+      window.uscitaModulo = function () { return !compilato || confirm('Vuoi uscire dal modulo? I dati inseriti e non ancora inviati andranno persi.'); };
+    })();
+  </script>`;
 }
 
 export function piede(settings) {

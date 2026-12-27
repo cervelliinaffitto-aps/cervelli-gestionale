@@ -1,4 +1,5 @@
 import { leggibileSu } from '../shared/aspetto-temi.js';
+import { attrPredefinito } from '../shared/campi-predefiniti.js';
 import { EVENTI_EMAIL, DESTINATARI_EMAIL, EVENTI_DA_MODULO, EVENTI_VITA_ASSOCIATIVA, perChiDi, leggiRegole, salvaRegole, regoleDiRiserva, assicuraTabelleEmail } from '../shared/notifiche-email.js';
 // src/area5-builder/5-1-form-builder.js
 // Sezione 5.1 - Form Builder Dinamico: la "fabbrica dei moduli"
@@ -866,7 +867,7 @@ async function vistaElenco(env, settings, url) {
     </div>
     ${avviso(url.searchParams.get('msg'))}
     <div class="fb-cerca">
-      <input type="search" class="fb-input" id="fb-cerca" placeholder="🔎 Cerca un modulo in tutte le cartelle…" autocomplete="off">
+      <input type="search" class="fb-input" id="fb-cerca" placeholder="🔎 Cerca un modulo…" autocomplete="off">
       <div class="fb-risultati" id="fb-risultati"></div>
     </div>
     <div class="fb-griglia">${tessere}</div>
@@ -891,7 +892,7 @@ async function vistaElenco(env, settings, url) {
   <div class="fb-modal" id="fb-modal-nuovo">
     <form class="fb-box" method="POST" action="/admin/form-builder/crea">
       <h3>＋ Crea nuovo modulo</h3>
-      <label class="fb-lab">Nome del modulo *<input class="fb-input" name="titolo" required maxlength="120" placeholder="es. Iscrizione Laboratorio Bambini 2026/27"></label>
+      <label class="fb-lab">Nome del modulo *<input class="fb-input" name="titolo" required maxlength="120" placeholder="es. Laboratorio bambini"></label>
       <div class="fb-2col">
         <label class="fb-lab">Cartella<select class="fb-input" name="cartella_id" id="fb-nuovo-cartella">${opzCartelle}</select></label>
         <label class="fb-lab">Parti da<select class="fb-input" name="base" id="fb-nuovo-base">${basi}</select></label>
@@ -914,7 +915,7 @@ async function vistaElenco(env, settings, url) {
         <label class="fb-lab">Nome *<input class="fb-input" name="nome" id="fb-ec-nome" required maxlength="60" placeholder="es. Cene con Delitto"></label>
         <div class="fb-lab">Icona
           <div class="fb-emoji" id="fb-ec-emoji">${EMOJI_CARTELLE.map(e => `<button type="button" data-emoji="${e}">${e}</button>`).join('')}</div>
-          <input class="fb-input" name="icona" id="fb-ec-icona" maxlength="8" placeholder="Oppure incolla qui qualsiasi emoji" style="max-width:260px;">
+          <input class="fb-input" name="icona" id="fb-ec-icona" maxlength="8" placeholder="o incolla un'emoji" style="max-width:260px;">
         </div>
         <div class="fb-lab">Colore
           <div class="fb-colori" id="fb-ec-colori">${COLORI_CARTELLE.map(c => `<button type="button" data-colore="${c}" style="background:${c};" aria-label="${c}"></button>`).join('')}
@@ -1102,7 +1103,7 @@ async function regoleScheda(env, modulo) {
   return out;
 }
 
-function htmlSchedaEmail(modulo, eventi, templates, imp) {
+function htmlSchedaEmail(modulo, eventi, templates, imp, emailStandard = '') {
   const etichetta = (ev, dest) => dest === 'compilante' && ev !== 'invio_ricevuto' ? 'Il socio (per i minori: il genitore/tutore)' : DESTINATARI_EMAIL[dest];
   const opzioni = (dest, scelto) => templates
     .filter(t => (t.per_chi === 'segreteria' ? 'segreteria' : 'pubblico') === perChiDi(dest) || t.codice === scelto)
@@ -1117,7 +1118,7 @@ function htmlSchedaEmail(modulo, eventi, templates, imp) {
           <label style="display:flex;gap:0.45rem;align-items:center;font-weight:600;"><input type="checkbox" name="${k}attiva" value="1"${r.attiva ? ' checked' : ''}> ${esc(etichetta(e.evento, r.destinatario))}</label>
           <label class="fb-lab" style="margin:0;"><span class="sr-only">Template per ${esc(etichetta(e.evento, r.destinatario))}</span><select class="fb-input" name="${k}tpl">${opzioni(r.destinatario, r.template_codice)}</select></label>
           ${r.destinatario === 'indirizzi' ? `<label class="fb-lab" style="grid-column:1 / -1;margin:0;">Indirizzi (separati da virgola)<input class="fb-input" name="${k}ind" maxlength="300" value="${esc(r.indirizzi)}" placeholder="presidente@…, tesoriere@…"></label>` : ''}
-          ${r.destinatario === 'segreteria' ? `<label class="fb-lab" style="grid-column:1 / -1;margin:0;">Indirizzi della segreteria per questo modulo (se vuoto uso l'email di contatto dell'APS)<input class="fb-input" name="email_notifica" maxlength="300" value="${esc(imp.emailNotifica || '')}" placeholder="segreteria@cervelliinaffitto-aps.it"></label>` : ''}
+          ${r.destinatario === 'segreteria' ? `<label class="fb-lab" style="grid-column:1 / -1;margin:0;">Email della segreteria per questo modulo<input class="fb-input" name="email_notifica" maxlength="300" value="${esc(imp.emailNotifica || '')}"${emailStandard ? attrPredefinito(emailStandard) : ' placeholder="segreteria@…"'}></label>` : ''}
         </div>`;
       }).join('')}
     </fieldset>`).join('');
@@ -1281,15 +1282,15 @@ async function vistaEditor(env, settings, url, modulo) {
       <h3>🌐 Pagina pubblica</h3>
       <p class="fb-muted" style="margin-top:0;">Testi che vede chi apre ${esc(link || 'il modulo')}. Logo e colori arrivano da 6.2. Scrivi <code>{nome_aps}</code> per il nome dell'associazione.</p>
       <input type="hidden" name="slug" value="${esc(slug)}">
-      <label class="fb-lab">Titolo sotto il nome dell'associazione<input class="fb-input" name="p_titolo" maxlength="120" value="${esc(pg.titolo || '')}" placeholder="${esc(sistema ? 'Domanda di ammissione a socio' : modulo.titolo)}"></label>
+      <label class="fb-lab">Titolo sotto il nome dell'associazione<input class="fb-input" name="p_titolo" maxlength="120" value="${esc(pg.titolo || '')}"${attrPredefinito(sistema ? 'Domanda di ammissione a socio' : (modulo.titolo || ''))}></label>
       <label class="fb-lab">Introduzione (compare sopra il modulo; facoltativa)<textarea class="fb-input" name="p_introduzione" rows="3" maxlength="3000">${esc(pg.introduzione || '')}</textarea></label>
-      <label class="fb-lab">Testo del pulsante di invio<input class="fb-input" name="testo_invio" maxlength="60" value="${esc(imp.testoInvio || '')}" placeholder="${sistema ? 'Invia Domanda Ufficiale' : 'Invia richiesta'}"></label>
-      <label class="fb-lab">Messaggio dopo l'invio${sistema ? ' (se vuoto: messaggio standard con nome ed email di chi ha compilato)' : ''}<textarea class="fb-input" name="messaggio_conferma" rows="3" maxlength="1500" placeholder="Grazie! La tua richiesta è stata ricevuta da {nome_aps}: ti contatteremo ai recapiti indicati.">${esc(imp.messaggioConferma || '')}</textarea></label>
+      <label class="fb-lab">Testo del pulsante di invio<input class="fb-input" name="testo_invio" maxlength="60" value="${esc(imp.testoInvio || '')}"${attrPredefinito(sistema ? 'Invia Domanda Ufficiale' : 'Invia richiesta')}></label>
+      <label class="fb-lab">Messaggio dopo l'invio<textarea class="fb-input" name="messaggio_conferma" rows="3" maxlength="1500"${sistema ? ' placeholder="Messaggio automatico con nome ed email di chi compila"' : attrPredefinito('Grazie! La tua richiesta è stata ricevuta da {nome_aps}: ti contatteremo ai recapiti indicati.')}>${esc(imp.messaggioConferma || '')}</textarea></label>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 0.8rem;">
         <label class="fb-lab">Aperto dal (facoltativo)<input class="fb-input" type="datetime-local" name="p_apertura" value="${esc(pg.apertura || '')}"></label>
         <label class="fb-lab">Chiuso dal (facoltativo)<input class="fb-input" type="datetime-local" name="p_chiusura" value="${esc(pg.chiusura || '')}"></label>
       </div>
-      <label class="fb-lab">Messaggio quando il modulo è chiuso<textarea class="fb-input" name="p_chiuso" rows="2" maxlength="1000" placeholder="Le iscrizioni sono chiuse. Per informazioni scrivi a {nome_aps}.">${esc(pg.testoChiuso || '')}</textarea></label>
+      <label class="fb-lab">Messaggio quando il modulo è chiuso<textarea class="fb-input" name="p_chiuso" rows="2" maxlength="1000"${attrPredefinito('Questo modulo è chiuso e non accetta più risposte. Per informazioni contatta {nome_aps}.')}>${esc(pg.testoChiuso || '')}</textarea></label>
       <label class="fb-lab">Nota a piè di pagina (es. informativa breve; facoltativa)<textarea class="fb-input" name="p_nota" rows="2" maxlength="1000">${esc(pg.notaPiede || '')}</textarea></label>
       <label class="fb-lab" style="flex-direction:row;align-items:center;gap:0.5rem;"><input type="checkbox" name="p_logo" value="1"${pg.mostraLogo === false ? '' : ' checked'}> Mostra il logo dell'associazione</label>
       <div class="fb-chiudi-riga">
@@ -1305,7 +1306,7 @@ async function vistaEditor(env, settings, url, modulo) {
       <h3>📧 Email automatiche</h3>
       <p class="fb-muted" style="margin-top:0;">Scegli quali email partono e verso chi. Il testo di ogni email si scrive in <a href="/admin?view=5-2" style="color:inherit;">5.2 Template Email</a>: qui compaiono solo i template adatti al destinatario.</p>
       <input type="hidden" name="slug" value="${esc(slug)}">
-      ${eventiEmail.length ? htmlSchedaEmail(modulo, eventiEmail, templatesEmail, imp) : '<div class="fb-avviso err">Impostazioni email non disponibili in questo momento.</div>'}
+      ${eventiEmail.length ? htmlSchedaEmail(modulo, eventiEmail, templatesEmail, imp, String(env.EMAIL_NOTIFICHE || settings.email_contatto || '').trim()) : '<div class="fb-avviso err">Impostazioni email non disponibili in questo momento.</div>'}
       <div class="fb-chiudi-riga">
         <button type="button" class="fb-btn" data-chiudi="fb-modal-email">Annulla</button>
         ${eventiEmail.length ? '<button type="submit" class="fb-btn fb-btn-primary">💾 Salva email</button>' : ''}

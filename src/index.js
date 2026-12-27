@@ -18,6 +18,8 @@ import { gestisciResetPassword } from './shared/reset-password.js';
 import { loadFormBuilderView, handleFormBuilderPost } from './area5-builder/5-1-form-builder.js';
 import { renderModuloPubblico, handleModuloPubblicoPost } from './public-forms/modulo-pubblico.js';
 import { loadTemplateEmailView, handleTemplateEmailPost } from './area5-builder/5-2-template-email.js';
+import { loadBuilderRicevuteView, handleBuilderRicevutePost } from './area5-builder/5-3-builder-ricevute.js';
+import { STILE_CAMPI_PREDEFINITI, SCRIPT_CAMPI_PREDEFINITI } from './shared/campi-predefiniti.js';
 import { gestisciMedia, CHIAVI_FONT } from './shared/font-media.js';
 import { loadDatiLegaliView, handleLegalePost, gestisciPagineLegali } from './area6-sistema/6-6-dati-legali.js';
 import { loadUtentiPermessiView, handleUtentiPost } from './area6-sistema/6-1-utenti-permessi.js';
@@ -381,6 +383,7 @@ function renderAdminShell(contentHtml, currentView, settings, user, online = [])
         .admin-content-scroll { padding: 1.1rem 0.9rem; }
       }
       @media (prefers-reduced-motion: reduce) { .admin-sidebar { transition: none !important; } }
+      ${STILE_CAMPI_PREDEFINITI}
     </style>
   </head>
   <body${temaChiaro ? ' class="light-theme"' : ''}>
@@ -445,6 +448,7 @@ function renderAdminShell(contentHtml, currentView, settings, user, online = [])
       // Pagina riaperta col tasto Indietro dalla memoria del browser: si richiede al server (dopo «Esci» porta al login)
       window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
     </script>
+    ${SCRIPT_CAMPI_PREDEFINITI}
   </body>
   </html>`;
 }
@@ -964,6 +968,12 @@ async function gestisci(request, env, ctx, url) {
         if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
         return handleTemplateEmailPost(request, env, url, user, await caricaImpostazioni(env));
       }
+      // Builder Tessera & Ricevute (Sezione 5.3): modello della ricevuta delle quote
+      if (url.pathname.startsWith('/admin/ricevuta/')) {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+        return handleBuilderRicevutePost(request, env, url);
+      }
       // Dati legali & Informative (Sezione 6.6): salvataggi, pubblicazioni ed esportazione CSV del registro consensi
       if (url.pathname.startsWith('/admin/legale/')) {
         const user = await getAdminUserFromSession(request, env);
@@ -1137,6 +1147,8 @@ async function gestisci(request, env, ctx, url) {
           contentHtml = await loadFormBuilderView(env, settings, url);          
           } else if (view === 'email-templates' || view === '5-2') {
           contentHtml = await loadTemplateEmailView(env, settings, url);
+          } else if (view === 'builder-tessera' || view === '5-3') {
+          contentHtml = await loadBuilderRicevuteView(env, settings, url);
           } else if (view === 'quote' || view === '1-5') {
           contentHtml = await loadTessereQuoteView(env, settings, url);
           } else if (view === 'aspetto' || view === '6-2') {

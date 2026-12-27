@@ -292,7 +292,7 @@ export function renderRegistroVolontariView(volontari = [], soci = [], settings 
             <option value="occasionale">Occasionale (sezione separata)</option>
           </select>
         </label>
-        ${campo('Attività svolta', 'attivita', 'text', 'placeholder="Es. tecnico luci, accoglienza, scenografie"')}
+        ${campo('Attività svolta', 'attivita', 'text', 'placeholder="es. tecnico luci"')}
         ${campo('Data inizio attività *', 'data_inizio', 'date', 'required')}
         ${campo('Data fine attività', 'data_fine', 'date')}
       </div>

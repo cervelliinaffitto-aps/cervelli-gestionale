@@ -106,7 +106,7 @@ export function cardSocial(settings, coloreIcona = '#D98295') {
   const rigaAltro = (x = { nome: '', url: '' }) => `
           <div class="soc-altro" style="display:grid;grid-template-columns:2.25rem 1fr 2fr auto;gap:0.6rem;align-items:center;margin-bottom:0.6rem;">
             <span class="soc-ico" aria-hidden="true" style="display:inline-flex;justify-content:center;color:${esc(coloreIcona)};">${SVG(DISEGNI[x.url ? iconaDaUrl(x.url) : 'sito'], 22)}</span>
-            <input type="text" class="form-input soc-nome" maxlength="40" value="${esc(x.nome)}" placeholder="Nome (es. Canale WhatsApp)" aria-label="Nome del social" />
+            <input type="text" class="form-input soc-nome" maxlength="40" value="${esc(x.nome)}" placeholder="es. WhatsApp" aria-label="Nome del social" />
             <input type="url" class="form-input soc-url" pattern="https://.*" maxlength="300" value="${esc(x.url)}" placeholder="https://..." aria-label="Indirizzo completo del social" inputmode="url" autocomplete="off" />
             <button type="button" class="soc-togli" aria-label="Togli questo social" title="Togli" style="background:none;border:1px solid #3f3f46;color:#f87171;border-radius:8px;padding:0.45rem 0.7rem;cursor:pointer;">✕</button>
           </div>`;

@@ -179,7 +179,7 @@ const ROTTE = {
 };
 const PREFISSI = [
   ['/admin/quote/', '1-5'], ['/admin/minori/', '1-4'], ['/admin/volontari/', '1-3'],
-  ['/admin/form-builder/', '5-1'], ['/admin/email-template/', '5-2'], ['/admin/legale/', '6-6'],
+  ['/admin/form-builder/', '5-1'], ['/admin/email-template/', '5-2'], ['/admin/ricevuta/', '5-3'], ['/admin/legale/', '6-6'],
   ['/admin/utenti/', '6-1'], ['/admin/registro/', '6-4']
 ];
 const PAROLE = {
@@ -272,4 +272,4 @@ export function avatarHtml(u, dim = 30, extraStyle = '') {
   if (/^(https:\/\/|\/media\/)/.test(url)) return `<img src="${esc(url)}" alt="" width="${dim}" height="${dim}" style="width:${dim}px;height:${dim}px;border-radius:50%;object-fit:cover;flex-shrink:0;${extraStyle}">`;
   const c = coloreAvatar(u);
   return `<span aria-hidden="true" style="width:${dim}px;height:${dim}px;border-radius:50%;background:${c};color:${testoSu(c)};display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:${Math.round(dim * 0.4)}px;flex-shrink:0;${extraStyle}">${esc(iniziali(u))}</span>`;
-}
+}

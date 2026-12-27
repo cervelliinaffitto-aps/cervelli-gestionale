@@ -7,6 +7,7 @@
 //  - I documenti si agganciano ai moduli di 5.1 senza toccarli: per chiave del campo (consenso_privacy,
 //    consenso_statuto, consenso_foto) oppure aggiungendo una casella ai moduli scelti (documenti liberi).
 import { paginaSemplice, leggibileSu } from '../shared/aspetto-temi.js';
+import { attrPredefinito } from '../shared/campi-predefiniti.js';
 import { TESTO_PRIVACY, TESTO_COOKIE, TESTO_FOTO, TESTO_STATUTO, TESTO_ACCESSIBILITA } from './6-6-testi-legali.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -394,7 +395,7 @@ async function vistaEditor(env, d, settings) {
     ${d.sistema ? '' : `
     <fieldset class="dl-box"><legend>Dove chiederne l'accettazione</legend>
       ${moduli.length ? `<div class="dl-moduli">${moduli.map(m => `<label class="dl-chk"><input type="checkbox" name="moduli" value="${esc(m.slug)}"${d.moduli.includes(m.slug) ? ' checked' : ''}> ${esc(m.titolo || m.slug)}</label>`).join('')}</div>` : '<p class="dl-muto">Nessun modulo trovato in 5.1.</p>'}
-      <div class="dl-campo"><label class="dl-lab" for="dl_casella">Testo della casella</label><input class="dl-input" id="dl_casella" name="testo_casella" value="${esc(d.testo_casella || '')}" maxlength="500" placeholder="Dichiaro di aver letto e accettato il documento «${esc(d.titolo)}»."></div>
+      <div class="dl-campo"><label class="dl-lab" for="dl_casella">Testo della casella</label><input class="dl-input" id="dl_casella" name="testo_casella" value="${esc(d.testo_casella || '')}" maxlength="500"${attrPredefinito(`Dichiaro di aver letto e accettato il documento «${d.titolo}».`)}></div>
       <label class="dl-chk"><input type="checkbox" name="obbligatorio" value="1"${d.obbligatorio ? ' checked' : ''}> Accettazione obbligatoria per inviare il modulo</label>
       <label class="dl-chk"><input type="checkbox" name="attivo" value="1"${d.attivo ? ' checked' : ''}> Documento attivo (se lo disattivi sparisce da moduli e pagine pubbliche; le versioni restano in archivio)</label>
       <p class="dl-muto">La casella compare nell'ultimo passo dei moduli scelti solo dopo la prima pubblicazione.</p>
@@ -421,7 +422,7 @@ async function vistaEditor(env, d, settings) {
     <fieldset class="dl-box dl-pubblica"><legend>🚀 Pubblica nuova versione</legend>
       ${mancano.length ? `<p class="dl-msg warn">Per pubblicare compila prima nella scheda <a href="/admin?view=6-6&tab=titolare">Dati del titolare</a>: ${mancano.map(k => `<code>{{${esc(k)}}}</code>`).join(', ')}.</p>` : ''}
       <div class="dl-griglia2">
-        <div class="dl-campo"><label class="dl-lab" for="dl_nota">Cosa cambia in questa versione</label><input class="dl-input" id="dl_nota" name="nota" maxlength="300" placeholder="${versioni.length ? 'Es. aggiornati i tempi di conservazione' : 'Prima pubblicazione'}"></div>
+        <div class="dl-campo"><label class="dl-lab" for="dl_nota">Cosa cambia in questa versione</label><input class="dl-input" id="dl_nota" name="nota" maxlength="300" placeholder="${versioni.length ? 'es. tempi di conservazione' : 'Prima pubblicazione'}"></div>
         <div class="dl-campo"><label class="dl-lab" for="dl_dal">In vigore dal</label><input class="dl-input" type="date" id="dl_dal" name="valida_dal" value="${oggi()}"></div>
       </div>
       <p class="dl-muto">La versione pubblicata non si potrà più modificare né cancellare: per correggerla si pubblica una versione successiva. Le persone che hanno già accettato restano collegate alla versione che hanno letto.</p>

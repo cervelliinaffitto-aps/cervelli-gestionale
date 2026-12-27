@@ -18,6 +18,17 @@ import { rigaDati } from './dati-extra.js';
 const LOGO_RISERVA = '';
 // <img> del logo solo se c'è un indirizzo (evita l'icona dell'immagine rotta)
 export const imgLogo = (url, classe, altezza) => url ? `<img class="${classe}" src="${esc(url)}" alt="" style="height:${altezza}px;">` : '';
+// Pacchetto H-ter: nelle pagine pubbliche il logo porta alla Home. Oggi la Home è «/» (modulo di iscrizione);
+// con il Pacchetto M la Home pubblica vera prende lo stesso indirizzo, senza toccare altro.
+export const INDIRIZZO_HOME = '/';
+export const STILE_LOGO_HOME = `
+    .logo-home { display:block; text-decoration:none; color:inherit; border-radius:8px; }
+    .logo-home img { transition: transform .2s ease; }
+    .logo-home:hover img { transform: scale(1.03); }
+    .logo-home:focus-visible { outline:3px solid #60A5FA; outline-offset:3px; }
+    @media (prefers-reduced-motion: reduce) { .logo-home img { transition:none; } .logo-home:hover img { transform:none; } }`;
+// Il controllo «uscitaModulo» (se esiste) chiede conferma prima di lasciare un modulo già compilato in parte
+export const linkLogoHome = (html, nomeAps) => html ? `<a href="${INDIRIZZO_HOME}" class="logo-home" title="Vai alla Home" aria-label="${esc(nomeAps || 'Associazione')}: vai alla Home" onclick="return window.uscitaModulo ? window.uscitaModulo() : true">${html}</a>` : '';
 const AREE = [1, 2, 3, 4, 5, 6];
 const SFONDO = { scuro: '#1a1b24', chiaro: '#f1f5f9' }; // superficie più "difficile" di ciascun tema (margine di sicurezza)
 // Sfondo della pagina (configurabile in 6.2): valori di partenza e verifica di leggibilità
@@ -242,7 +253,7 @@ export function paginaSemplice({ settings, titolo, corpo, largo = false, indietr
     main { width:100%; max-width:${largo ? '760px' : '420px'}; margin-top:3rem; }
     .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:2rem; box-shadow:0 10px 30px rgba(0,0,0,0.25); }
     .logo { display:block; margin:0 auto 0.75rem; width:auto; max-width:100%; object-fit:contain; }
-    .logo-chiaro { display:none; } html.light-theme .logo-chiaro { display:block; } html.light-theme .logo-scuro { display:none; }
+    .logo-chiaro { display:none; } html.light-theme .logo-chiaro { display:block; } html.light-theme .logo-scuro { display:none; }${STILE_LOGO_HOME}
     h1 { font-size:1.4rem; text-align:center; margin-bottom:0.25rem; }
     h2 { font-size:1.1rem; margin:1.4rem 0 0.4rem; }
     .sotto { font-size:0.95rem; color:var(--muted); text-align:center; margin-bottom:1.5rem; }
@@ -273,8 +284,7 @@ export function paginaSemplice({ settings, titolo, corpo, largo = false, indietr
   <main id="contenuto">
     ${indietro ? `<a href="/" class="torna" onclick="try { if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) { history.back(); return false; } } catch (e) {} return true;">← Torna indietro</a>` : ''}
     <div class="card">
-      ${imgLogo(scuro.logo_tema_url, 'logo logo-scuro', scuro.logo_accesso_h)}
-      ${imgLogo(chiaro.logo_tema_url, 'logo logo-chiaro', chiaro.logo_accesso_h)}
+      ${linkLogoHome(imgLogo(scuro.logo_tema_url, 'logo logo-scuro', scuro.logo_accesso_h) + imgLogo(chiaro.logo_tema_url, 'logo logo-chiaro', chiaro.logo_accesso_h), s.nome_aps)}
       ${corpo}
     </div>
     <footer>${iconeSocialHtml(s._base || s)}${rigaDati(s._base || s, 'pubblico') ? `<div style="margin-bottom:0.4rem;">${rigaDati(s._base || s, 'pubblico')}</div>` : ''}<a href="/privacy">Privacy</a> &bull; <a href="/cookie">Cookie</a> &bull; <a href="/accessibilita">Accessibilità</a></footer>

@@ -164,7 +164,7 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
     </section>
 
         <section class="libro-toolbar" aria-label="Ricerca e filtri">
-      <input id="ricercaLibroSoci" class="libro-search" type="search" placeholder="Cerca per nome, cognome, codice fiscale o tessera…" aria-label="Cerca soci" autocomplete="off">
+      <input id="ricercaLibroSoci" class="libro-search" type="search" placeholder="Cerca nome, CF o tessera…" aria-label="Cerca soci" autocomplete="off">
       <div class="libro-chips" role="group" aria-label="Filtra per categoria">
         <button type="button" class="libro-chip active" onclick="libroFiltra('tutti', this)">Tutti (${attivi.length})</button>
         <button type="button" class="libro-chip" onclick="libroFiltra('ordinario', this)">Ordinari (${ordinari.length})</button>

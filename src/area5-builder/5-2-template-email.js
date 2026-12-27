@@ -441,7 +441,7 @@ async function vistaElenco(env, settings, url) {
   </div>
   <div class="et-modal" id="m-nuovo" role="dialog" aria-modal="true"><div class="et-box"><h3>＋ Nuovo template</h3>
     <form method="POST" action="/admin/email-template/nuovo">
-      <label class="et-lab">Nome (solo per te, non compare nell'email)<input class="et-input" name="nome" maxlength="100" required placeholder="Es. Conferma iscrizione laboratorio"></label>
+      <label class="et-lab">Nome (solo per te, non compare nell'email)<input class="et-input" name="nome" maxlength="100" required placeholder="es. Conferma iscrizione"></label>
       <div class="et-2col">
         <label class="et-lab">Categoria<select class="et-input" name="categoria">${Object.entries(CATEGORIE).filter(([k]) => k !== 'sistema').map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
         <label class="et-lab">Parti da<select class="et-input" name="base"><option value="">Template vuoto</option>${opzioniBase}</select></label>

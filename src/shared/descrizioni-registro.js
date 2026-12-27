@@ -121,6 +121,8 @@ const DESCRIZIONI = {
   '/admin/email-template/prova': async (env, g) => `Email di prova del template ${await template(env, g('codice'), '')}`,
   '/admin/email-template/ripristina-originale': async (env, g) => `Template email ${await template(env, g('codice'), '')} riportato al testo originale`,
   '/admin/email-template/ripristina-versione': async (env, g) => `Template email ${await template(env, g('codice'), '')} riportato alla versione ${g('versione')}`,
+  '/admin/ricevuta/salva': async () => 'Modello della ricevuta delle quote salvato (5.3)',
+  '/admin/ricevuta/ripristina': async () => 'Modello della ricevuta delle quote riportato all\'originale (5.3)',
   '/admin/email-template/svuota': async (env, g) => `Svuotato l'archivio degli invii email${g('dal') || g('al') ? ` (dal ${dataIt(g('dal'))} al ${dataIt(g('al'))})` : ''}`,
 
   '/admin/form-builder/salva': async (env, g) => `Struttura del modulo ${await modulo(env, g('slug'))} salvata`,
@@ -196,4 +198,4 @@ export function conEsito(dettaglio, risposta, esito) {
     } else if (risposta && risposta.status >= 400) extra = ` → NON RIUSCITA (errore ${risposta.status})`;
   } catch (_) {}
   return taglia((dettaglio || '') + extra, 500);
-}
+}

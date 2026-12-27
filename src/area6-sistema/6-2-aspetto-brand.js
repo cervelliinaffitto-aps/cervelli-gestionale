@@ -6,7 +6,7 @@
 
 import { ARCHIVIO_ICONE, CATEGORIE_ICONE, getIconSvg } from "../shared/archivio-icone.js";
 import { cardSocial } from "../shared/social.js";
-import { bloccoDatiExtra, NOTA_RICEVUTA_PREDEFINITA } from "../shared/dati-extra.js";
+import { bloccoDatiExtra } from "../shared/dati-extra.js";
 import { cardTemiLoghi } from "../shared/aspetto-temi.js";
 import { cardFont } from "../shared/font-media.js";
 
@@ -384,11 +384,7 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
           </div>
         </div>
 
-        <div class="form-group">
-          <label class="form-label" for="f62_nota_ricevuta">Nota fiscale in fondo alle ricevute delle quote</label>
-          <textarea id="f62_nota_ricevuta" name="nota_ricevuta" class="form-input" rows="2" maxlength="400" placeholder="Lascia vuoto per usare il testo predefinito">${escAttr(s.nota_ricevuta || "")}</textarea>
-          <div style="font-size:0.78rem;color:#71717a;margin-top:0.35rem;">Se vuoto: «${escAttr(NOTA_RICEVUTA_PREDEFINITA)}» Da confermare con il commercialista.</div>
-        </div>
+        <div style="font-size:0.8rem;color:#a1a1aa;margin-bottom:0.75rem;">🧾 Logo, testi, firma e nota fiscale delle ricevute si impostano in <a href="/admin?view=5-3" style="color:inherit;font-weight:600;">5.3 Builder Tessera &amp; Ricevute</a>.</div>
 
         <div style="font-size:0.8rem;color:#a1a1aa;background:#0d0e13;border:1px solid #232634;border-radius:8px;padding:0.6rem 0.8rem;">
           🔗 Indirizzo del gestionale (rilevato da solo, serve ai link delle email): <b>${escAttr(s.indirizzo_gestionale || "non ancora rilevato")}</b>
@@ -456,7 +452,7 @@ ${bloccoDatiExtra(s)}
 
             <div class="form-group" style="margin-bottom: 0;">
               <label class="form-label" for="f62_descrizione_${area.key}">Descrizione per la Card dell'HUB</label>
-              <input id="f62_descrizione_${area.key}" type="text" name="descrizione_${area.key}" class="form-input" value="${currentDesc}" placeholder="Breve sintesi visualizzata nella dashboard di macro-area..." />
+              <input id="f62_descrizione_${area.key}" type="text" name="descrizione_${area.key}" class="form-input" value="${currentDesc}" placeholder="Una frase breve" />
             </div>
           </div>`;
         }).join("")}
@@ -492,7 +488,7 @@ ${bloccoDatiExtra(s)}
         <button type="button" onclick="closeIconPicker()" style="background: none; border: none; color: #a1a1aa; font-size: 1.5rem; cursor: pointer;">&times;</button>
       </div>
       <div class="icon-modal-body">
-        <input type="text" id="iconSearchInput" class="icon-search-bar" placeholder="🔍 Cerca icona o emoji (es. maschere, soci, biglietto, cassa, bimbo, stella...)" oninput="filterModalIcons()" />
+        <input type="text" id="iconSearchInput" class="icon-search-bar" placeholder="🔍 Cerca icona (es. maschere)" oninput="filterModalIcons()" />
         <div class="icon-cat-bar">
           ${categorieHtml}
         </div>

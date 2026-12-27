@@ -1,6 +1,6 @@
 import { emailEventoSocio, eventoSistemaAttivo } from '../shared/notifiche-email.js';
 import { leggibileSu } from '../shared/aspetto-temi.js';
-import { datiPer, NOTA_RICEVUTA_PREDEFINITA } from '../shared/dati-extra.js';
+import { leggiModelloRicevuta, enteRicevuta, SCRIPT_RICEVUTA } from '../shared/ricevuta.js';
 import { meseInizio, annoSocialeDa, annoSocialeCorrente, etichettaAnno, annoUilt, scadenzaAnno, inizioAnno, sqlAnnoSociale, oggiItalia } from '../shared/anno-sociale.js';
 // src/area1-soci/1-5-tessere-quote.js
 // Sezione 1.5 - Tessere APS, Quote Sociali & UILT
@@ -444,13 +444,14 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
   const storico = {};
   promemoria.forEach(p => { (storico[String(p.socio_id)] = storico[String(p.socio_id)] || []).push({ quando: dataRoma(p.inviato_il), canale: p.canale, operatore: p.operatore || '', destinatario: p.destinatario || '' }); });
   const base = settings._base || settings;
-  const ente = {
-    nome: nomeAps, cf: base.aps_codice_fiscale || '', sede: base.aps_sede_legale || '', email: base.email_contatto || '',
-    logo: /^https:\/\//i.test(base.logo_url || '') ? base.logo_url : '',
-    nota: String(base.nota_ricevuta || '').trim() || NOTA_RICEVUTA_PREDEFINITA,
-    extra: datiPer(base, 'ricevuta').map(x => [x.etichetta, x.valore])
-  };
-  const datiJson = JSON.stringify({ soci: sociAnno, quote, anno, etichetta, uiltAnno, periodo, nomeAps, storico, ente }).replace(/</g, '\\u003c');
+  // Pacchetto H-ter: la ricevuta segue il modello di 5.3 (logo, testi, firma, nota fiscale, copie)
+  const modelloRicevuta = leggiModelloRicevuta(base);
+  const ente = enteRicevuta(base, modelloRicevuta);
+  // Numero che verrà dato in automatico alla prossima ricevuta di questo anno sociale (mostrato nel campo vuoto)
+  const prefRic = etichetta + '-';
+  const maxRic = quote.reduce((m, q) => { const n = String(q.numero_ricevuta || ''); const k = n.startsWith(prefRic) ? parseInt(n.slice(prefRic.length), 10) : 0; return k > m ? k : m; }, 0);
+  const prossimaRic = prefRic + String(maxRic + 1).padStart(3, '0');
+  const datiJson = JSON.stringify({ soci: sociAnno, quote, anno, etichetta, uiltAnno, periodo, nomeAps, storico, ente, modello: modelloRicevuta }).replace(/</g, '\\u003c');
 
   return `
   <style>
@@ -466,6 +467,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     .tq-chip.attivo { background:${colore}; border-color:${colore}; color:#fff; }
     .tq-row:hover { background:#15161d; }
     .tq-lab { display:flex; flex-direction:column; gap:0.3rem; font-size:0.78rem; color:#a1a1aa; }
+    .tq-aiuto { font-size:0.72rem; color:#71717a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .tq-modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:1000; align-items:flex-start; justify-content:center; padding:2rem 1rem; overflow-y:auto; }
     .tq-modal.aperto { display:flex; }
     .tq-avvisato { margin-top:0.35rem; font-size:0.74rem; font-weight:700; color:#fcd34d; background:#f59e0b1f; border:1px solid #f59e0b88; padding:3px 10px; border-radius:999px; cursor:pointer; font-family:inherit; }
@@ -525,7 +527,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     <button type="button" class="tq-tab" onclick="tqFiltra('daversare', this)">Da versare</button>
     <button type="button" class="tq-tab" onclick="tqFiltra('nonavvisati', this)">Da versare, non ancora avvisati</button>
     <button type="button" class="tq-tab" onclick="tqFiltra('versate', this)">Versate</button>
-    <input type="search" id="tq-cerca" class="tq-input" placeholder="Cerca socio, codice fiscale o tessera…" oninput="tqApplica()" style="max-width:290px;margin-left:auto;">
+    <input type="search" id="tq-cerca" class="tq-input" placeholder="Cerca socio, CF, tessera…" oninput="tqApplica()" style="max-width:290px;margin-left:auto;">
   </div>
 
   <div style="background:#13141b;border:1px solid #272a37;border-radius:10px;overflow-x:auto;">
@@ -559,11 +561,10 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         </div>
         <div class="tq-lab" style="margin:0.75rem 0;">Metodo di pagamento<div style="display:flex;gap:0.4rem;flex-wrap:wrap;">${chipMetodi}</div></div>
         <div class="tq-grid">
-          <label class="tq-lab">N. ricevuta<input class="tq-input" name="numero_ricevuta" id="tq-ricevuta" placeholder="Vuoto = automatico (${esc(etichetta)}-001)"></label>
+          <label class="tq-lab">N. ricevuta<input class="tq-input" name="numero_ricevuta" id="tq-ricevuta" placeholder="${esc(prossimaRic)}" aria-describedby="tq-ricevuta-aiuto"><span id="tq-ricevuta-aiuto" class="tq-aiuto">Se vuoto: numero automatico</span></label>
           <label class="tq-lab">N. tessera UILT<input class="tq-input" name="tessera_uilt" id="tq-uilt" placeholder="Dal blocchetto UILT"></label>
-          <label class="tq-lab">Anno tessera UILT<input class="tq-input" type="number" name="anno_uilt" id="tq-uilt-anno" min="2000" max="2100" step="1" value="${uiltAnno}" aria-describedby="tq-uilt-aiuto"></label>
+          <label class="tq-lab">Anno tessera UILT<input class="tq-input" type="number" name="anno_uilt" id="tq-uilt-anno" min="2000" max="2100" step="1" value="${uiltAnno}" aria-describedby="tq-uilt-aiuto"><span id="tq-uilt-aiuto" class="tq-aiuto" title="Regola generale: quota ${esc(etichetta)} → tessera UILT ${uiltAnno}. Cambia l'anno solo per un'eccezione di questo socio.">Di regola: ${uiltAnno}</span></label>
         </div>
-        <div id="tq-uilt-aiuto" style="font-size:0.74rem;color:#a1a1aa;margin-top:0.35rem;">Regola generale: quota ${esc(etichetta)} → tessera UILT ${uiltAnno}. Cambia l'anno solo per un'eccezione di questo socio.</div>
         <label class="tq-lab" style="margin-top:0.75rem;">Note<textarea class="tq-input" name="note" id="tq-note" rows="2"></textarea></label>
         <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-top:1rem;flex-wrap:wrap;">
           <div style="display:flex;gap:0.5rem;">
@@ -628,6 +629,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     <input type="hidden" name="socio_id" id="tq-e-socio"><input type="hidden" name="anno" value="${anno}">
   </form>
   <div id="tq-stampa" style="display:none;"></div>
+  ${SCRIPT_RICEVUTA}
 
   <script>
     (function () {
@@ -813,37 +815,13 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         var s = id ? D.soci.find(function (x) { return String(x.id) === String(id); }) : corrente;
         var q = s ? quota(s.id) : null;
         if (!s || !q) { alert("Per questo socio non risulta ancora una quota versata nell'anno " + D.etichetta + "."); return; }
-        var E = D.ente || {};
-        var dataIt = String(q.data_versamento || "").split("-").reverse().join("/");
-        var intest = "";
-        if (E.cf) intest += "C.F. " + e(E.cf);
-        if (E.sede) intest += (intest ? " · " : "") + e(E.sede);
-        if (E.email) intest += (intest ? " · " : "") + e(E.email);
-        var extra = (E.extra || []).map(function (r) { return e(r[0]) + ": " + e(r[1]); }).join(" · ");
-        function copia(chi) {
-          return '<div style="font-family:Arial,sans-serif;color:#000;border:1px solid #000;padding:0.8cm 1cm;height:12.5cm;box-sizing:border-box;position:relative;page-break-inside:avoid;">' +
-            '<div style="display:flex;gap:0.5cm;align-items:center;border-bottom:1px solid #000;padding-bottom:0.3cm;margin-bottom:0.4cm;">' +
-              (E.logo ? '<img src="' + e(E.logo) + '" alt="" style="max-height:1.6cm;max-width:3cm;object-fit:contain;">' : '') +
-              '<div><div style="font-size:16px;font-weight:bold;">' + e(E.nome || D.nomeAps) + '</div>' +
-              (intest ? '<div style="font-size:10.5px;margin-top:2px;">' + intest + '</div>' : '') +
-              (extra ? '<div style="font-size:10.5px;margin-top:2px;">' + extra + '</div>' : '') + '</div>' +
-              '<div style="margin-left:auto;font-size:10px;text-transform:uppercase;letter-spacing:1px;border:1px solid #000;padding:3px 7px;white-space:nowrap;">' + chi + '</div>' +
-            '</div>' +
-            '<div style="font-size:14px;font-weight:bold;margin-bottom:0.3cm;">Ricevuta n. ' + e(q.numero_ricevuta || "______") + ' del ' + e(dataIt) + '</div>' +
-            '<p style="font-size:12.5px;line-height:1.6;margin:0 0 0.3cm;">Si dichiara di aver ricevuto da <b>' + e((s.cognome || "") + " " + (s.nome || "")) + '</b>' + (s.codice_fiscale ? " (C.F. " + e(s.codice_fiscale) + ")" : "") +
-            " la somma di <b>" + eur(q.importo) + "</b> a titolo di quota associativa per l&#39;anno sociale <b>" + e(D.etichetta) + "</b> (" + e(D.periodo) + ")" + (q.categoria ? ", categoria " + e(q.categoria) : "") + ", versata tramite " + e(q.metodo || "________") + ".</p>" +
-            '<p style="font-size:11.5px;margin:0 0 0.3cm;">Tessera APS n. ' + e(s.numero_tessera_aps || "—") + (q.tessera_uilt ? " · Tessera UILT n. " + e(q.tessera_uilt) + " (anno " + e(q.anno_uilt || D.uiltAnno) + ")" : "") + '</p>' +
-            (E.nota ? '<p style="font-size:10px;line-height:1.45;margin:0;color:#222;">' + e(E.nota) + '</p>' : '') +
-            '<div style="position:absolute;right:1cm;bottom:0.8cm;font-size:11.5px;text-align:center;">Il Tesoriere<br><br>______________________</div>' +
-          '</div>';
-        }
-        var st = document.getElementById("tq-stampa");
-        st.innerHTML = copia("Copia per il socio") +
-          '<div style="border-top:1px dashed #000;margin:0.5cm 0;text-align:center;font-size:9px;font-family:Arial,sans-serif;">✂ ritagliare qui</div>' +
-          copia("Copia per l&#39;associazione");
-        st.style.display = "block";
-        window.print();
-        st.style.display = "none";
+        if (!window.RicevutaAPS) { alert('Stampa non disponibile: ricarica la pagina e riprova.'); return; }
+        window.RicevutaAPS.stampa(D.modello, D.ente, {
+          numero: q.numero_ricevuta || '', data: String(q.data_versamento || '').slice(0, 10).split('-').reverse().join('/'),
+          socio: ((s.nome || '') + ' ' + (s.cognome || '')).trim(), codice_fiscale: s.codice_fiscale || '', importo: eur(q.importo),
+          anno_sociale: D.etichetta, periodo: D.periodo, categoria: q.categoria || '', metodo: q.metodo || '',
+          tessera_aps: s.numero_tessera_aps || '', tessera_uilt: q.tessera_uilt || '', anno_uilt: q.anno_uilt || D.uiltAnno
+        });
       };
 
       // Subito dopo il salvataggio di una quota, la conferma offre la stampa della ricevuta

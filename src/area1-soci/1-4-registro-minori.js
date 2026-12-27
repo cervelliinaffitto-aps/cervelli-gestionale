@@ -271,7 +271,7 @@ export function renderRegistroMinoriView(minori = [], deleghe = [], settings = {
     <button type="button" class="min-tab" onclick="minFiltra('nofoto', this)">Senza liberatoria foto</button>
     <button type="button" class="min-tab" onclick="minFiltra('attesa', this)">In attesa di delibera</button>
     <button type="button" class="min-tab" onclick="minFiltra('maggiorenni', this)">Maggiorenni</button>
-    <input type="search" id="min-cerca" class="min-input" placeholder="Cerca minore, tutore o codice fiscale…" oninput="minApplica()" style="max-width:280px;margin-left:auto;">
+    <input type="search" id="min-cerca" class="min-input" placeholder="Cerca minore, tutore, CF…" oninput="minApplica()" style="max-width:280px;margin-left:auto;">
   </div>
 
   <div style="background:#13141b;border:1px solid #272a37;border-radius:10px;overflow-x:auto;">
@@ -303,7 +303,7 @@ export function renderRegistroMinoriView(minori = [], deleghe = [], settings = {
           <label class="min-lab">Nome<input class="min-input" name="tutore_nome" id="min-t-nome"></label>
           <label class="min-lab">Cognome<input class="min-input" name="tutore_cognome" id="min-t-cognome"></label>
           <label class="min-lab">Codice fiscale<input class="min-input" name="tutore_codice_fiscale" id="min-t-cf" style="text-transform:uppercase;"></label>
-          <label class="min-lab">Grado di parentela<input class="min-input" name="tutore_grado_parentela" id="min-t-parentela" placeholder="Madre, padre, tutore legale…"></label>
+          <label class="min-lab">Grado di parentela<input class="min-input" name="tutore_grado_parentela" id="min-t-parentela" placeholder="es. madre"></label>
           <label class="min-lab">Telefono<input class="min-input" name="tutore_telefono" id="min-t-tel" type="tel"></label>
           <label class="min-lab">Email<input class="min-input" name="tutore_email" id="min-t-email" type="email"></label>
         </div>

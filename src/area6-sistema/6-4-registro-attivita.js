@@ -110,7 +110,7 @@ export async function loadRegistroAttivitaView(env, settings, url) {
       <div class="dl-campo"><label class="dl-lab" for="f_esito">Esito</label><select class="dl-input" id="f_esito" name="esito"><option value="">Tutti</option><option value="errore"${sel('esito', 'errore')}>Solo errori e rifiuti</option></select></div>
       <div class="dl-campo"><label class="dl-lab" for="f_dal">Dal</label><input class="dl-input" type="date" id="f_dal" name="dal" value="${esc(q.get('dal') || '')}"></div>
       <div class="dl-campo"><label class="dl-lab" for="f_al">Al</label><input class="dl-input" type="date" id="f_al" name="al" value="${esc(q.get('al') || '')}"></div>
-      <div class="dl-campo"><label class="dl-lab" for="f_cerca">Cerca</label><input class="dl-input" id="f_cerca" name="cerca" value="${esc(q.get('cerca') || '')}" placeholder="es. socio, tessera, eliminazione"></div>
+      <div class="dl-campo"><label class="dl-lab" for="f_cerca">Cerca</label><input class="dl-input" id="f_cerca" name="cerca" value="${esc(q.get('cerca') || '')}" placeholder="es. tessera"></div>
       <div class="dl-azioni"><button class="dl-btn dl-btn-primary" type="submit">🔎 Filtra</button><a class="dl-btn" href="/admin?view=6-4">Azzera</a><a class="dl-btn" href="/admin/registro/csv?${esc(qs.toString())}">⬇️ Esporta CSV</a></div>
     </form>
     <div class="dl-card"><h3>Operazioni: ${n}${n ? ` <span class="dl-muto" style="font-weight:400">· pagina ${pag} di ${pagine}</span>` : ''}</h3>
@@ -129,4 +129,4 @@ export async function handleRegistroGet(request, env, url, settings) {
   const corpo = righe.map(r => [r.id, dataOraIt(r.data_ora), r.operatore, r.ruolo, nomeArea(r.area, settings), r.pagina, r.azione, r.dettaglio, r.ip, r.esito].map(cella).join(';'));
   const nome = `registro-attivita-${new Date().toISOString().slice(0, 10)}.csv`;
   return new Response('\uFEFF' + [testa.join(';'), ...corpo].join('\r\n'), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${nome}"` } });
-}
+}

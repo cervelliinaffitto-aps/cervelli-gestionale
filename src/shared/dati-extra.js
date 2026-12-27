@@ -39,7 +39,7 @@ export function bloccoDatiExtra(settings) {
   const righe = datiExtra(settings);
   const riga = (x = { etichetta: '', valore: '' }) => `
           <div class="dx-riga" style="display:grid;grid-template-columns:1fr 1.6fr auto auto;gap:0.6rem;align-items:center;margin-bottom:0.6rem;">
-            <input type="text" class="form-input dx-etichetta" maxlength="60" value="${esc(x.etichetta)}" placeholder="Etichetta (es. N. iscrizione RUNTS)" aria-label="Etichetta del dato" />
+            <input type="text" class="form-input dx-etichetta" maxlength="60" value="${esc(x.etichetta)}" placeholder="es. N. RUNTS" aria-label="Etichetta del dato" />
             <input type="text" class="form-input dx-valore" maxlength="200" value="${esc(x.valore)}" placeholder="Valore" aria-label="Valore del dato" />
             <div style="display:flex;gap:0.6rem;flex-wrap:wrap;font-size:0.78rem;color:#a1a1aa;">
               ${DOVE.map(d => `<label style="display:inline-flex;align-items:center;gap:0.25rem;cursor:pointer;"><input type="checkbox" class="dx-${d.id}" ${x[d.id] ? 'checked' : ''} /> ${d.nome}</label>`).join('')}

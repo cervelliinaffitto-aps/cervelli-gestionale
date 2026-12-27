@@ -120,7 +120,7 @@ export function elencoMacroAree(settings = {}) {
       voci: [
         { id: '5-1', label: '5.1 Form Builder Dinamico' },
         { id: '5-2', label: '5.2 Template Email' },
-        { id: '5-3', label: '5.3 Builder Tessera APS' },
+        { id: '5-3', label: '5.3 Builder Tessera & Ricevute' },
         { id: '5-4', label: '5.4 Vetrina Pubblica' },
         { id: '5-5', label: '5.5 Statuto & Privacy GDPR' }
       ]
@@ -187,6 +187,14 @@ export function renderSidebar(currentView = 'dashboard', settings = {}, puoVeder
       background: #0d0e13;
       transition: background-color 0.2s ease, border-color 0.2s ease;
     }
+    /* Pacchetto H-ter: logo e nome dell'associazione riportano alla Dashboard */
+    .sidebar-header-link { text-decoration: none; color: inherit; cursor: pointer; }
+    .sidebar-header-link .sidebar-logo-img { transition: transform 0.2s ease, filter 0.2s ease; }
+    .sidebar-header-link:hover .sidebar-logo-img { filter: drop-shadow(0 2px 12px rgba(0,0,0,0.55)) brightness(1.08); }
+    .sidebar-header-link:hover { background: #13141b; }
+    body.light-theme .sidebar-header-link:hover { background: #f1f5f9; }
+    .sidebar-header-link:focus-visible { outline: 3px solid #60A5FA; outline-offset: -3px; border-radius: 8px; }
+    @media (prefers-reduced-motion: reduce) { .sidebar-header-link .sidebar-logo-img { transition: none; } }
     .sidebar-logo-container {
       width: 100%;
       height: ${logoHeight}px;
@@ -423,13 +431,13 @@ export function renderSidebar(currentView = 'dashboard', settings = {}, puoVeder
   </style>
 
   <aside class="admin-sidebar">
-    <div class="sidebar-header">
+    <a class="sidebar-header sidebar-header-link" href="/admin?view=dashboard" title="Torna alla Dashboard" aria-label="${nomeAps}: torna alla Dashboard">
       ${logoUrl ? `<div class="sidebar-logo-container">
         <img src="${logoUrl}" alt="" class="sidebar-logo-img" />
       </div>` : ''}
       <div class="sidebar-brand-title">${nomeAps}</div>
       <div class="sidebar-brand-sub">${payoffAps}</div>
-    </div>
+    </a>
 
     <nav class="sidebar-nav" aria-label="Menu principale">
       <!-- Dashboard (sempre visibile) -->

@@ -202,7 +202,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
     <div class="toolbar-wrap">
       <div class="search-input-wrap">
         <span class="search-icon">🔍</span>
-        <input type="text" id="domandeSearch" placeholder="Cerca per cognome, nome, CF, email o tutore..." oninput="filtraDomande()">
+        <input type="text" id="domandeSearch" placeholder="Cerca nome, CF, email…" oninput="filtraDomande()">
       </div>
       <div class="filter-tabs">
         <button class="filter-btn active" onclick="impostaFiltro('tutti', this)">Tutti (${totali})</button>
@@ -544,7 +544,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
         const impEsc = escapeHtmlAttr(q.importo || '0.00');
 
         let rowHtml = '<div style="flex: 2;">';
-        rowHtml += '<input type="text" value="' + nomeEsc + '" placeholder="es. Ordinaria, Minori, Adulti..." ';
+        rowHtml += '<input type="text" value="' + nomeEsc + '" placeholder="es. Ordinaria" ';
         rowHtml += 'style="width: 100%; background: #181920; border: 1px solid #333645; color: #fff; padding: 0.45rem 0.65rem; border-radius: 6px; font-size: 0.85rem; box-sizing: border-box;" ';
         rowHtml += 'oninput="aggiornaQuotaItem(' + idx + ', \\'nome\\', this.value)">';
         rowHtml += '</div>';
@@ -774,7 +774,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
 
       html += '<div class="form-group" style="margin-bottom: 1.25rem;">';
       html += '<label for="note_delibera">Note / Estremi Ricevuta (Opzionale)</label>';
-      html += '<textarea name="note_delibera" id="note_delibera" rows="2" placeholder="Annotazioni interne per la segreteria o cassa..."></textarea>';
+      html += '<textarea name="note_delibera" id="note_delibera" rows="2" placeholder="Note interne (facoltative)"></textarea>';
       html += '</div>';
 
       html += '<div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #272a37; padding-top: 1rem;">';
@@ -801,7 +801,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
       html += '<div class="form-group"><label for="na_verbale">Numero Verbale CD</label><input type="text" name="numero_verbale" id="na_verbale" placeholder="es. 01/${new Date().getFullYear()}" required></div>';
       html += '</div>';
       html += '<div class="form-group" style="margin-bottom: 1rem;"><label for="na_motivazione">Motivazione (sar&agrave; comunicata all&apos;interessato)</label>';
-      html += '<textarea name="motivazione" id="na_motivazione" rows="3" maxlength="1000" required placeholder="es. Mancanza dei requisiti previsti dall&apos;art. … dello Statuto"></textarea></div>';
+      html += '<textarea name="motivazione" id="na_motivazione" rows="3" maxlength="1000" required placeholder="es. Requisiti statutari mancanti"></textarea></div>';
       html += '<div style="display: flex; justify-content: flex-end; gap: 0.5rem;">';
       html += '<button type="button" class="btn-action btn-modifica-mini" onclick="document.getElementById(&apos;boxNonAccoglimento&apos;).hidden = true">Annulla</button>';
       html += '<button type="submit" class="btn-action btn-dossier" style="background: #b91c1c; border-color: #b91c1c; color: #ffffff;">Registra non accoglimento</button>';
