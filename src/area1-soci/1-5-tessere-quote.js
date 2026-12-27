@@ -1,8 +1,11 @@
 import { emailEventoSocio, eventoSistemaAttivo } from '../shared/notifiche-email.js';
 import { leggibileSu } from '../shared/aspetto-temi.js';
+import { meseInizio, annoSocialeDa, annoSocialeCorrente, etichettaAnno, annoUilt, scadenzaAnno, inizioAnno, sqlAnnoSociale, oggiItalia } from '../shared/anno-sociale.js';
 // src/area1-soci/1-5-tessere-quote.js
 // Sezione 1.5 - Tessere APS, Quote Sociali & UILT
 // Modulo isolato: crea da solo la tabella quote_sociali (una quota per socio per anno sociale) e registra anche la quota incassata in delibera.
+// Pacchetto H: la colonna «anno» è l'anno sociale APS (1° novembre - 31 ottobre) indicato con l'anno d'inizio (2026 = 2026/27);
+// la tessera UILT è dell'anno solare successivo (2027), salvo eccezione scritta per il singolo socio (colonna anno_uilt).
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({
@@ -80,6 +83,47 @@ const SQL_QUOTE = `CREATE TABLE IF NOT EXISTS quote_sociali (
       UNIQUE(socio_id, anno)
     )`;
 let quoteOk = false;
+let meseCache = null;
+// Mese d'inizio dell'anno sociale (impostazione anno_sociale_mese_inizio, predefinito novembre)
+export async function leggiMese(env) {
+  if (meseCache) return meseCache;
+  try {
+    const r = await env.DB.prepare("SELECT valore FROM impostazioni_gestionale WHERE chiave = 'anno_sociale_mese_inizio'").first();
+    meseCache = meseInizio({ anno_sociale_mese_inizio: r && r.valore });
+  } catch (_) { meseCache = meseInizio({}); }
+  return meseCache;
+}
+
+// Pacchetto H: fino a oggi «anno» era l'anno solare del versamento. Una sola volta, le quote versate da gennaio a ottobre
+// passano all'anno sociale iniziato l'autunno prima (es. versata a marzo 2026 → 2025/26). Quelle di novembre e dicembre
+// restano dove sono (dicembre 2026 → 2026/27). Se per quel socio esiste già una quota nell'anno corretto, la riga non si tocca.
+async function riallineaAnnoSociale(env) {
+  const flag = await env.DB.prepare("SELECT valore FROM impostazioni_gestionale WHERE chiave = 'quote_anno_sociale_allineate'").first().catch(() => null);
+  if (flag) return;
+  const mese = await leggiMese(env);
+  let quote = 0, promemoria = 0, daControllare = 0;
+  if (mese > 1) {
+    const r = await env.DB.prepare(`UPDATE OR IGNORE quote_sociali SET anno = anno - 1, updated_at = CURRENT_TIMESTAMP,
+        note = TRIM(COALESCE(note, '') || ' [Anno sociale riallineato dal Pacchetto H]')
+      WHERE data_versamento GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]*' AND CAST(SUBSTR(data_versamento, 1, 4) AS INTEGER) = anno
+        AND CAST(SUBSTR(data_versamento, 6, 2) AS INTEGER) < ?`).bind(mese).run();
+    quote = (r.meta && r.meta.changes) || 0;
+    // Quote non spostate perché il socio ha già una quota nell'anno corretto: da controllare a mano in 1.5
+    const c = await env.DB.prepare(`SELECT COUNT(*) AS n FROM quote_sociali WHERE data_versamento GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]*'
+        AND CAST(SUBSTR(data_versamento, 1, 4) AS INTEGER) = anno AND CAST(SUBSTR(data_versamento, 6, 2) AS INTEGER) < ?`).bind(mese).first();
+    daControllare = Number(c && c.n) || 0;
+    try {
+      await ensurePromemoriaTable(env);
+      const p = await env.DB.prepare(`UPDATE promemoria_quote SET anno = anno - 1
+        WHERE CAST(SUBSTR(inviato_il, 1, 4) AS INTEGER) = anno AND CAST(SUBSTR(inviato_il, 6, 2) AS INTEGER) < ?`).bind(mese).run();
+      promemoria = (p.meta && p.meta.changes) || 0;
+    } catch (e) { console.error('Riallineamento promemoria non riuscito:', e); }
+  }
+  await env.DB.prepare("INSERT INTO impostazioni_gestionale (chiave, valore) VALUES ('quote_anno_sociale_allineate', ?) ON CONFLICT(chiave) DO NOTHING")
+    .bind(`${oggiItalia()}: ${quote} quote e ${promemoria} promemoria spostati all'anno sociale corretto` + (daControllare ? `; ${daControllare} quote da controllare a mano (il socio aveva già una quota nell'anno corretto)` : '')).run();
+  console.log(`Pacchetto H: riallineate ${quote} quote e ${promemoria} promemoria all'anno sociale`);
+}
+
 export async function ensureQuoteTable(env) {
   if (quoteOk) return;
   const info = await env.DB.prepare('PRAGMA table_info(quote_sociali)').all();
@@ -104,20 +148,26 @@ export async function ensureQuoteTable(env) {
   // «ON CONFLICT(socio_id, anno)» richiede questo indice univoco
   try { await env.DB.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_quote_socio_anno ON quote_sociali (socio_id, anno)').run(); }
   catch (e) { console.error('Indice univoco quote non creato (quote doppie per lo stesso anno?):', e); }
+  // Pacchetto H: anno della tessera UILT del singolo socio (vuoto = regola generale, anno sociale + 1).
+  // Aggiunta a parte, NON in COLONNE_QUOTE: così il controllo dello schema non archivia di nuovo la tabella.
+  const dopo = await env.DB.prepare('PRAGMA table_info(quote_sociali)').all();
+  if (!(dopo.results || []).some(c => c.name === 'anno_uilt')) await env.DB.prepare('ALTER TABLE quote_sociali ADD COLUMN anno_uilt INTEGER').run();
+  try { await riallineaAnnoSociale(env); } catch (e) { console.error('Riallineamento anno sociale non riuscito (si riprova al prossimo accesso):', e); }
   quoteOk = true;
 }
 
 async function salvaQuota(env, v) {
   await env.DB.prepare(`
-    INSERT INTO quote_sociali (socio_id, anno, categoria, importo, metodo, data_versamento, numero_ricevuta, tessera_uilt, note)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO quote_sociali (socio_id, anno, categoria, importo, metodo, data_versamento, numero_ricevuta, tessera_uilt, anno_uilt, note)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(socio_id, anno) DO UPDATE SET categoria = excluded.categoria, importo = excluded.importo, metodo = excluded.metodo,
       data_versamento = excluded.data_versamento, numero_ricevuta = excluded.numero_ricevuta, tessera_uilt = excluded.tessera_uilt,
-      note = excluded.note, updated_at = CURRENT_TIMESTAMP
-  `).bind(v.socio_id, v.anno, v.categoria, v.importo, v.metodo, v.data_versamento, v.numero_ricevuta, v.tessera_uilt, v.note).run();
+      anno_uilt = excluded.anno_uilt, note = excluded.note, updated_at = CURRENT_TIMESTAMP
+  `).bind(v.socio_id, v.anno, v.categoria, v.importo, v.metodo, v.data_versamento, v.numero_ricevuta, v.tessera_uilt, v.anno_uilt || null, v.note).run();
 }
 
-// Chiamata dalla rotta di delibera (Sezione 1.1): la quota incassata all'ammissione diventa la quota dell'anno della delibera.
+// Chiamata dalla rotta di delibera (Sezione 1.1): la quota incassata all'ammissione diventa la quota dell'anno sociale della delibera
+// (delibera del 15/11/2026 → 2026/27; delibera del 10/03/2027 → sempre 2026/27).
 export async function registraQuotaDaDelibera(env, socioId, formData) {
   try {
     await ensureQuoteTable(env);
@@ -125,9 +175,10 @@ export async function registraQuotaDaDelibera(env, socioId, formData) {
     const data = g('data_delibera') || oggiIso();
     const importo = parseFloat(g('quota_versata').replace(',', '.'));
     if (!socioId || isNaN(importo)) return;
+    const mese = await leggiMese(env);
     await salvaQuota(env, {
-      socio_id: socioId, anno: parseInt(data.slice(0, 4), 10) || new Date().getFullYear(), categoria: g('categoria_quota') || null,
-      importo, metodo: g('metodo_pagamento') || null, data_versamento: data, numero_ricevuta: null, tessera_uilt: null,
+      socio_id: socioId, anno: annoSocialeDa(data, mese) ?? annoSocialeCorrente(mese), categoria: g('categoria_quota') || null,
+      importo, metodo: g('metodo_pagamento') || null, data_versamento: data, numero_ricevuta: null, tessera_uilt: null, anno_uilt: null,
       note: g('note_delibera') || 'Quota versata in sede di ammissione'
     });
   } catch (err) {
@@ -136,7 +187,7 @@ export async function registraQuotaDaDelibera(env, socioId, formData) {
 }
 
 export async function loadTessereQuoteView(env, settings = {}, url) {
-  const annoCorrente = new Date().getFullYear();
+  const annoCorrente = annoSocialeCorrente(meseInizio(settings));
   const anno = parseInt(url.searchParams.get('anno') || annoCorrente, 10) || annoCorrente;
   const msg = url.searchParams.get('msg') || '';
   let soci = [];
@@ -175,7 +226,8 @@ export async function handleTessereQuotePost(request, env, url, leggiImpostazion
   const chi = operatore ? `${operatore.nome || ''} ${operatore.cognome || ''}`.trim() || operatore.email || '' : '';
   const f = await request.formData();
   const g = (k) => (f.get(k) || '').toString().trim();
-  const anno = parseInt(g('anno'), 10) || new Date().getFullYear();
+  const mese = await leggiMese(env);
+  const anno = parseInt(g('anno'), 10) || annoSocialeCorrente(mese);
   const back = (m) => Response.redirect(`${url.origin}/admin?view=1-5&anno=${anno}&msg=${m}`, 302);
   try {
     await ensureQuoteTable(env);
@@ -197,7 +249,7 @@ export async function handleTessereQuotePost(request, env, url, leggiImpostazion
         const r = await env.DB.prepare(`
           SELECT s.id FROM soci s
           WHERE LOWER(COALESCE(s.stato_richiesta, '')) IN ('approvato', 'attivo')
-            AND (s.data_delibera IS NULL OR s.data_delibera = '' OR CAST(SUBSTR(s.data_delibera, 1, 4) AS INTEGER) <= ?)
+            AND (s.data_delibera IS NULL OR s.data_delibera = '' OR ${sqlAnnoSociale('s.data_delibera', mese)} <= ?)
             AND NOT EXISTS (SELECT 1 FROM quote_sociali q WHERE q.socio_id = s.id AND q.anno = ?)
             AND (COALESCE(s.email, '') <> '' OR COALESCE(s.tutore_id, '') <> '')
           ORDER BY s.cognome COLLATE NOCASE`).bind(anno, anno).all();
@@ -233,7 +285,9 @@ export async function handleTessereQuotePost(request, env, url, leggiImpostazion
       await salvaQuota(env, {
         socio_id: socioId, anno, categoria: g('categoria') || null, importo, metodo: g('metodo') || null,
         data_versamento: g('data_versamento') || oggiIso(), numero_ricevuta: g('numero_ricevuta') || null,
-        tessera_uilt: g('tessera_uilt') || null, note: g('note') || null
+        tessera_uilt: g('tessera_uilt') || null, note: g('note') || null,
+        // Vuoto o uguale alla regola generale → null: così, se un giorno la regola cambia, il socio la segue
+        anno_uilt: (() => { const a = parseInt(g('anno_uilt'), 10); return a && a !== annoUilt(anno, mese) ? a : null; })()
       });
             if (!giaRegistrata) await emailEventoSocio(env, await leggiImpostazioni(), 'tessera_rinnovata', socioId, { anno, quota: importo, metodo: g('metodo') });
       return back('salvato_ok');
@@ -280,7 +334,11 @@ export async function handleTessereQuotePost(request, env, url, leggiImpostazion
   }
 }
 
-export function renderTessereQuoteView(soci = [], quote = [], settings = {}, anno = new Date().getFullYear(), msg = '', promemoria = []) {
+export function renderTessereQuoteView(soci = [], quote = [], settings = {}, anno = annoSocialeCorrente(meseInizio(settings)), msg = '', promemoria = []) {
+  const mese = meseInizio(settings);
+  const etichetta = etichettaAnno(anno, mese);          // «2026/27»
+  const uiltAnno = annoUilt(anno, mese);                 // 2027
+  const periodo = `dal ${inizioAnno(anno, mese)} al ${scadenzaAnno(anno, mese)}`;
   const colore = settings.colore_area_1 || '#1E40AF';
   const coloreTesto = settings.testo_area_1 || leggibileSu(colore, '#1a1b24'); // stesso colore, leggibile come testo nel tema attivo
   const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
@@ -288,7 +346,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
   const prefisso = settings.tessera_prefisso !== undefined ? settings.tessera_prefisso : '';
   const cifre = parseInt(settings.tessera_cifre || '3', 10);
   const prossimo = parseInt(settings.tessera_prossimo_num || '1', 10);
-  const annoCorrente = new Date().getFullYear();
+  const annoCorrente = annoSocialeCorrente(mese);
 
   const quotaDi = (id) => quote.find(q => String(q.socio_id) === String(id));
   // Promemoria già inviati nell'anno sociale: quanti e l'ultimo (data e canale)
@@ -307,10 +365,10 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     const canale = a.ultimo.canale === 'whatsapp' ? 'WhatsApp' : 'email';
     return `<div><button type="button" class="tq-avvisato" aria-haspopup="dialog" aria-label="Promemoria inviato: apri la cronologia degli invii" onclick="event.stopPropagation(); tqStorico('${esc(String(id))}')">🔔 Promemoria inviato${a.n > 1 ? ` · ${a.n}` : ''}</button><div style="font-size:0.7rem;color:#a1a1aa;margin-top:0.2rem;">ultimo ${dataBreve(dataRoma(a.ultimo.inviato_il))} via ${canale}</div></div>`;
   };
-  // Conta solo i soci già ammessi entro l'anno visualizzato
+  // Conta solo i soci già ammessi entro l'anno sociale visualizzato (delibera di novembre 2026 → dal 2026/27)
   const sociAnno = soci.filter(s => {
-    const a = parseInt(String(s.data_delibera || '').slice(0, 4), 10);
-    return !a || a <= anno;
+    const a = annoSocialeDa(String(s.data_delibera || '').slice(0, 10), mese);
+    return a === null || a <= anno;
   });
   const versate = sociAnno.filter(s => quotaDi(s.id));
   const daVersare = sociAnno.length - versate.length;
@@ -358,7 +416,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         <td style="padding:0.7rem;">${stato}</td>
         <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q ? esc(q.metodo || '—') : '—'}</td>
         <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q && q.data_versamento ? esc(String(q.data_versamento).slice(8, 10) + '/' + String(q.data_versamento).slice(5, 7) + '/' + String(q.data_versamento).slice(0, 4)) : '—'}</td>
-        <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q && q.tessera_uilt ? esc(q.tessera_uilt) : '<span style="color:#71717a;">—</span>'}</td>
+        <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${q && q.tessera_uilt ? `${esc(q.tessera_uilt)}<div style="font-size:0.7rem;color:#a1a1aa;">UILT ${esc(q.anno_uilt || uiltAnno)}${q.anno_uilt && Number(q.anno_uilt) !== uiltAnno ? ' (eccezione)' : ''}</div>` : '<span style="color:#71717a;">—</span>'}</td>
         <td style="padding:0.7rem;white-space:nowrap;text-align:right;" onclick="event.stopPropagation()">
           <button type="button" class="tq-btn ${q ? '' : 'tq-btn-primary'}" onclick="tqApri('${s.id}')">${q ? '✏️ Modifica' : '💶 Registra pagamento'}</button>
           ${!q && (s.email || s.tutore_id) ? `<button type="button" class="tq-btn" title="Promemoria via email" aria-label="Promemoria via email a ${esc(`${s.nome || ''} ${s.cognome || ''}`.trim())}" onclick="event.stopPropagation(); tqPromemoria('${s.id}', 'email')">${ICONA_EMAIL} Email</button>` : ''}
@@ -372,7 +430,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
   const anni = [annoCorrente - 1, annoCorrente, annoCorrente + 1];
   const storico = {};
   promemoria.forEach(p => { (storico[String(p.socio_id)] = storico[String(p.socio_id)] || []).push({ quando: dataRoma(p.inviato_il), canale: p.canale, operatore: p.operatore || '', destinatario: p.destinatario || '' }); });
-  const datiJson = JSON.stringify({ soci: sociAnno, quote, anno, nomeAps, storico }).replace(/</g, '\\u003c');
+  const datiJson = JSON.stringify({ soci: sociAnno, quote, anno, etichetta, uiltAnno, periodo, nomeAps, storico }).replace(/</g, '\\u003c');
 
   return `
   <style>
@@ -411,6 +469,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     <div>
       <h1 style="font-family:'Outfit',sans-serif;color:#f4f4f5;font-size:1.5rem;margin:0 0 0.3rem;">1.5 Tessere APS, Quote Sociali &amp; UILT</h1>
       <p style="color:#71717a;font-size:0.88rem;margin:0;">Quota associativa per anno sociale, metodo di pagamento, ricevuta e numero tessera UILT di ogni socio.</p>
+      <p style="color:#a1a1aa;font-size:0.82rem;margin:0.35rem 0 0;">Anno sociale <b style="color:#e4e4e7;">${esc(etichetta)}</b> ${esc(periodo)} · tessera UILT dell'anno solare <b style="color:#e4e4e7;">${uiltAnno}</b>.</p>
     </div>
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
       <button type="button" class="tq-btn" onclick="tqPromemoriaTutti()" ${daVersare ? '' : 'disabled style="opacity:0.5;cursor:not-allowed;"'}>${ICONA_EMAIL} Promemoria a chi deve versare (${daVersare})</button>
@@ -424,11 +483,11 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
 
   <div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:1rem;flex-wrap:wrap;">
     <span style="font-size:0.8rem;color:#71717a;margin-right:0.25rem;">Anno sociale</span>
-    ${anni.map(a => `<a class="tq-tab ${a === anno ? 'attivo' : ''}" href="/admin?view=1-5&anno=${a}">${a}</a>`).join('')}
+    ${anni.map(a => `<a class="tq-tab ${a === anno ? 'attivo' : ''}" href="/admin?view=1-5&anno=${a}"${a === anno ? ' aria-current="page"' : ''}>${etichettaAnno(a, mese)}${a === annoCorrente ? ' · in corso' : ''}</a>`).join('')}
   </div>
 
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.75rem;margin-bottom:1rem;">
-    <div class="tq-card"><div style="font-size:0.75rem;color:#71717a;">Soci attivi ${anno}</div><div style="font-size:1.6rem;font-weight:700;color:#f4f4f5;">${sociAnno.length}</div></div>
+    <div class="tq-card"><div style="font-size:0.75rem;color:#71717a;">Soci attivi ${esc(etichetta)}</div><div style="font-size:1.6rem;font-weight:700;color:#f4f4f5;">${sociAnno.length}</div></div>
     <div class="tq-card"><div style="font-size:0.75rem;color:#71717a;">Quote versate</div><div style="font-size:1.6rem;font-weight:700;color:#10b981;">${versate.length}</div></div>
     <div class="tq-card"><div style="font-size:0.75rem;color:#71717a;">Da versare</div><div style="font-size:1.6rem;font-weight:700;color:${daVersare ? '#ef4444' : '#10b981'};">${daVersare}</div></div>
     <div class="tq-card"><div style="font-size:0.75rem;color:#71717a;">Incassato</div><div style="font-size:1.6rem;font-weight:700;color:#f4f4f5;">${euro(totale)}</div><div style="font-size:0.72rem;color:#71717a;margin-top:0.2rem;">${dettaglioMetodi}</div></div>
@@ -451,7 +510,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
   <div style="background:#13141b;border:1px solid #272a37;border-radius:10px;overflow-x:auto;">
     <table style="width:100%;border-collapse:collapse;min-width:900px;">
       <thead><tr style="text-align:left;font-size:0.72rem;text-transform:uppercase;letter-spacing:0.04em;color:#71717a;border-bottom:1px solid #272a37;">
-        <th style="padding:0.7rem;">Tessera APS</th><th style="padding:0.7rem;">Socio</th><th style="padding:0.7rem;">Quota ${anno}</th><th style="padding:0.7rem;">Metodo</th><th style="padding:0.7rem;">Data</th><th style="padding:0.7rem;">Tessera UILT</th><th style="padding:0.7rem;text-align:right;">Azioni</th>
+        <th style="padding:0.7rem;">Tessera APS</th><th style="padding:0.7rem;">Socio</th><th style="padding:0.7rem;">Quota ${esc(etichetta)}</th><th style="padding:0.7rem;">Metodo</th><th style="padding:0.7rem;">Data</th><th style="padding:0.7rem;">Tessera UILT ${uiltAnno}</th><th style="padding:0.7rem;text-align:right;">Azioni</th>
       </tr></thead>
       <tbody>${righe}</tbody>
     </table>
@@ -481,14 +540,16 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         <div class="tq-grid">
           <label class="tq-lab">N. ricevuta<input class="tq-input" name="numero_ricevuta" id="tq-ricevuta" placeholder="es. 12/${anno}"></label>
           <label class="tq-lab">N. tessera UILT<input class="tq-input" name="tessera_uilt" id="tq-uilt" placeholder="Dal blocchetto UILT"></label>
+          <label class="tq-lab">Anno tessera UILT<input class="tq-input" type="number" name="anno_uilt" id="tq-uilt-anno" min="2000" max="2100" step="1" value="${uiltAnno}" aria-describedby="tq-uilt-aiuto"></label>
         </div>
+        <div id="tq-uilt-aiuto" style="font-size:0.74rem;color:#a1a1aa;margin-top:0.35rem;">Regola generale: quota ${esc(etichetta)} → tessera UILT ${uiltAnno}. Cambia l'anno solo per un'eccezione di questo socio.</div>
         <label class="tq-lab" style="margin-top:0.75rem;">Note<textarea class="tq-input" name="note" id="tq-note" rows="2"></textarea></label>
         <div style="display:flex;justify-content:space-between;gap:0.5rem;margin-top:1rem;flex-wrap:wrap;">
           <div style="display:flex;gap:0.5rem;">
             <button type="button" class="tq-btn tq-btn-danger" id="tq-elimina" onclick="tqElimina()">🗑️ Elimina quota registrata</button>
             <button type="button" class="tq-btn" id="tq-stampa-btn" onclick="tqRicevuta()">🖨️ Ricevuta</button>
           </div>
-          <button type="submit" class="tq-btn tq-btn-primary">Registra quota ${anno}</button>
+          <button type="submit" class="tq-btn tq-btn-primary">Registra quota ${esc(etichetta)}</button>
         </div>
       </form>
 
@@ -531,7 +592,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     <div class="tq-box" style="max-width:560px;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-bottom:1rem;">
         <div><h2 id="tq-st-titolo" style="font-family:'Outfit',sans-serif;color:#f4f4f5;font-size:1.15rem;margin:0;"></h2>
-          <div style="font-size:0.8rem;color:#a1a1aa;margin-top:0.25rem;">Promemoria quota ${anno}: dal più recente</div></div>
+          <div style="font-size:0.8rem;color:#a1a1aa;margin-top:0.25rem;">Promemoria quota ${esc(etichetta)}: dal più recente</div></div>
         <button type="button" class="tq-btn" onclick="tqChiudiStorico()" aria-label="Chiudi">✕</button>
       </div>
       <div id="tq-st-elenco" style="max-height:50vh;overflow-y:auto;"></div>
@@ -599,13 +660,14 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         corrente = s;
         var q = quota(id) || {};
         document.getElementById('tq-titolo').textContent = (s.cognome || '') + ' ' + (s.nome || '');
-        document.getElementById('tq-sotto').textContent = 'Tessera ' + (s.numero_tessera_aps || 'n.d.') + ' · Anno sociale ' + D.anno;
+        document.getElementById('tq-sotto').textContent = 'Tessera ' + (s.numero_tessera_aps || 'n.d.') + ' · Anno sociale ' + D.etichetta;
         document.getElementById('tq-socio').value = s.id;
         document.getElementById('tq-e-socio').value = s.id;
         document.getElementById('tq-importo').value = q.importo != null ? q.importo : '';
         document.getElementById('tq-data').value = q.data_versamento ? String(q.data_versamento).slice(0, 10) : new Date().toISOString().slice(0, 10);
         document.getElementById('tq-ricevuta').value = q.numero_ricevuta || '';
         document.getElementById('tq-uilt').value = q.tessera_uilt || '';
+        document.getElementById('tq-uilt-anno').value = q.anno_uilt || D.uiltAnno;
         document.getElementById('tq-note').value = q.note || '';
         document.getElementById('tq-categoria').value = q.categoria || '';
         document.getElementById('tq-metodo').value = q.metodo || '';
@@ -638,7 +700,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
       function testoPromemoria(s) {
         var nome = s ? ((s.nome || '') + ' ' + (s.cognome || '')).trim() : '';
         return 'Gentile ' + (nome || 'socia/socio') + ',\\n' +
-          'ti ricordiamo che la quota associativa per l\\'anno sociale ' + D.anno + ' di ' + D.nomeAps + ' risulta ancora da versare.\\n' +
+          'ti ricordiamo che la quota associativa per l\\'anno sociale ' + D.etichetta + ' di ' + D.nomeAps + ' risulta ancora da versare.\\n' +
           'Puoi versarla in contanti al prossimo incontro oppure con bonifico.\\n' +
           'Se hai già provveduto, ignora pure questo messaggio.\\nGrazie!\\n' + D.nomeAps;
       }
@@ -651,7 +713,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
       window.tqPromemoria = function (id, canale) {
         var s = id ? D.soci.find(function (x) { return String(x.id) === String(id); }) : corrente;
         if (!s) return;
-        var oggetto = 'Promemoria quota associativa ' + D.anno + ' - ' + D.nomeAps;
+        var oggetto = 'Promemoria quota associativa ' + D.etichetta + ' - ' + D.nomeAps;
         if (canale === 'email') {
           var dest = destinatarioEmail(s);
           var nome = ((s.nome || '') + ' ' + (s.cognome || '')).trim();
@@ -697,7 +759,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
       document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') tqChiudiStorico(); });
       window.tqPromemoriaTutti = function () {
         // Un'email separata per ogni socio (nessuno vede gli indirizzi degli altri), dal mittente dell'associazione
-        if (!confirm('Inviare il promemoria via email a tutti i soci che devono ancora versare la quota ' + D.anno + '?\\nChi lo ha già ricevuto negli ultimi 7 giorni viene saltato.')) return;
+        if (!confirm('Inviare il promemoria via email a tutti i soci che devono ancora versare la quota ' + D.etichetta + '?\\nChi lo ha già ricevuto negli ultimi 7 giorni viene saltato.')) return;
         var f = document.getElementById('tq-form-promemoria');
         f.socio_id.value = ''; f.tutti.value = '1'; f.canale.value = '';
         f.submit();
@@ -732,8 +794,8 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
           '<h2 style="margin:0 0 6px;">' + e(D.nomeAps) + '</h2>' +
           '<p style="margin:0 0 14px;font-size:12px;">Ricevuta n. ' + e(q.numero_ricevuta || '______') + ' del ' + e(String(q.data_versamento || '').split('-').reverse().join('/')) + '</p>' +
           '<p style="font-size:13px;line-height:1.6;">Si dichiara di aver ricevuto da <b>' + e((s.cognome || '') + ' ' + (s.nome || '')) + '</b>' + (s.codice_fiscale ? ' (C.F. ' + e(s.codice_fiscale) + ')' : '') +
-          ' la somma di <b>' + eur(q.importo) + '</b> a titolo di quota associativa per l\\'anno sociale ' + D.anno + (q.categoria ? ' (' + e(q.categoria) + ')' : '') + ', versata tramite ' + e(q.metodo || '________') + '.</p>' +
-          '<p style="font-size:12px;">Tessera APS n. ' + e(s.numero_tessera_aps || '—') + (q.tessera_uilt ? ' · Tessera UILT n. ' + e(q.tessera_uilt) : '') + '</p>' +
+          ' la somma di <b>' + eur(q.importo) + '</b> a titolo di quota associativa per l\\'anno sociale ' + D.etichetta + ' (' + D.periodo + ')' + (q.categoria ? ' (' + e(q.categoria) + ')' : '') + ', versata tramite ' + e(q.metodo || '________') + '.</p>' +
+          '<p style="font-size:12px;">Tessera APS n. ' + e(s.numero_tessera_aps || '—') + (q.tessera_uilt ? ' · Tessera UILT n. ' + e(q.tessera_uilt) + ' (anno ' + e(q.anno_uilt || D.uiltAnno) + ')' : '') + '</p>' +
           '<p style="margin-top:1.5cm;font-size:12px;text-align:right;">Il Tesoriere ______________________</p></div>';
         st.style.display = 'block';
         window.print();
@@ -741,16 +803,16 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
       };
       window.tqCsv = function () {
         var cell = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
-        var righe = [['Tessera APS', 'Cognome', 'Nome', 'Codice fiscale', 'Anno', 'Categoria', 'Importo', 'Metodo', 'Data versamento', 'N. ricevuta', 'Tessera UILT', 'Note']];
+        var righe = [['Tessera APS', 'Cognome', 'Nome', 'Codice fiscale', 'Anno sociale', 'Categoria', 'Importo', 'Metodo', 'Data versamento', 'N. ricevuta', 'Tessera UILT', 'Anno UILT', 'Note']];
         D.soci.forEach(function (s) {
           var q = quota(s.id) || {};
-          righe.push([s.numero_tessera_aps, s.cognome, s.nome, s.codice_fiscale, D.anno, q.categoria, q.importo != null ? String(q.importo).replace('.', ',') : '', q.metodo, q.data_versamento, q.numero_ricevuta, q.tessera_uilt, q.note]);
+          righe.push([s.numero_tessera_aps, s.cognome, s.nome, s.codice_fiscale, D.etichetta, q.categoria, q.importo != null ? String(q.importo).replace('.', ',') : '', q.metodo, q.data_versamento, q.numero_ricevuta, q.tessera_uilt, q.tessera_uilt ? (q.anno_uilt || D.uiltAnno) : '', q.note]);
         });
         var csv = righe.map(function (r) { return r.map(cell).join(';'); }).join(String.fromCharCode(13, 10));
         var blob = new Blob([String.fromCharCode(65279) + csv], { type: 'text/csv;charset=utf-8' });
         var a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = 'quote-sociali-' + D.anno + '.csv';
+        a.download = 'quote-sociali-' + String(D.etichetta).replace('/', '-') + '.csv';
         a.click();
       };
     })();

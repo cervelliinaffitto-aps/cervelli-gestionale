@@ -151,7 +151,7 @@ export function renderSidebar(currentView = 'dashboard', settings = {}, puoVeder
   const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
   const payoffAps = settings.payoff_aps || 'Compagnia Teatrale & APS';
   // Logo e dimensioni del tema attivo (calcolati da shared/aspetto-temi.js); in riserva i valori storici
-  const logoUrl = settings.logo_tema_url || settings.logo_negativo_url || settings.logo_url || 'https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO';
+  const logoUrl = settings.logo_tema_url || settings.logo_negativo_url || settings.logo_url || ''; // Pacchetto H: niente logo di riserva su Google Drive
   const logoHeight = parseInt(settings.logo_barra_h || settings.logo_size || '80', 10);
   const logoZoom = parseInt(settings.logo_barra_zoom || settings.logo_zoom || '100', 10) / 100;
   const primaryColor = settings.colore_primario || '#D98295';
@@ -424,9 +424,9 @@ export function renderSidebar(currentView = 'dashboard', settings = {}, puoVeder
 
   <aside class="admin-sidebar">
     <div class="sidebar-header">
-      <div class="sidebar-logo-container">
+      ${logoUrl ? `<div class="sidebar-logo-container">
         <img src="${logoUrl}" alt="" class="sidebar-logo-img" />
-      </div>
+      </div>` : ''}
       <div class="sidebar-brand-title">${nomeAps}</div>
       <div class="sidebar-brand-sub">${payoffAps}</div>
     </div>

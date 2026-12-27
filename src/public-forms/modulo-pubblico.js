@@ -6,7 +6,8 @@
 import { conDocumenti, linkDocumento, registraConsensi } from '../area6-sistema/6-6-dati-legali.js';
 import { caricaModulo, etichetteCampi, valoreLeggibile } from '../area5-builder/5-1-form-builder.js';
 import { notificaInvio } from '../shared/notifiche-email.js';
-import { applicaTema, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, scriptCambiaTemaPubblico } from '../shared/aspetto-temi.js';
+import { applicaTema, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, scriptCambiaTemaPubblico, imgLogo } from '../shared/aspetto-temi.js';
+import { iconeSocialHtml, STILE_SOCIAL } from '../shared/social.js';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -71,14 +72,14 @@ export function testaPagina(titolo, settings) {
     .btn-submit { background: var(--green); color: #fff; margin-left: auto; }
     .btn-link { display: inline-block; background: var(--primary); color: var(--su-primary); text-decoration: none; padding: .75rem 1.5rem; border-radius: 6px; font-weight: 600; }
     footer { text-align: center; padding: 1.5rem; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--border); line-height: 1.6; }
-    footer a { color: var(--primary-testo); }
+    footer a { color: var(--primary-testo); }${STILE_SOCIAL}
   </style>
 </head>`;
 }
 
 export function intestazione(settings, sottotitolo, opz = {}) {
   const S = applicaTema(settings, 'scuro'), C = applicaTema(settings, 'chiaro');
-  const logo = opz.senzaLogo ? '' : `<img class="logo logo-scuro" src="${esc(S.logo_tema_url)}" alt="" style="height:${S.logo_moduli_h}px;"><img class="logo logo-chiaro" src="${esc(C.logo_tema_url)}" alt="" style="height:${C.logo_moduli_h}px;">`;
+  const logo = opz.senzaLogo ? '' : imgLogo(S.logo_tema_url, 'logo logo-scuro', S.logo_moduli_h) + imgLogo(C.logo_tema_url, 'logo logo-chiaro', C.logo_moduli_h);
   return `
   ${linkSaltaContenuto('#contenuto')}
   <header>
@@ -91,7 +92,7 @@ export function intestazione(settings, sottotitolo, opz = {}) {
 
 export function piede(settings) {
   return `
-  <footer>&copy; ${new Date().getFullYear()} ${esc(settings.nome_aps || 'Cervelli in Affitto APS')} &bull; Affiliata UILT${settings.email_contatto ? ` &bull; ${esc(settings.email_contatto)}` : ''}<br><a href="/privacy">Informativa privacy</a> &bull; <a href="/cookie">Cookie policy</a> &bull; <a href="/accessibilita">Dichiarazione di accessibilità</a></footer>
+  <footer>${iconeSocialHtml(settings._base || settings)}&copy; ${new Date().getFullYear()} ${esc(settings.nome_aps || 'Cervelli in Affitto APS')} &bull; Affiliata UILT${settings.email_contatto ? ` &bull; ${esc(settings.email_contatto)}` : ''}<br><a href="/privacy">Informativa privacy</a> &bull; <a href="/cookie">Cookie policy</a> &bull; <a href="/accessibilita">Dichiarazione di accessibilità</a></footer>
   ${scriptCambiaTemaPubblico}
   ${scriptControlliTesto}`;
 }

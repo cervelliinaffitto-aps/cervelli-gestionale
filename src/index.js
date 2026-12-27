@@ -27,6 +27,8 @@ import {
   paginaDaVista, etichettaPagina, regolaRotta, daRegistrare, riferimentoRichiesta, registraAttivita, esitoRisposta, segnaAttivita, chiOnline, avatarHtml
 } from './shared/sicurezza-accessi.js';
 import { descriviRichiesta, conEsito } from './shared/descrizioni-registro.js';
+import { SOCIAL_PREDEFINITI, CHIAVI_SOCIAL } from './shared/social.js';
+import { meseInizio, annoSocialeCorrente, etichettaAnno, sqlAnnoSociale } from './shared/anno-sociale.js';
 import { applicaTema, temaDaRichiesta, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, paginaSemplice, paginaAccessibilita, CHIAVI_TEMI, COOKIE_TEMA } from './shared/aspetto-temi.js';
 
 const SESSION_COOKIE = "cervelli_admin_session";
@@ -37,8 +39,13 @@ const DEFAULT_SETTINGS = {
   payoff_aps: "Compagnia Teatrale & APS",
   email_contatto: "info@cervelliinaffitto-aps.it",
   dominio_ufficiale: "cervelliinaffitto-aps.it",
-  logo_url: "https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO",
-  logo_negativo_url: "https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO",
+  // Pacchetto H: nessun logo di riserva su Google Drive. I loghi si caricano in 6.2 (📤 Carica logo) e stanno su R2;
+  // se manca, al posto dell'immagine resta scritto il nome dell'associazione.
+  logo_url: "",
+  logo_negativo_url: "",
+  // Anno sociale APS: dal 1° novembre al 31 ottobre (vedi shared/anno-sociale.js)
+  anno_sociale_mese_inizio: "11",
+  ...SOCIAL_PREDEFINITI,
   logo_size: "80",
   logo_zoom: "100",
   colore_primario: "#D98295",
@@ -515,10 +522,15 @@ async function gestisciAdmin(request, env, ctx, url) {
 /* Pacchetto F: numeri veri della Dashboard (solo dati che esistono già: Area 1).
    Laboratori (Area 2) e Spettacoli (Area 3) compariranno quando quelle aree saranno costruite. */
 async function riquadriDashboard(env, settings, user) {
-  const anno = new Date().getFullYear();
+  // Pacchetto H: le quote si contano per anno sociale APS (dal 1° novembre: 2026/27), non per anno solare
+  const mese = meseInizio(settings);
+  const anno = annoSocialeCorrente(mese);
+  const etichetta = etichettaAnno(anno, mese);
   const conta = async (sql, ...b) => { try { const r = await env.DB.prepare(sql).bind(...b).first(); return Number(r && r.n) || 0; } catch (_) { return null; } };
   const vedeSoci = puo(user, '1-2', 'v'), vedeDomande = puo(user, '1-1', 'v'), vedeQuote = puo(user, '1-5', 'v');
-  const attivi = vedeSoci || vedeQuote ? await conta("SELECT COUNT(*) AS n FROM soci WHERE LOWER(COALESCE(stato_richiesta, '')) IN ('approvato', 'attivo')") : null;
+  const attivi = vedeSoci ? await conta("SELECT COUNT(*) AS n FROM soci WHERE LOWER(COALESCE(stato_richiesta, '')) IN ('approvato', 'attivo')") : null;
+  // Per le quote contano solo i soci già ammessi entro l'anno sociale in corso (stessa regola di 1.5)
+  const tenuti = vedeQuote ? await conta(`SELECT COUNT(*) AS n FROM soci WHERE LOWER(COALESCE(stato_richiesta, '')) IN ('approvato', 'attivo') AND (data_delibera IS NULL OR data_delibera = '' OR ${sqlAnnoSociale('data_delibera', mese)} <= ?)`, anno) : null;
   const minori = vedeSoci ? await conta("SELECT COUNT(*) AS n FROM soci WHERE LOWER(COALESCE(stato_richiesta, '')) IN ('approvato', 'attivo') AND is_minore = 1") : null;
   const attesa = vedeDomande ? await conta("SELECT COUNT(*) AS n FROM soci WHERE stato_richiesta = 'in_attesa' OR stato_richiesta IS NULL") : null;
   const versate = vedeQuote ? await conta("SELECT COUNT(DISTINCT q.socio_id) AS n FROM quote_sociali q JOIN soci s ON CAST(s.id AS TEXT) = CAST(q.socio_id AS TEXT) WHERE q.anno = ? AND LOWER(COALESCE(s.stato_richiesta, '')) IN ('approvato', 'attivo')", anno) : null;
@@ -533,8 +545,8 @@ async function riquadriDashboard(env, settings, user) {
   if (vedeSoci) c.push(card(settings.colore_area_1, 'Soci nel Libro Soci', num(attivi), minori ? `di cui ${minori} minori` : 'Libro Soci →', '/admin?view=1-2'));
   if (vedeDomande) c.push(card(settings.colore_area_1, 'Domande da esaminare', num(attesa), attesa ? 'In attesa del Consiglio Direttivo →' : 'Nessuna domanda in sospeso', '/admin?view=1-1', attesa ? '#fbbf24' : '#34d399'));
   if (vedeQuote) {
-    const mancano = attivi !== null && versate !== null ? Math.max(attivi - versate, 0) : null;
-    c.push(card(settings.colore_area_1, `Quote ${anno} versate`, versate === null || attivi === null ? 'n.d.' : `${versate} / ${attivi}`, mancano ? `${mancano} da versare →` : 'Tutti in regola', '/admin?view=1-5', mancano ? '#fbbf24' : '#34d399'));
+    const mancano = tenuti !== null && versate !== null ? Math.max(tenuti - versate, 0) : null;
+    c.push(card(settings.colore_area_1, `Quote ${etichetta} versate`, versate === null || tenuti === null ? 'n.d.' : `${versate} / ${tenuti}`, mancano ? `${mancano} da versare →` : 'Tutti in regola', `/admin?view=1-5&anno=${anno}`, mancano ? '#fbbf24' : '#34d399'));
   }
   if (!c.length) return '';
   return `<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.25rem; margin-bottom: 2.5rem;">${c.join('')}</div>`;
@@ -676,7 +688,7 @@ async function gestisci(request, env, ctx, url) {
             'desc_area_1', 'desc_area_2', 'desc_area_3', 'desc_area_4', 'desc_area_5', 'desc_area_6',
             'descrizione_area_1', 'descrizione_area_2', 'descrizione_area_3', 'descrizione_area_4', 'descrizione_area_5', 'descrizione_area_6',
             'icona_area_1', 'icona_area_2', 'icona_area_3', 'icona_area_4', 'icona_area_5', 'icona_area_6',
-            'social_facebook', 'social_instagram', 'social_youtube', 'social_whatsapp', 'note_legali_footer',
+            ...CHIAVI_SOCIAL, 'social_whatsapp', 'note_legali_footer',
             ...CHIAVI_TEMI,
             ...CHIAVI_FONT
           ];

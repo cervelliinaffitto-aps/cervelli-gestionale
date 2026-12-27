@@ -5,6 +5,7 @@
  */
 
 import { ARCHIVIO_ICONE, CATEGORIE_ICONE, getIconSvg } from "../shared/archivio-icone.js";
+import { cardSocial } from "../shared/social.js";
 import { cardTemiLoghi } from "../shared/aspetto-temi.js";
 import { cardFont } from "../shared/font-media.js";
 
@@ -448,6 +449,9 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
           </div>`;
         }).join("")}
       </div>
+
+      <!-- BLOCCO 4: CANALI SOCIAL (Pacchetto H, shared/social.js) -->
+      ${cardSocial(s, s.colore_primario || "#D98295")}
 
             <!-- Barra Salva Flottante Sempre Visibile in Basso -->
       <div style="position: fixed; bottom: 20px; right: 30px; left: calc(260px + 30px); background: #1a1a1f; border: 1px solid #33333a; border-radius: 12px; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 10px 30px rgba(0,0,0,0.6); z-index: 9999; backdrop-filter: blur(8px);">

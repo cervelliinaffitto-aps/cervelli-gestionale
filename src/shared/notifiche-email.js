@@ -7,6 +7,8 @@
 // - Un errore di invio non blocca MAI il salvataggio della domanda o della risposta.
 
 import { testoSu, leggibileSu } from "./aspetto-temi.js";
+import { socialEmailHtml } from "./social.js";
+import { meseInizio, annoSocialeDa, annoSocialeCorrente, etichettaAnno, scadenzaAnno } from "./anno-sociale.js";
 
 const EMAIL_OK = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -301,34 +303,75 @@ function paragrafoHtml(testo, variabili) {
 }
 
 export function impaginaEmail(settingsTema, blocchi, variabili) {
-  // Le email non dipendono dal tema di chi lavora: valori salvati in 6.2, tavolozza del tema chiaro (sfondo bianco)
+  // Le email non dipendono dal tema di chi lavora: valori salvati in 6.2, tavolozza del tema chiaro (sfondo bianco).
+  // Pacchetto H: impaginazione a tabelle (la reggono anche Outlook e le app di posta del cellulare), logo centrato
+  // su una fascia nel colore del brand, titoli nel colore del brand, piè di pagina con social, contatti e privacy.
   const settings = (settingsTema && settingsTema._base) || settingsTema || {};
   const colore = coloreValido(settings.chiaro_colore_primario, coloreValido(settings.colore_primario, '#6B21A8'));
   const suColore = testoSu(colore), coloreTesto = leggibileSu(colore, '#ffffff');
   const nomeAps = esc(NOME_APS(settings));
-  const toni = { info: ['#eff6ff', '#1e40af'], ok: ['#f0fdf4', '#166534'], attenzione: ['#fffbeb', '#92400e'] };
+  const payoff = esc(settings.payoff_aps || '');
+  const toni = { info: ['#eff6ff', '#1e40af', '#bfdbfe'], ok: ['#f0fdf4', '#166534', '#bbf7d0'], attenzione: ['#fffbeb', '#92400e', '#fde68a'] };
+  const font = "Arial,Helvetica,sans-serif";
+  let anteprima = '';
   const corpo = (Array.isArray(blocchi) ? blocchi : []).map(b => {
     switch (b && b.t) {
-      case 'titolo': { const t = esc(sostituisciVariabili(b.testo, variabili)); return t.trim() ? `<h2 style="margin:0 0 12px;font-size:18px;">${t}</h2>` : ''; }
-      case 'paragrafo': return paragrafoHtml(b.testo, variabili);
+      case 'titolo': { const t = esc(sostituisciVariabili(b.testo, variabili)); return t.trim() ? `<h1 style="margin:0 0 14px;font-family:${font};font-size:21px;line-height:1.3;color:${coloreTesto};">${t}</h1>` : ''; }
+      case 'paragrafo': {
+        if (!anteprima) anteprima = sostituisciVariabili(String(b.testo || '').replace(/\{\{\s*riepilogo\s*\}\}/g, ''), variabili).trim();
+        return paragrafoHtml(b.testo, variabili);
+      }
       case 'riepilogo': return tabellaRiepilogo(variabili.righe);
       case 'pulsante': {
         const url = sostituisciVariabili(b.url, variabili).trim();
         if (!/^https?:\/\//i.test(url)) return ''; // senza link valido il pulsante non compare
-        return `<p style="margin:4px 0 16px;"><a href="${esc(url)}" style="display:inline-block;background:${colore};color:${suColore};text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold;">${esc(sostituisciVariabili(b.testo, variabili) || 'Apri')}</a></p>`;
+        return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 18px;"><tr><td style="border-radius:8px;background:${colore};">
+          <a href="${esc(url)}" style="display:inline-block;padding:12px 22px;font-family:${font};font-size:15px;font-weight:bold;color:${suColore};text-decoration:none;border-radius:8px;">${esc(sostituisciVariabili(b.testo, variabili) || 'Apri')}</a></td></tr></table>`;
       }
-      case 'riquadro': { const [sf, tx] = toni[b.tono] || toni.info; const t = esc(sostituisciVariabili(b.testo, variabili)).replace(/\n/g, '<br>'); return t.trim() ? `<div style="background:${sf};color:${tx};border-radius:8px;padding:12px 14px;margin:0 0 14px;">${t}</div>` : ''; }
-      case 'separatore': return '<hr style="border:none;border-top:1px solid #e4e4e7;margin:16px 0;">';
+      case 'riquadro': {
+        const [sf, tx, bd] = toni[b.tono] || toni.info;
+        const t = esc(sostituisciVariabili(b.testo, variabili)).replace(/\n/g, '<br>');
+        return t.trim() ? `<div style="background:${sf};color:${tx};border:1px solid ${bd};border-left:4px solid ${tx};border-radius:8px;padding:12px 14px;margin:0 0 16px;">${t}</div>` : '';
+      }
+      case 'separatore': return '<hr style="border:none;border-top:1px solid #e4e4e7;margin:18px 0;">';
       default: return '';
     }
   }).join('\n');
-  const logo = /^https:\/\//i.test(settings.logo_url || '') ? `<img src="${esc(settings.logo_url)}" alt="" height="44" style="height:44px;vertical-align:middle;margin-right:10px;border:0;">` : '🎭 ';
-  return `<div style="font-family:Arial,Helvetica,sans-serif;background:#f4f4f5;padding:24px;">
-  <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e4e4e7;">
-    <div style="background:#ffffff;border-top:6px solid ${colore};border-bottom:1px solid #e4e4e7;color:${coloreTesto};padding:14px 22px;font-weight:bold;font-size:17px;">${logo}${nomeAps}</div>
-    <div style="padding:22px;color:#18181b;font-size:15px;line-height:1.6;">${corpo}</div>
-    <div style="padding:12px 22px;background:#fafafa;color:#52525b;font-size:12px;line-height:1.5;">Messaggio automatico inviato dal gestionale di ${nomeAps}. I dati sono trattati secondo l'Informativa Privacy (Reg. UE 2016/679).</div>
-  </div></div>`;
+  const logo = /^https:\/\//i.test(settings.logo_url || '')
+    ? `<img src="${esc(settings.logo_url)}" alt="${nomeAps}" height="64" style="display:block;margin:0 auto 8px;height:64px;width:auto;max-width:240px;border:0;outline:none;">`
+    : '';
+  const dominio = String(settings.dominio_ufficiale || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  const sito = /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(dominio) ? 'https://' + dominio : '';
+  const email = EMAIL_OK.test(settings.email_contatto || '') ? settings.email_contatto : '';
+  const contatti = [
+    email ? `<a href="mailto:${esc(email)}" style="color:#3f3f46;text-decoration:underline;">${esc(email)}</a>` : '',
+    sito ? `<a href="${sito}" style="color:#3f3f46;text-decoration:underline;">${esc(dominio)}</a>` : ''
+  ].filter(Boolean).join(' &nbsp;·&nbsp; ');
+  const privacy = sito ? `<a href="${sito}/privacy" style="color:#52525b;text-decoration:underline;">Informativa privacy</a>` : 'Informativa privacy';
+  // Testo di anteprima (quello che la casella mostra accanto all'oggetto): primo paragrafo, nascosto nel corpo
+  const pre = esc(anteprima.replace(/\s+/g, ' ').slice(0, 140));
+  return `<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${nomeAps}</title></head>
+<body style="margin:0;padding:0;background:#f4f4f5;">
+  ${pre ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#f4f4f5;font-size:1px;line-height:1px;">${pre}</div>` : ''}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f4f5;">
+    <tr><td align="center" style="padding:24px 12px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px;background:#ffffff;border:1px solid #e4e4e7;border-radius:14px;overflow:hidden;">
+        <tr><td style="height:6px;line-height:6px;font-size:0;background:${colore};">&nbsp;</td></tr>
+        <tr><td align="center" style="padding:22px 24px 16px;border-bottom:1px solid #f0f0f2;font-family:${font};">
+          ${logo}
+          <div style="font-size:18px;font-weight:bold;color:${coloreTesto};letter-spacing:0.2px;">${nomeAps}</div>
+          ${payoff ? `<div style="font-size:12px;color:#71717a;margin-top:3px;text-transform:uppercase;letter-spacing:1.2px;">${payoff}</div>` : ''}
+        </td></tr>
+        <tr><td style="padding:26px 28px 14px;font-family:${font};font-size:15px;line-height:1.65;color:#18181b;">${corpo}</td></tr>
+        <tr><td align="center" style="padding:18px 24px 22px;background:#fafafa;border-top:1px solid #f0f0f2;font-family:${font};font-size:12px;line-height:1.6;color:#52525b;">
+          ${socialEmailHtml(settings, coloreTesto)}
+          ${contatti ? `<div style="margin:0 0 8px;">${contatti}</div>` : ''}
+          <div>Messaggio automatico inviato dal gestionale di ${nomeAps}. I dati sono trattati secondo l'${privacy} (Reg. UE 2016/679).</div>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
 }
 
 /* ============================================================
@@ -466,15 +509,17 @@ export async function emailEventoSocio(env, settings = {}, evento, socioId, dati
       const t = await env.DB.prepare('SELECT email FROM tutori WHERE id = ?').bind(s.tutore_id).first().catch(() => null);
       emailTutore = (t && t.email) || '';
     }
-    const anno = parseInt(String(dati.anno || dati.data_delibera || '').slice(0, 4), 10) || new Date().getFullYear();
+    // Pacchetto H: anno sociale APS (2026 = 2026/27, scade il 31/10/2027). 1.5 passa già l'anno sociale; dalla delibera si calcola.
+    const mese = meseInizio(settings._base || settings);
+    const anno = parseInt(dati.anno, 10) || annoSocialeDa(String(dati.data_delibera || s.data_delibera || '').slice(0, 10), mese) || annoSocialeCorrente(mese);
     return await inviaEvento(env, settings, {
       evento, ambito: 'sistema', socio_id: String(socioId),
       contesto: {
         nome: s.nome || '', cognome: s.cognome || '', email: emailTutore || s.email || '', email_tutore: emailTutore,
         numero_tessera: dati.numero_tessera || s.numero_tessera_aps || '',
         quota: euro(dati.quota), metodo_pagamento: METODI[String(dati.metodo || '').toLowerCase()] || dati.metodo || '',
-        data_delibera: dataItBreve(dati.data_delibera || s.data_delibera), scadenza_tessera: `31/12/${anno}`,
-        motivazione: dati.motivazione || '', anno_sociale: String(anno)
+        data_delibera: dataItBreve(dati.data_delibera || s.data_delibera), scadenza_tessera: scadenzaAnno(anno, mese),
+        motivazione: dati.motivazione || '', anno_sociale: etichettaAnno(anno, mese)
       }
     });
   } catch (err) {

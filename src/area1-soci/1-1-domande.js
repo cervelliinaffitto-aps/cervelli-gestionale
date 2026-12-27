@@ -1,5 +1,6 @@
 // src/area1-soci/1-1-domande.js - Gestione Domande di Ammissione & Delibera CD (Bibbia v2.4)
 // Modulo conforme a Codice Terzo Settore (D.Lgs 117/2017), RUNTS e gestione minori/GDPR
+import { meseInizio, annoSocialeCorrente, etichettaAnno } from '../shared/anno-sociale.js';
 
 export function renderDomandeView(domande = [], settings = {}, msg = '', nonAccolte = []) {
   const escNA = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -41,7 +42,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
   const ordinari = totali - minori;
 
   const dataOggi = new Date().toISOString().split('T')[0];
-  const annoCorrente = new Date().getFullYear();
+  const annoCorrente = etichettaAnno(annoSocialeCorrente(meseInizio(settings)), meseInizio(settings)); // Pacchetto H: «2026/27»
 
   return `
   <style>
@@ -733,7 +734,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
       html += '</div>';
       html += '<div class="form-group">';
       html += '<label for="numero_verbale">Numero Verbale CD</label>';
-      html += '<input type="text" name="numero_verbale" id="numero_verbale" placeholder="es. 01/${annoCorrente}" required>';
+      html += '<input type="text" name="numero_verbale" id="numero_verbale" placeholder="es. 01/${new Date().getFullYear()}" required>';
       html += '</div>';
       html += '<div class="form-group">';
       html += '<label for="numero_tessera">Numero Tessera Assegnata</label>';
@@ -797,7 +798,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
       html += '<input type="hidden" name="socio_id" value="' + socio.id + '">';
       html += '<div class="form-row">';
       html += '<div class="form-group"><label for="na_data">Data Delibera CD</label><input type="date" name="data_delibera" id="na_data" value="${dataOggi}" required></div>';
-      html += '<div class="form-group"><label for="na_verbale">Numero Verbale CD</label><input type="text" name="numero_verbale" id="na_verbale" placeholder="es. 01/${annoCorrente}" required></div>';
+      html += '<div class="form-group"><label for="na_verbale">Numero Verbale CD</label><input type="text" name="numero_verbale" id="na_verbale" placeholder="es. 01/${new Date().getFullYear()}" required></div>';
       html += '</div>';
       html += '<div class="form-group" style="margin-bottom: 1rem;"><label for="na_motivazione">Motivazione (sar&agrave; comunicata all&apos;interessato)</label>';
       html += '<textarea name="motivazione" id="na_motivazione" rows="3" maxlength="1000" required placeholder="es. Mancanza dei requisiti previsti dall&apos;art. … dello Statuto"></textarea></div>';

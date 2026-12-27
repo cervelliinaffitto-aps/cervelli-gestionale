@@ -1,5 +1,6 @@
 // src/area1-soci/1-2-libro-soci.js
 // Libro Soci Ufficiale: anagrafica soci, fascicolo popup, stampa tessera, annullamento delibera ed eliminazione.
+import { meseInizio, annoSocialeCorrente, etichettaAnno } from '../shared/anno-sociale.js';
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -42,7 +43,10 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
   const suPrimario = settings.su_primario || '#ffffff'; // testo leggibile sopra il colore primario (calcolato in shared/aspetto-temi.js)
   const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
   const logoAps = settings.logo_url || '';
-  const annoCorrente = new Date().getFullYear();
+  // Pacchetto H: anno sociale APS (dal 1° novembre: «2026/27»), stesso calcolo di 1.5
+  const meseSoc = meseInizio(settings);
+  const annoCorrente = annoSocialeCorrente(meseSoc);
+  const etichettaCorrente = etichettaAnno(annoCorrente, meseSoc);
   const attivi = (Array.isArray(soci) ? soci : []).filter(socioAttivo);
   const ordinari = attivi.filter(s => !eMinore(s) && !String(s.tipo_socio || '').toLowerCase().includes('sosten'));
   const minori = attivi.filter(eMinore);
@@ -312,7 +316,7 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
               <div class="tessera-logo-title">${escapeHtml(nomeAps)}</div>
               <div style="font-size:.7rem;color:#94a3b8">Associazione di Promozione Sociale</div>
             </div>
-            <div class="tessera-anno">${annoCorrente}</div>
+            <div class="tessera-anno">${escapeHtml(etichettaCorrente)}</div>
           </div>
           <div>
             <div id="cardNomeSocio" class="tessera-socio-name">COGNOME NOME</div>
@@ -408,12 +412,13 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
         mostraConsenso('dtlLiberatoriaFoto', cons && cons.consenso_foto, 'Acconsentito', 'Negata'); if (cons && Number(cons.consenso_foto) === -1) { document.getElementById('dtlLiberatoriaFoto').textContent = '? Non indicata'; document.getElementById('dtlLiberatoriaFoto').style.color = '#f59e0b'; }
         var boxQuote = document.getElementById('dtlQuote');
         var quoteSocio = s._quote || [];
-        var annoOggi = new Date().getFullYear();
+        var annoOggi = ${annoCorrente}, MESE_SOC = ${meseSoc};
+        var etAnno = function (a) { a = Number(a); return MESE_SOC === 1 ? String(a) : a + '/' + String((a + 1) % 100).padStart(2, '0'); };
         var haQuotaAnno = quoteSocio.some(function (q) { return Number(q.anno) === annoOggi; });
-        var righeQuote = haQuotaAnno ? '' : '<div class="socio-prop"><span class="socio-prop-label">Anno ' + annoOggi + '</span><span class="socio-prop-val" style="color:#ef4444">Da versare</span></div>';
+        var righeQuote = haQuotaAnno ? '' : '<div class="socio-prop"><span class="socio-prop-label">Anno sociale ' + etAnno(annoOggi) + '</span><span class="socio-prop-val" style="color:#ef4444">Da versare</span></div>';
         righeQuote += quoteSocio.map(function (q) {
           var imp = Number(q.importo || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
-          return '<div class="socio-prop"><span class="socio-prop-label">Anno ' + escape(q.anno) + (q.categoria ? ' · ' + escape(q.categoria) : '') + '</span><span class="socio-prop-val" style="color:#34d399">' + imp + ' · ' + escape(q.metodo || 'metodo n.d.') + (q.data_versamento ? ' · ' + escape(data(q.data_versamento)) : '') + (q.numero_ricevuta ? ' · ric. ' + escape(q.numero_ricevuta) : '') + '</span></div>';
+          return '<div class="socio-prop"><span class="socio-prop-label">Anno sociale ' + escape(etAnno(q.anno)) + (q.categoria ? ' · ' + escape(q.categoria) : '') + '</span><span class="socio-prop-val" style="color:#34d399">' + imp + ' · ' + escape(q.metodo || 'metodo n.d.') + (q.data_versamento ? ' · ' + escape(data(q.data_versamento)) : '') + (q.numero_ricevuta ? ' · ric. ' + escape(q.numero_ricevuta) : '') + '</span></div>';
         }).join('');
         boxQuote.innerHTML = righeQuote;        
 

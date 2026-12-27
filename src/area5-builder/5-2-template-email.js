@@ -1,4 +1,5 @@
 import { leggibileSu } from '../shared/aspetto-temi.js';
+import { meseInizio, annoSocialeCorrente, etichettaAnno, scadenzaAnno } from '../shared/anno-sociale.js';
 // src/area5-builder/5-2-template-email.js
 // Sezione 5.2 - Template Email (Progetto tecnico 08/12/2026, Fase 2).
 // - Elenco dei template per categoria, creazione, duplicazione, attivazione/disattivazione, eliminazione protetta.
@@ -45,13 +46,14 @@ async function assicuraTutto(env) {
 
 /* ------------------------------ DATI DI ESEMPIO (anteprima e prova) ------------------------------ */
 function variabiliEsempio(settings, perSegreteria = true) {
+  const mese = meseInizio(settings), annoSoc = annoSocialeCorrente(mese);
   return {
     nome_aps: settings.nome_aps || 'Cervelli in Affitto APS', nome: 'Mario', cognome: 'Rossi', nominativo: 'Mario Rossi',
     email: 'mario.rossi@esempio.it', titolo_modulo: 'Domanda di ammissione a socio',
     data_invio: new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome' }),
     messaggio_conferma: 'Grazie! La tua richiesta è stata ricevuta: ti contatteremo ai recapiti indicati.',
     link_gestionale: perSegreteria ? 'https://esempio.it/admin' : '', numero_tessera: 'CIA-2026-0042', quota: '10,00 €',
-    metodo_pagamento: 'Contanti', data_delibera: new Date().toLocaleDateString('it-IT'), scadenza_tessera: '31/12/' + new Date().getFullYear(),
+    metodo_pagamento: 'Contanti', data_delibera: new Date().toLocaleDateString('it-IT'), scadenza_tessera: scadenzaAnno(annoSoc, mese), anno_sociale: etichettaAnno(annoSoc, mese),
     link: 'https://esempio.it/azione', campi: {},
     ruolo: 'Segreteria', mansioni: 'Domande di ammissione, Libro Soci, tessere e quote.',
     permessi: '1 · Vita Associativa & Soci\n   – 1.1 Domande Ammissione: Visualizza, Crea/Modifica',

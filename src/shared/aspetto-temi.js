@@ -12,7 +12,11 @@ export const TESTO_BASE_MIN = 90, TESTO_BASE_MAX = 130;
 export const PASSI_TESTO = [90, 100, 110, 125, 150, 175, 200];
 export const DATA_REVISIONE_ACCESSIBILITA = '09/12/2026';
 import { cssFont, controlloCaricaLogo } from './font-media.js';
-const LOGO_RISERVA = 'https://lh3.googleusercontent.com/d/1h-xfyBoxK5TuAsx-FamJIXf3nFh7FVoO';
+import { iconeSocialHtml, STILE_SOCIAL } from './social.js';
+// Pacchetto H: nessun logo di riserva su Google Drive. Senza logo caricato in 6.2 resta scritto il nome dell'associazione.
+const LOGO_RISERVA = '';
+// <img> del logo solo se c'è un indirizzo (evita l'icona dell'immagine rotta)
+export const imgLogo = (url, classe, altezza) => url ? `<img class="${classe}" src="${esc(url)}" alt="" style="height:${altezza}px;">` : '';
 const AREE = [1, 2, 3, 4, 5, 6];
 const SFONDO = { scuro: '#1a1b24', chiaro: '#f1f5f9' }; // superficie più "difficile" di ciascun tema (margine di sicurezza)
 // Sfondo della pagina (configurabile in 6.2): valori di partenza e verifica di leggibilità
@@ -254,7 +258,7 @@ export function paginaSemplice({ settings, titolo, corpo, largo = false, indietr
     .avviso.ok { background:rgba(16,185,129,0.12); border-color:#10b981; color:#6ee7b7; } html.light-theme .avviso.ok { color:#065f46; background:#d1fae5; }
     .torna { display:inline-flex; align-items:center; gap:0.35rem; margin:0 0 0.75rem; padding:0.5rem 0.9rem; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--text); text-decoration:none; font-weight:600; font-size:0.92rem; }
     .torna:hover { border-color:var(--primary); }
-    footer { margin-top:1.5rem; font-size:0.85rem; color:var(--muted); text-align:center; }
+    footer { margin-top:1.5rem; font-size:0.85rem; color:var(--muted); text-align:center; }${STILE_SOCIAL}
     .pw-box { position:relative; }
     .pw-box input { padding-right:3rem; }
     .pw-occhio { position:absolute; top:50%; right:0.35rem; transform:translateY(-50%); width:2.4rem; height:2.4rem; display:flex; align-items:center; justify-content:center; background:transparent; border:none; border-radius:6px; color:var(--muted); cursor:pointer; }
@@ -268,11 +272,11 @@ export function paginaSemplice({ settings, titolo, corpo, largo = false, indietr
   <main id="contenuto">
     ${indietro ? `<a href="/" class="torna" onclick="try { if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) { history.back(); return false; } } catch (e) {} return true;">← Torna indietro</a>` : ''}
     <div class="card">
-      <img class="logo logo-scuro" src="${esc(scuro.logo_tema_url)}" alt="" style="height:${scuro.logo_accesso_h}px;">
-      <img class="logo logo-chiaro" src="${esc(chiaro.logo_tema_url)}" alt="" style="height:${chiaro.logo_accesso_h}px;">
+      ${imgLogo(scuro.logo_tema_url, 'logo logo-scuro', scuro.logo_accesso_h)}
+      ${imgLogo(chiaro.logo_tema_url, 'logo logo-chiaro', chiaro.logo_accesso_h)}
       ${corpo}
     </div>
-    <footer><a href="/privacy">Privacy</a> &bull; <a href="/cookie">Cookie</a> &bull; <a href="/accessibilita">Accessibilità</a></footer>
+    <footer>${iconeSocialHtml(s._base || s)}<a href="/privacy">Privacy</a> &bull; <a href="/cookie">Cookie</a> &bull; <a href="/accessibilita">Accessibilità</a></footer>
   </main>
   ${scriptCambiaTemaPubblico}
   ${scriptControlliTesto}
@@ -385,6 +389,7 @@ export function cardTemiLoghi(base) {
         <label class="form-label" for="tl_${pre}logo">Indirizzo del logo ${chiaro ? '(usato anche nelle email e nelle stampe)' : '(versione per sfondi scuri)'}</label>
         <input type="url" class="form-input" id="tl_${pre}logo" name="${chiaro ? 'logo_url' : 'logo_negativo_url'}" value="${esc(chiaro ? (b.logo_url || '') : (b.logo_negativo_url || ''))}" placeholder="https://…" data-logo-per="${t}">
         <div class="form-hint">Consigliato: carica il file con il pulsante qui sotto, così il logo è servito dal nostro dominio.${chiaro ? '' : ' Se vuoto si usa il logo del tema chiaro.'}</div>
+        ${/googleusercontent\.com|drive\.google\.com/i.test(chiaro ? (b.logo_url || '') : (b.logo_negativo_url || '')) ? `<div class="form-hint" role="alert" style="color:#f59e0b;font-weight:600;">⚠️ Questo logo è ancora su Google Drive: caricalo con «📤 Carica logo» e poi salva. Da Drive può smettere di vedersi senza preavviso.</div>` : ''}
         ${controlloCaricaLogo(t)}
       </div>
       <div class="tl-anteprima" aria-label="Anteprima del logo nella barra laterale">
