@@ -372,7 +372,7 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}) {
         <div class="form-grid-3">
           <div class="form-group">
             <label class="form-label" for="f62_email_contatto">Email Ufficiale</label>
-            <input id="f62_email_contatto" type="email" name="email_contatto" class="form-input" value="${s.email_contatto || "cervellinaffitto.aps@gmail.com"}" />
+            <input id="f62_email_contatto" type="email" name="email_contatto" class="form-input" value="${s.email_contatto || "cervelliinaffitto.aps@gmail.com"}" />
           </div>
           <div class="form-group">
             <label class="form-label" for="f62_dominio_ufficiale">Dominio del Portale</label>

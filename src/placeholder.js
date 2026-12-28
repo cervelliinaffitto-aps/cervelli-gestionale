@@ -66,7 +66,7 @@ export function renderMacroAreaHub(areaNum, settings = {}, puoVedere = () => tru
         { id: '5-1', titolo: '5.1 Form Builder Dinamico', desc: 'Moduli pubblici personalizzati per iscrizioni ed eventi.' },
         { id: '5-2', titolo: '5.2 Template Email', desc: 'Bozze grafiche per comunicazioni, newsletter e avvisi soci.' },
         { id: '5-3', titolo: '5.3 Builder Tessera & Ricevute', desc: 'Modello della ricevuta delle quote; dal Pacchetto I anche la tessera APS.' },
-        { id: '5-4', titolo: '5.4 Vetrina Pubblica', desc: 'Testi e sezioni del portale pubblico cervellinaffitto-aps.it.' },
+        { id: '5-4', titolo: '5.4 Vetrina Pubblica', desc: 'Testi e sezioni del portale pubblico cervelliinaffitto-aps.it.' },
         { id: '5-5', titolo: '5.5 Statuto & Privacy GDPR', desc: 'Statuto registrato, informative legali e consensi privacy.' }
       ]
     },
