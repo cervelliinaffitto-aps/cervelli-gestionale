@@ -1,6 +1,7 @@
 // src/area1-soci/1-4-registro-minori.js
 // Sezione 1.4 - Registro Minori, Tutori & Consensi (deleghe al ritiro, privacy GDPR art. 8, liberatoria immagini)
 // Modulo isolato: crea da solo la tabella consensi_minori se manca. Non modifica la struttura di soci, tutori e deleghe_ritiro.
+import { pannelloAllegati, SCRIPT_ALLEGATI } from '../shared/allegati.js';
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({
@@ -65,7 +66,9 @@ export async function salvaConsensiDaWizard(env, socioId, formData) {
   }
 }
 
-export async function loadRegistroMinoriView(env, settings = {}, msg = '') {
+// PACCHETTO I1 (28/12/2026): nella scheda del minore, riquadro «Documenti firmati» (deleghe al ritiro, liberatorie foto,
+// uscita autonoma, consensi firmati) con le scansioni riservate su R2 (shared/allegati.js).
+export async function loadRegistroMinoriView(env, settings = {}, msg = '', opzioni = {}) {
   let minori = [];
   let deleghe = [];
   let errore = '';
@@ -106,7 +109,7 @@ export async function loadRegistroMinoriView(env, settings = {}, msg = '') {
   } catch (err) {
     console.warn('Tabella deleghe_ritiro non leggibile:', err);
   }
-  return renderRegistroMinoriView(minori, deleghe, settings, errore || msg);
+  return renderRegistroMinoriView(minori, deleghe, settings, errore || msg, opzioni);
 }
 
 export async function handleMinoriPost(request, env, url) {
@@ -166,7 +169,7 @@ export async function handleMinoriPost(request, env, url) {
   }
 }
 
-export function renderRegistroMinoriView(minori = [], deleghe = [], settings = {}, msg = '') {
+export function renderRegistroMinoriView(minori = [], deleghe = [], settings = {}, msg = '', opzioni = {}) {
   const colore = settings.colore_area_1 || '#1E40AF';
   const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
 
@@ -335,8 +338,10 @@ export function renderRegistroMinoriView(minori = [], deleghe = [], settings = {
         <label class="min-lab">Parentela<input class="min-input" name="grado_parentela" placeholder="Nonna, zio…"></label>
         <button type="submit" class="min-btn">+ Aggiungi</button>
       </form>
+      ${pannelloAllegati('docs-1-4', '1-4', { puoModificare: !!opzioni.puoModificare, puoEliminare: !!opzioni.puoEliminare, titolo: 'Documenti firmati (deleghe, liberatorie, consensi)' })}
     </div>
   </div>
+  ${SCRIPT_ALLEGATI}
 
   <form method="POST" action="/admin/minori/elimina-delega" id="min-form-elimina" style="display:none;">
     <input type="hidden" name="socio_id" id="min-e-socio"><input type="hidden" name="rid" id="min-e-rid">
@@ -396,6 +401,7 @@ export function renderRegistroMinoriView(minori = [], deleghe = [], settings = {
             '<button type="button" class="min-btn min-btn-danger" onclick="minEliminaDelega(' + d.socio_id + ',' + d.rid + ')">Rimuovi</button></div>';
         }).join('') : '<div style="color:#71717a;font-size:0.84rem;">Nessun delegato: il minore può essere ritirato solo dal tutore.</div>';
         document.getElementById('min-modal').classList.add('aperto');
+        if (window.allegatiApri) window.allegatiApri('docs-1-4', id);
       };
       window.minChiudi = function () { document.getElementById('min-modal').classList.remove('aperto'); };
       window.minEliminaDelega = function (socioId, rid) {

@@ -1,4 +1,6 @@
 import { emailEventoSocio, eventoSistemaAttivo } from '../shared/notifiche-email.js';
+// PACCHETTO I1 (28/12/2026): nella scheda del socio, riquadro con il PDF della tessera UILT (documento riservato su R2)
+import { pannelloAllegati, SCRIPT_ALLEGATI } from '../shared/allegati.js';
 import { leggibileSu } from '../shared/aspetto-temi.js';
 import { leggiModelloRicevuta, enteRicevuta, SCRIPT_RICEVUTA } from '../shared/ricevuta.js';
 import { meseInizio, annoSocialeDa, annoSocialeCorrente, etichettaAnno, annoUilt, scadenzaAnno, inizioAnno, sqlAnnoSociale, oggiItalia } from '../shared/anno-sociale.js';
@@ -197,7 +199,7 @@ export async function registraQuotaDaDelibera(env, socioId, formData) {
   }
 }
 
-export async function loadTessereQuoteView(env, settings = {}, url) {
+export async function loadTessereQuoteView(env, settings = {}, url, opzioni = {}) {
   const annoCorrente = annoSocialeCorrente(meseInizio(settings));
   const anno = parseInt(url.searchParams.get('anno') || annoCorrente, 10) || annoCorrente;
   const msg = url.searchParams.get('msg') || '';
@@ -230,7 +232,7 @@ export async function loadTessereQuoteView(env, settings = {}, url) {
   } catch (err) {
     console.error('Lettura promemoria_quote non riuscita:', err);
   }
-  return renderTessereQuoteView(soci, quote, settings, anno, errore || msg, promemoria);
+  return renderTessereQuoteView(soci, quote, settings, anno, errore || msg, promemoria, opzioni);
 }
 
 export async function handleTessereQuotePost(request, env, url, leggiImpostazioni = async () => ({}), operatore = null) {
@@ -346,7 +348,7 @@ export async function handleTessereQuotePost(request, env, url, leggiImpostazion
   }
 }
 
-export function renderTessereQuoteView(soci = [], quote = [], settings = {}, anno = annoSocialeCorrente(meseInizio(settings)), msg = '', promemoria = []) {
+export function renderTessereQuoteView(soci = [], quote = [], settings = {}, anno = annoSocialeCorrente(meseInizio(settings)), msg = '', promemoria = [], opzioni = {}) {
   const mese = meseInizio(settings);
   const etichetta = etichettaAnno(anno, mese);          // «2026/27»
   const uiltAnno = annoUilt(anno, mese);                 // 2027
@@ -601,9 +603,11 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         </div>
         <div style="font-size:0.75rem;color:#71717a;margin-top:0.5rem;">Annulla la tessera se smarrita o emessa per errore: il numero annullato resta scritto nelle note interne e non va riassegnato. Per cancellare del tutto un socio inserito per errore usa <a href="/admin?view=1-2" style="color:${colore};">1.2 Libro Soci</a>.</div>
       </form>
+      ${pannelloAllegati('docs-1-5', '1-5', { puoModificare: !!opzioni.puoModificare, puoEliminare: !!opzioni.puoEliminare, titolo: 'Tessera UILT (PDF della federazione)' })}
     </div>
   </div>
 
+  ${SCRIPT_ALLEGATI}
   <form method="POST" action="/admin/quote/promemoria" id="tq-form-promemoria" style="display:none;">
     <input type="hidden" name="anno" value="${anno}">
     <input type="hidden" name="socio_id" value="">
@@ -712,6 +716,7 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
         document.getElementById('tq-p-nessuno').style.display = (dest.indirizzo || s.telefono) ? 'none' : '';
         document.getElementById('tq-p-indirizzo').textContent = dest.indirizzo ? 'Email a: ' + dest.indirizzo + (dest.tutore ? ' (genitore/tutore)' : '') : '';
         document.getElementById('tq-modal').classList.add('aperto');
+        if (window.allegatiApri) window.allegatiApri('docs-1-5', s.id);
       };
       var PROSSIMO = ${JSON.stringify(prefisso + String(prossimo).padStart(cifre, '0'))};
       // Stesso indirizzo usato dal server: per i minori quello del genitore/tutore, se presente

@@ -172,12 +172,15 @@ const ROTTE = {
   '/admin/respingi-socio': ['1-1', 'm', 'Domanda di ammissione non accolta'],
   '/admin/salva-regole-soci': ['1-1', 'm', 'Regole di tessere e quote salvate'],
   '/admin/modifica-candidato': ['1-1', 'm', 'Dati del candidato modificati'],
+  '/admin/domanda-cartacea': ['1-1', 'm', 'Domanda cartacea registrata'],
   '/admin/annulla-delibera-socio': ['1-2', 'm', 'Delibera annullata o domanda riaperta'],
   '/admin/elimina-socio': ['1-2', 'e', 'Socio eliminato definitivamente'],
   '/admin/salva-brand': ['6-2', 'm', 'Aspetto e brand salvati'],
   '/admin/config/aspetto': ['6-2', 'm', 'Aspetto e brand salvati']
 };
 const PREFISSI = [
+  // Pacchetto I1: documenti riservati (shared/allegati.js), ognuno con il permesso della pagina in cui si trova
+  ['/admin/allegati/1-1/', '1-1'], ['/admin/allegati/1-2/', '1-2'], ['/admin/allegati/1-4/', '1-4'], ['/admin/allegati/1-5/', '1-5'],
   ['/admin/quote/', '1-5'], ['/admin/minori/', '1-4'], ['/admin/volontari/', '1-3'],
   ['/admin/form-builder/', '5-1'], ['/admin/email-template/', '5-2'], ['/admin/ricevuta/', '5-3'], ['/admin/legale/', '6-6'],
   ['/admin/utenti/', '6-1'], ['/admin/registro/', '6-4']
@@ -187,7 +190,8 @@ const PAROLE = {
   pubblica: 'pubblicazione', ripristina: 'ripristino', promemoria: 'invio promemoria', tessera: 'tessera', cessa: 'cessazione',
   csv: 'esportazione CSV', 'consensi.csv': 'esportazione CSV dei consensi', prova: 'invio di prova', svuota: 'svuotamento registro',
   invita: 'invito nuovo utente', sblocca: 'sblocco account', reinvia: 'nuovo invio dell\'invito', modifica: 'modifica', 'ruolo-salva': 'salvataggio ruolo',
-  'ruolo-elimina': 'eliminazione ruolo', 'ruolo-duplica': 'duplicazione ruolo', titolare: 'dati del titolare', nuovo: 'nuovo elemento'
+  'ruolo-elimina': 'eliminazione ruolo', 'ruolo-duplica': 'duplicazione ruolo', titolare: 'dati del titolare', nuovo: 'nuovo elemento',
+  carica: 'caricamento documento riservato', apri: 'apertura documento riservato'
 };
 function azioneDa(resto, metodo) {
   if (/elimina|svuota/.test(resto)) return 'e';
@@ -272,4 +276,4 @@ export function avatarHtml(u, dim = 30, extraStyle = '') {
   if (/^(https:\/\/|\/media\/)/.test(url)) return `<img src="${esc(url)}" alt="" width="${dim}" height="${dim}" style="width:${dim}px;height:${dim}px;border-radius:50%;object-fit:cover;flex-shrink:0;${extraStyle}">`;
   const c = coloreAvatar(u);
   return `<span aria-hidden="true" style="width:${dim}px;height:${dim}px;border-radius:50%;background:${c};color:${testoSu(c)};display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:${Math.round(dim * 0.4)}px;flex-shrink:0;${extraStyle}">${esc(iniziali(u))}</span>`;
-}
+}

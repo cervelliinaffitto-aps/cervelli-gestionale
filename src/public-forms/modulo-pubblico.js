@@ -3,12 +3,15 @@
 // - Grafica condivisa (stessa del wizard di iscrizione, tema chiaro/scuro senza D1)
 // - renderFormSchema: disegna qualsiasi modulo a passi partendo dal suo schema
 // - /modulo/<codice>: moduli liberi pubblicati, risposte salvate in moduli_risposte
+// - PACCHETTO I1 (28/12/2026): limite di invii per connessione (shared/antispam.js), in aggiunta al campo trappola
 import { conDocumenti, linkDocumento, registraConsensi } from '../area6-sistema/6-6-dati-legali.js';
 import { caricaModulo, etichetteCampi, valoreLeggibile } from '../area5-builder/5-1-form-builder.js';
 import { notificaInvio } from '../shared/notifiche-email.js';
 import { applicaTema, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, scriptCambiaTemaPubblico, imgLogo, linkLogoHome, STILE_LOGO_HOME, INDIRIZZO_HOME } from '../shared/aspetto-temi.js';
 import { iconeSocialHtml, STILE_SOCIAL } from '../shared/social.js';
 import { rigaDati } from '../shared/dati-extra.js';
+import { troppiInvii, MESSAGGIO_TROPPI_INVII } from '../shared/antispam.js';
+import { registraErrore } from '../shared/pagina-errore.js';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -462,6 +465,7 @@ export async function handleModuloPubblicoPost(request, env, slug, settings = {}
     const grazie = () => paginaMessaggio(settings, 'Richiesta inviata!', '✓', '#16a34a',
       esc(conNomeAps(imp.messaggioConferma || 'Grazie! La tua richiesta è stata ricevuta da {nome_aps}: ti contatteremo ai recapiti indicati.', settings)).replace(/\n/g, '<br>'), 200, { senzaLink: true, sottotitolo: op.sottotitolo, senzaLogo: op.senzaLogo });
     if ((f.get('sito_web') || '').toString()) return grazie(); // campo trappola compilato solo dai bot
+    if (await troppiInvii(env, request, 'moduli')) return paginaMessaggio(settings, 'Troppi invii ravvicinati', '⏳', '#f59e0b', MESSAGGIO_TROPPI_INVII, 429, { ...opzErr, sottotitolo: op.sottotitolo });
     m.schema = await conDocumenti(env, m.schema, m.slug); // documenti legali in vigore (6.6)
     const { dati, errori } = leggiRisposte(m.schema, f, null);
     if (errori.length) {
@@ -475,7 +479,7 @@ export async function handleModuloPubblicoPost(request, env, slug, settings = {}
     await notificaInvio(env, settings, { titolo: m.titolo, imp, nominativo, emailMittente: campoEmail ? String(dati[campoEmail.chiave]) : '', righe: etichetteCampi(m.schema).map(c => [c.etichetta, valoreLeggibile(c, dati[c.chiave])]), link: new URL(request.url).origin + '/admin?view=5-1&risposte=' + encodeURIComponent(m.slug) });
     return grazie();
   } catch (err) {
-    console.error('Errore modulo pubblico:', err);
-    return paginaMessaggio(settings, 'Si è verificato un problema', '⚠️', '#ef4444', 'Non è stato possibile inviare la richiesta. Riprova tra qualche minuto.', 500, opzErr);
+    const codice = await registraErrore(env, request, err, 'Modulo pubblico ' + slug).catch(() => '');
+    return paginaMessaggio(settings, 'Si è verificato un problema', '⚠️', '#ef4444', 'Non è stato possibile inviare la richiesta. Riprova tra qualche minuto.' + (codice ? `<br><span style="display:block;margin-top:1rem;font-size:.75rem;opacity:.65;">Codice da comunicare alla segreteria: ${esc(codice)}</span>` : ''), 500, opzErr);
   }
 }

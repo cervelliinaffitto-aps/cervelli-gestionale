@@ -120,6 +120,7 @@ export function linkDocumento(c) {
 }
 
 // Registra nel registro consensi la versione di ogni documento accettato/rifiutato. Non blocca mai l'invio.
+// PACCHETTO I1: info.modalita = 'cartaceo' per le domande su carta registrate in 1.1 (predefinito 'online')
 export async function registraConsensi(env, schema, formData, info = {}) {
   try {
     const visibile = (v) => !v || v === 'sempre' || (info.percorso === 'minorenne' ? v === 'minore' : (info.percorso ? v === 'adulto' : true));
@@ -133,8 +134,8 @@ export async function registraConsensi(env, schema, formData, info = {}) {
     if (!righe.length) return;
     await assicuraTabelleLegali(env);
     await env.DB.batch(righe.map(([campo, doc, ver, esito]) => env.DB.prepare(
-      "INSERT INTO consensi_registro (modulo, socio_id, risposta_id, nominativo, email, documento, versione, campo, esito) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).bind(info.modulo || null, info.socioId != null ? String(info.socioId) : null, info.rispostaId || null, (info.nominativo || '').slice(0, 120) || null, (info.email || '').toLowerCase().slice(0, 200) || null, doc, ver, campo, esito)));
+      "INSERT INTO consensi_registro (modulo, socio_id, risposta_id, nominativo, email, documento, versione, campo, esito, modalita) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(info.modulo || null, info.socioId != null ? String(info.socioId) : null, info.rispostaId || null, (info.nominativo || '').slice(0, 120) || null, (info.email || '').toLowerCase().slice(0, 200) || null, doc, ver, campo, esito, info.modalita === 'cartaceo' ? 'cartaceo' : 'online')));
   } catch (err) { console.error('Registro consensi non aggiornato:', err); }
 }
 

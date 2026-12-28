@@ -4,6 +4,10 @@
 // in italiano corrente; poi aggiunge l'esito letto dalla risposta (e il motivo tecnico se qualcosa non va).
 // Minimizzazione (art. 5 GDPR): niente dati sensibili nel registro; per le modifiche anagrafiche
 // si scrivono solo i NOMI dei campi cambiati, non i valori.
+// PACCHETTO I1 (28/12/2026): descrizioni della domanda cartacea e dei documenti riservati (mai il contenuto dei file).
+
+import { TIPI_ALLEGATO } from './allegati.js';
+const ETICHETTE_ALLEGATI = Object.fromEntries(Object.entries(TIPI_ALLEGATO).map(([k, v]) => [k, v.etichetta]));
 
 const taglia = (s, n = 480) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
 const dataIt = (s) => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(s || ''); };
@@ -78,6 +82,23 @@ const DESCRIZIONI = {
   '/admin/modifica-candidato': async (env, g, f) => `Dati modificati di ${await socio(env, g('socio_id'))}: ${await campiCambiati(env, g, f)}`,
   '/admin/annulla-delibera-socio': async (env, g) => `Delibera annullata, domanda riaperta: ${await socio(env, g('socio_id'))}`,
   '/admin/elimina-socio': async (env, g) => `Eliminato definitivamente dal Libro Soci: ${await socio(env, g('socio_id'))}`,
+  // Pacchetto I1: domanda cartacea e documenti riservati (mai il contenuto dei file, solo nome e dimensione)
+  '/admin/domanda-cartacea': async (env, g, f) => {
+    const file = f.get('scansione');
+    const conFile = file && typeof file !== 'string' && file.size;
+    return `Domanda cartacea di ${g('nome')} ${g('cognome')}${g('percorso') === 'minorenne' ? ' (minore, tutore ' + g('nome_tutore') + ' ' + g('cognome_tutore') + ')' : ''}, firmata il ${dataIt(g('data_domanda'))}. Originale firmato acquisito agli atti: ${g('originale_acquisito') ? 'sì' : 'no'}. Scansione: ${conFile ? 'allegata' : 'non allegata'}`;
+  },
+  ...Object.fromEntries(['1-1', '1-2', '1-4', '1-5'].flatMap(p => [
+    [`/admin/allegati/${p}/carica`, async (env, g, f) => {
+      const file = f.get('file');
+      const info = file && typeof file !== 'string' ? ` (${file.name ? String(file.name).slice(0, 60) + ', ' : ''}${Math.max(1, Math.round((file.size || 0) / 1024))} KB)` : '';
+      return `Documento riservato «${ETICHETTE_ALLEGATI[g('tipo')] || g('tipo')}»${g('anno') && g('tipo') === 'tessera_uilt' ? ' ' + g('anno') : ''} caricato per ${await socio(env, g('socio_id'))}${info}`;
+    }],
+    [`/admin/allegati/${p}/elimina`, async (env, g) => {
+      const a = await riga(env, 'SELECT tipo, socio_id FROM allegati_r2 WHERE id = ?', Number(g('id') || 0));
+      return a ? `Documento riservato «${ETICHETTE_ALLEGATI[a.tipo] || a.tipo}» eliminato definitivamente per ${await socio(env, a.socio_id)}` : `Documento riservato n. ${g('id')} eliminato`;
+    }]
+  ])),
   '/admin/salva-regole-soci': async () => 'Regole di tessere e quote aggiornate (importi, categorie, numerazione)',
 
   '/admin/quote/salva': async (env, g) => `Quota ${g('anno')} registrata per ${await socio(env, g('socio_id'))}: ${euro(g('importo')) || 'importo mancante'}${conPrefisso(', ', g('metodo'))}${conPrefisso(', categoria ', g('categoria'))}${g('data_versamento') ? ', versata il ' + dataIt(g('data_versamento')) : ''}${conPrefisso(', ricevuta n. ', g('numero_ricevuta'))}${conPrefisso(', tessera UILT ', g('tessera_uilt'))}`,
@@ -166,7 +187,9 @@ export async function descriviRichiesta(env, request, pathname) {
     if (request.method !== 'POST') return taglia(descriviGet(pathname, new URL(request.url)));
     const tipo = request.headers.get('Content-Type') || '';
     if (!/form-urlencoded|multipart\/form-data/.test(tipo)) return '';
-    if (Number(request.headers.get('Content-Length') || 0) > 200000) return 'Operazione con allegato (dettaglio non letto)';
+    // Le operazioni con documenti (Pacchetto I1) si descrivono sempre: si leggono solo i campi di testo, nome e dimensione del file
+    const conDocumento = pathname === '/admin/domanda-cartacea' || pathname.startsWith('/admin/allegati/');
+    if (!conDocumento && Number(request.headers.get('Content-Length') || 0) > 200000) return 'Operazione con allegato (dettaglio non letto)';
     const f = await request.clone().formData();
     const g = (k) => { const v = f.get(k); return typeof v === 'string' ? v.trim() : ''; };
     const fn = DESCRIZIONI[pathname];
@@ -198,4 +221,4 @@ export function conEsito(dettaglio, risposta, esito) {
     } else if (risposta && risposta.status >= 400) extra = ` → NON RIUSCITA (errore ${risposta.status})`;
   } catch (_) {}
   return taglia((dettaglio || '') + extra, 500);
-}
+}

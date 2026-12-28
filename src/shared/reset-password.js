@@ -5,11 +5,14 @@
  * Lo stesso link serve anche al PRIMO ACCESSO degli utenti invitati da 6.1 (codici di tipo 'invito', validi 48 ore).
  * Email: template «reset-password» modificabile in 5.2, inviato con Resend (RESEND_API_KEY, RESEND_FROM).
  * Password: sale diverso per ogni utente (shared/sicurezza-accessi.js).
+ * PACCHETTO I1 (28/12/2026): limite di richieste per connessione (shared/antispam.js); in caso di invio non riuscito
+ * la pagina pubblica non mostra più il messaggio tecnico (che va nel Registro attività 6.4).
  */
 
 import { paginaSemplice } from './aspetto-temi.js';
 import { assicuraSchemaAccessi, nuovaPassword, registraAttivita } from './sicurezza-accessi.js';
 import { inviaTemplate } from './notifiche-email.js';
+import { troppiInvii } from './antispam.js';
 
 const DURATA_LINK_MINUTI = 30;
 const ATTESA_TRA_RICHIESTE_MINUTI = 2;
@@ -149,6 +152,10 @@ export async function gestisciResetPassword(request, env, url, caricaImpostazion
         return html(formRichiesta('Invio email non ancora configurato: manca il secret <b>RESEND_API_KEY</b> nel Worker Cloudflare.', '', email));
       }
 
+      if (await troppiInvii(env, request, 'password')) {
+        return html(formRichiesta('Troppe richieste ravvicinate da questa connessione. Riprova tra qualche minuto.', '', email));
+      }
+
       const messaggioGenerico = 'Se l\'indirizzo corrisponde a un account attivo, a breve riceverai un\'email con il link di recupero. Controlla anche la cartella spam.';
 
       const user = await env.DB.prepare(
@@ -172,7 +179,8 @@ export async function gestisciResetPassword(request, env, url, caricaImpostazion
             await inviaEmailReset(env, user.email, user.nome, `${url.origin}/admin/reset-password?token=${token}`);
           } catch (e) {
             console.error('Errore invio email reset:', e);
-            return html(formRichiesta('Invio email non riuscito: ' + esc(e.message), '', email));
+            await registraAttivita(env, { operatore: user.email, request, area: 'accesso', azione: 'Invio del link di reimpostazione password non riuscito', dettaglio: String((e && e.message) || e).slice(0, 300), esito: 'errore' });
+            return html(formRichiesta('Invio email non riuscito. Riprova tra qualche minuto; se continua, avvisa il Presidente.', '', email));
           }
         }
       }

@@ -3,24 +3,18 @@
 // Testi, campi e ordine dei passi arrivano dal Form Builder 5.1 (modulo di sistema "iscrizione").
 // Percorso Maggiorenne (domanda firmata dal socio) o Minorenne (domanda firmata da chi esercita la responsabilità genitoriale).
 // I campi aggiunti dal Form Builder vengono salvati nel registro risposte e riportati nelle note interne del socio.
+// PACCHETTO I1 (28/12/2026): limite di invii per connessione (shared/antispam.js), canale «online» sulla domanda,
+// nessun dettaglio tecnico sulla pagina pubblica in caso di errore (solo un codice, dettaglio nel Registro 6.4).
 import { salvaConsensiDaWizard } from '../area1-soci/1-4-registro-minori.js';
 import { caricaSchemaModulo } from '../area5-builder/5-1-form-builder.js';
 import { esc, conNomeAps, paginaMessaggio, renderFormSchema, leggiRisposte, riassuntoRisposte, opzioniPagina, moduloChiuso } from './modulo-pubblico.js';
 import { notificaInvio } from '../shared/notifiche-email.js';
 import { conDocumenti, registraConsensi } from '../area6-sistema/6-6-dati-legali.js';
+import { inserisciAdattivo, assicuraColonneSoci, etaDa } from '../shared/soci-db.js';
+import { troppiInvii, MESSAGGIO_TROPPI_INVII } from '../shared/antispam.js';
+import { registraErrore } from '../shared/pagina-errore.js';
 
 const SOTTOTITOLO = 'Domanda di ammissione a socio';
-
-function etaDa(dataIso) {
-  if (!dataIso) return null;
-  const n = new Date(dataIso);
-  if (isNaN(n)) return null;
-  const oggi = new Date();
-  let e = oggi.getFullYear() - n.getFullYear();
-  const m = oggi.getMonth() - n.getMonth();
-  if (m < 0 || (m === 0 && oggi.getDate() < n.getDate())) e--;
-  return e;
-}
 
 export async function renderWizardIscrizione(env, settings = {}) {
   const schema = await conDocumenti(env, (await caricaSchemaModulo(env, 'iscrizione')).schema, 'iscrizione'); // documenti legali in vigore (6.6)
@@ -31,34 +25,6 @@ export async function renderWizardIscrizione(env, settings = {}) {
   return renderFormSchema(schema, settings, { ...op, action: '/iscrizione', titoloPagina: 'Iscrizione' });
 }
 
-// Inserimento "a prova di schema": scrive solo nelle colonne che esistono davvero nella tabella D1.
-// Le colonne NOT NULL senza valore predefinito che il modulo non compila ricevono un valore vuoto,
-// così un campo tolto dal Form Builder non blocca più l'invio della domanda.
-async function inserisciAdattivo(env, tabella, valori) {
-  const info = await env.DB.prepare(`PRAGMA table_info(${tabella})`).all();
-  const elenco = info.results || [];
-  const colonne = new Set(elenco.map(c => c.name));
-  valori = { ...valori };
-  elenco.forEach(c => {
-    if (c.notnull && !c.pk && c.dflt_value === null && (valori[c.name] === undefined || valori[c.name] === null)) {
-      valori[c.name] = /INT|REAL|NUM/i.test(c.type || '') ? 0 : '';
-    }
-  });
-  const chiavi = Object.keys(valori).filter(k => colonne.has(k) && valori[k] !== undefined);
-  if (!chiavi.length) throw new Error(`Tabella ${tabella} non trovata o senza colonne compatibili`);
-  // Chiave primaria TEXT senza valore (soci.id, tutori.id): D1 la lascerebbe NULL, rompendo i collegamenti.
-  // Si assegna il prossimo numero libero, scritto come testo ('12'), compatibile con consensi_minori.socio_id.
-  const pk = elenco.find(c => c.pk === 1);
-  if (pk && !/INT/i.test(pk.type || '') && (valori[pk.name] === undefined || valori[pk.name] === null || valori[pk.name] === '')) {
-    const m = await env.DB.prepare(`SELECT COALESCE(MAX(CAST(${pk.name} AS INTEGER)), 0) AS a, COALESCE(MAX(rowid), 0) AS b FROM ${tabella}`).first();
-    valori[pk.name] = String(Math.max(Number(m.a) || 0, Number(m.b) || 0) + 1);
-    if (!chiavi.includes(pk.name)) chiavi.push(pk.name);
-  }
-  const r = await env.DB.prepare(`INSERT INTO ${tabella} (${chiavi.join(', ')}) VALUES (${chiavi.map(() => '?').join(', ')})`).bind(...chiavi.map(k => valori[k])).run();
-  r.idNuovo = pk ? valori[pk.name] ?? r.meta.last_row_id : r.meta.last_row_id;
-  return r;
-}
-
 // Elaborazione POST sul database Cloudflare D1
 export async function handleIscrizionePost(request, env, settings = {}) {
   try {
@@ -67,6 +33,10 @@ export async function handleIscrizionePost(request, env, settings = {}) {
     if (g('sito_web')) {
       return paginaMessaggio(settings, 'Domanda inviata con successo!', '✓', '#22c55e', 'La domanda è stata ricevuta.');
     }
+    if (await troppiInvii(env, request, 'moduli')) {
+      return paginaMessaggio(settings, 'Troppi invii ravvicinati', '⏳', '#f59e0b', MESSAGGIO_TROPPI_INVII, 429);
+    }
+    await assicuraColonneSoci(env);
     const minorenne = g('percorso') === 'minorenne';
     const schema = await conDocumenti(env, (await caricaSchemaModulo(env, 'iscrizione')).schema, 'iscrizione'); // documenti legali in vigore (6.6)
     const imp = schema.impostazioni || {};
@@ -132,7 +102,7 @@ export async function handleIscrizionePost(request, env, settings = {}) {
       const tipo = minorenne ? 'minore' : 'ordinario';
       // Residenza nel Libro Soci (colonna residenza_indirizzo): per un minore si usa quella del genitore/tutore
       const noteSocio = [note, minorenne && indirizzo ? `Residenza indicata dal genitore/tutore: ${indirizzo}` : '', testoExtra ? `Risposte aggiuntive: ${testoExtra}` : ''].filter(Boolean).join(' · ');
-      const r = await inserisciAdattivo(env, 'soci', { tipo_socio: tipo, tipologia_socio: tipo, is_minore: minorenne ? 1 : 0, stato_richiesta: 'in_attesa', stato_ammissione: 'in_attesa', nome, cognome, codice_fiscale: cf, data_nascita: dataNascita, luogo_nascita: luogoNascita, email, telefono, tutore_id: tutoreId, note_interne: noteSocio, residenza_indirizzo: indirizzo });
+      const r = await inserisciAdattivo(env, 'soci', { tipo_socio: tipo, tipologia_socio: tipo, is_minore: minorenne ? 1 : 0, stato_richiesta: 'in_attesa', stato_ammissione: 'in_attesa', canale_domanda: 'online', nome, cognome, codice_fiscale: cf, data_nascita: dataNascita, luogo_nascita: luogoNascita, email, telefono, tutore_id: tutoreId, note_interne: noteSocio, residenza_indirizzo: indirizzo });
       socioId = r.idNuovo;
     }
 
@@ -160,9 +130,9 @@ export async function handleIscrizionePost(request, env, settings = {}) {
     const testoFinale = imp.messaggioConferma && !giaPresente ? esc(conNomeAps(imp.messaggioConferma, settings)).replace(/\n/g, '<br>') : testo;
     return paginaMessaggio(settings, 'Domanda inviata con successo!', '✓', '#22c55e', testoFinale, 200, { sottotitolo: op.sottotitolo, senzaLogo: op.senzaLogo });
   } catch (err) {
-    console.error('Errore iscrizione pubblica:', err);
+    const codice = await registraErrore(env, request, err, 'Domanda di ammissione online').catch(() => '');
     return paginaMessaggio(settings, 'Si è verificato un problema', '⚠️', '#ef4444',
       'Non è stato possibile salvare la domanda. Riprova tra qualche minuto o scrivici' + (settings.email_contatto ? ` a <strong>${esc(settings.email_contatto)}</strong>` : '') + '.' +
-      `<br><span style="display:block;margin-top:1rem;font-size:.75rem;opacity:.65;">Codice tecnico per la segreteria: ${esc(String((err && err.message) || err).slice(0, 220))}</span>`, 500);
+      `<br><span style="display:block;margin-top:1rem;font-size:.75rem;opacity:.65;">Codice da comunicare alla segreteria: ${esc(codice || '—')}</span>`, 500);
   }
 }
