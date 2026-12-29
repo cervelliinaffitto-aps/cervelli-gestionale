@@ -159,6 +159,8 @@ export function testaAccessibile(settings, contesto = 'admin') {
       if (!(f >= 90 && f <= 200)) f = 100;
       d.setAttribute('data-testo-base', '${baseTesto}');
       d.style.fontSize = Math.min(250, ${baseTesto} * f / 100) + '%';
+      // Pacchetto I1-bis: A− A A+ ingrandiscono il contenuto, la barra superiore resta della stessa misura
+      d.style.setProperty('--a11y-controzoom', String(100 / f));
       var salvato = localStorage.getItem('gestionale_theme');
       var scrivi = function (t) { document.cookie = '${COOKIE_TEMA}=' + t + '; Path=/; Max-Age=31536000; SameSite=Lax'; };
       ${contesto === 'admin'
@@ -215,6 +217,7 @@ export const scriptControlliTesto = `
       function applica(f) {
         var base = parseInt(d.getAttribute('data-testo-base') || '100', 10);
         d.style.fontSize = Math.min(250, base * f / 100) + '%';
+        d.style.setProperty('--a11y-controzoom', String(100 / f));
         localStorage.setItem('gestionale_testo', String(f));
         document.querySelectorAll('.a11y-testo-val').forEach(function (e) { e.textContent = f + '%'; });
         document.querySelectorAll('.a11y-testo [data-testo="-1"]').forEach(function (b) { b.disabled = f === P[0]; });

@@ -22,7 +22,8 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
   const cartacea = (s) => s.canale_domanda === 'cartaceo';
   const haScansione = (s) => !!(conteggi[String(s.id)] && conteggi[String(s.id)].domanda_firmata);
   const mappaDomande = {};
-  (domande || []).forEach(s => { mappaDomande[String(s.id)] = s; });
+  (domande || []).forEach(s => { mappaDomande[String(s.id)] = { ...s, _scansione: haScansione(s) }; });
+  const puoEliminare = !!opzioni.puoEliminare;
   const dataNA = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : '—'; };
   const primaryColor = settings.colore_primario || '#D98295';
   const suPrimario = settings.su_primario || '#ffffff'; // testo leggibile sopra il colore primario (calcolato in shared/aspetto-temi.js)
@@ -123,6 +124,25 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
     .badge-ordinario { background: rgba(96, 165, 250, 0.15); color: #93c5fd; border: 1px solid rgba(96, 165, 250, 0.3); }
     .badge-minore { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.3); }
     .badge-cartacea { background: rgba(167, 139, 250, 0.15); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.35); text-transform: none; }
+    /* Pacchetto I1-bis: errore della domanda cartacea ben visibile, dentro la finestra */
+    .cart-errore { display: none; gap: 0.75rem; align-items: flex-start; margin: 0 0 1rem; padding: 0.9rem 1rem; border: 2px solid #ef4444; border-radius: 10px; background: rgba(239, 68, 68, 0.12); color: #fecaca; font-size: 0.88rem; line-height: 1.45; }
+    .cart-errore.visibile { display: flex; animation: cartScuoti 0.35s ease 1; }
+    .cart-errore strong { display: block; color: #fca5a5; font-size: 0.95rem; margin-bottom: 0.2rem; }
+    .cart-errore a { display: inline-block; margin-top: 0.5rem; color: #ffffff; background: #b91c1c; padding: 0.35rem 0.75rem; border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 0.8rem; }
+    .campo-errato { border-color: #ef4444 !important; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25) !important; }
+    @keyframes cartScuoti { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+    body.light-theme .admin-content-scroll .cart-errore { background: #fef2f2 !important; color: #7f1d1d !important; border-color: #dc2626 !important; }
+    body.light-theme .admin-content-scroll .cart-errore strong { color: #991b1b !important; }
+    /* Riquadro «Domanda cartacea» in cima al fascicolo */
+    .dossier-cartacea { margin: 0 0 1rem; padding: 0.9rem 1rem; border: 1px solid rgba(167, 139, 250, 0.45); border-left: 4px solid #a78bfa; border-radius: 10px; background: rgba(167, 139, 250, 0.08); font-size: 0.86rem; color: #e4e4e7; }
+    .dossier-cartacea h4 { margin: 0 0 0.45rem; color: #c4b5fd; font-size: 0.95rem; }
+    .dossier-cartacea .manca { margin-top: 0.55rem; padding: 0.5rem 0.7rem; border-radius: 8px; border: 1px solid rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.12); color: #fcd34d; font-size: 0.82rem; }
+    body.light-theme .admin-content-scroll .dossier-cartacea { background: #f5f3ff !important; color: #1e1b4b !important; border-color: #c4b5fd !important; border-left-color: #7c3aed !important; }
+    body.light-theme .admin-content-scroll .dossier-cartacea h4 { color: #5b21b6 !important; }
+    body.light-theme .admin-content-scroll .dossier-cartacea .manca { background: #fffbeb !important; color: #92400e !important; border-color: #f59e0b !important; }
+    .btn-elimina-domanda { background: rgba(239, 68, 68, 0.12) !important; border: 1px solid #ef4444 !important; color: #fca5a5 !important; }
+    .btn-elimina-domanda:hover { background: rgba(239, 68, 68, 0.25) !important; color: #ffffff !important; }
+    body.light-theme .admin-content-scroll .btn-elimina-domanda { background: #fef2f2 !important; color: #b91c1c !important; border-color: #dc2626 !important; }
     .cart-sez { margin: 1rem 0 0.6rem; color: #ffffff; font-size: 0.92rem; border-bottom: 1px solid #272a37; padding-bottom: 0.35rem; }
     .cart-consenso { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.55rem 0.7rem; border: 1px solid #272a37; border-radius: 8px; margin-bottom: 0.45rem; background: #111218; font-size: 0.84rem; color: #e4e4e7; }
     .cart-consenso small { display: block; color: #a1a1aa; font-size: 0.74rem; margin-top: 0.15rem; }
@@ -220,6 +240,13 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
       <div class="toast-banner" role="alert" style="border-color:#ef4444;background:rgba(239,68,68,0.1);color:#fecaca;">
         <span>⚠️ ${esc(opzioni.errore)}</span>
         <button onclick="this.parentElement.remove()" style="background:none; border:none; color:#fca5a5; font-weight:bold; cursor:pointer;" aria-label="Chiudi avviso">✕</button>
+      </div>
+    ` : ''}
+
+    ${msg === 'domanda_eliminata' ? `
+      <div class="toast-banner" role="status">
+        <span>🗑️ <strong>Domanda eliminata definitivamente</strong>, con i suoi documenti e i consensi registrati. L'operazione è nel Registro attività (6.4).</span>
+        <button onclick="this.parentElement.remove()" style="background:none; border:none; color:#10b981; font-weight:bold; cursor:pointer;" aria-label="Chiudi avviso">✕</button>
       </div>
     ` : ''}
 
@@ -569,6 +596,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
         <button class="modal-close" onclick="chiudiCartaceaModal()" aria-label="Chiudi">&times;</button>
       </div>
       <form class="modal-body" method="POST" action="/admin/domanda-cartacea" enctype="multipart/form-data" onsubmit="return controllaCartacea(this)">
+        <div class="cart-errore" id="cartErroreBox" role="alert" tabindex="-1"><span aria-hidden="true" style="font-size: 1.4rem; line-height: 1;">⛔</span><div><strong>Domanda NON registrata</strong><span id="cartErroreTesto"></span><div id="cartErroreLink"></div></div></div>
         <div class="normativa-box">Copia qui i dati del modulo firmato su carta. La domanda entra tra quelle <strong>in attesa di delibera</strong>, come una domanda online. L'originale firmato resta agli atti dell'associazione; la scansione è un documento riservato.</div>
 
         <fieldset style="border: none; padding: 0; margin: 0 0 0.5rem;">
@@ -640,8 +668,15 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
         <button class="modal-close" onclick="chiudiDossier()">&times;</button>
       </div>
       <div class="modal-body">
+        <div id="dossierCartacea"></div>
         <div id="dossierContenuto"><!-- Generato via JS --></div>
         ${pannelloAllegati('docs-1-1', '1-1', { puoModificare, puoEliminare: !!opzioni.puoEliminare, titolo: 'Domanda firmata (scansione)' })}
+        ${puoEliminare ? `<form id="formEliminaDomanda" method="POST" action="/admin/elimina-domanda" style="margin: 1.25rem 0 0; padding-top: 1rem; border-top: 1px solid #272a37; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;"
+          onsubmit="return confirm('Eliminare DEFINITIVAMENTE questa domanda?\\n\\nSi cancellano anche la scansione, i documenti e i consensi registrati. Non si può annullare.\\n\\nUsalo per prove, doppioni o domande ritirate.');">
+          <span style="font-size: 0.78rem; color: #a1a1aa; max-width: 460px;">Solo per domande di prova, doppioni o ritirate dal candidato. Le domande non accolte non si eliminano: la delibera va conservata.</span>
+          <input type="hidden" name="socio_id" id="eliminaDomandaId" value="">
+          <button type="submit" class="btn-action btn-modifica-mini btn-elimina-domanda">🗑️ Elimina domanda</button>
+        </form>` : ''}
       </div>
     </div>
   </div>
@@ -951,6 +986,27 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
       html += '</div>';
 
       document.getElementById('dossierContenuto').innerHTML = html;
+      // Pacchetto I1-bis: per la domanda cartacea, riepilogo e scansione IN CIMA al fascicolo; per quella online, in fondo
+      var cartacea = socio.canale_domanda === 'cartaceo';
+      var boxC = document.getElementById('dossierCartacea');
+      var pann = document.getElementById('docs-1-1');
+      var corpo = document.getElementById('dossierContenuto');
+      if (cartacea) {
+        var dd = String(socio.data_domanda || '').slice(0, 10).split('-');
+        boxC.innerHTML = '<div class="dossier-cartacea"><h4>📝 Domanda cartacea</h4>' +
+          '<div>Data scritta sul modulo: <strong>' + (dd.length === 3 ? e(dd[2] + '/' + dd[1] + '/' + dd[0]) : '—') + '</strong></div>' +
+          '<div>Originale firmato: <strong>' + (Number(socio.originale_acquisito) ? '✓ acquisito agli atti' : 'non indicato') + '</strong></div>' +
+          (socio._scansione ? '<div>Scansione: <strong>✓ caricata</strong> (la trovi qui sotto, premi «Apri»)</div>'
+            : '<div class="manca">⚠️ <strong>Scansione mancante.</strong> Caricala qui sotto: scegli il file e premi «Carica».</div>') +
+          '</div>';
+        corpo.parentNode.insertBefore(pann, corpo);
+      } else {
+        boxC.innerHTML = '';
+        corpo.parentNode.insertBefore(pann, corpo.nextSibling);
+      }
+      var inpElim = document.getElementById('eliminaDomandaId'); if (inpElim) inpElim.value = socio.id;
+      var formElim = document.getElementById('formEliminaDomanda');
+      if (formElim) formElim.style.display = (!socio.stato_richiesta || socio.stato_richiesta === 'in_attesa') ? 'flex' : 'none';
       document.getElementById('modalDossier').classList.add('active');
       if (window.allegatiApri) window.allegatiApri('docs-1-1', socio.id);
     }
@@ -984,8 +1040,37 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
       if (manca.length) { err.textContent = 'Indica tutti i consensi obbligatori come risultano sul modulo firmato. Se sul modulo mancano, la domanda non è completa.'; manca[0].focus(); return false; }
       var f = document.getElementById('cart_file').files[0];
       if (f && f.size > 10 * 1024 * 1024) { err.textContent = 'La scansione supera i 10 MB: riducila (300 dpi bastano) e riprova.'; return false; }
-      form.querySelector('button[type="submit"]').disabled = true;
-      return true;
+      if (!window.fetch || !window.FormData) { form.querySelector('button[type="submit"]').disabled = true; return true; }
+      // Pacchetto I1-bis: invio senza chiudere la finestra; se qualcosa non va i dati restano e l'errore è in evidenza
+      var btn = form.querySelector('button[type="submit"]'), testoBtn = btn.innerHTML;
+      btn.disabled = true; btn.innerHTML = '⏳ Registrazione…';
+      cartMostraErrore('');
+      fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+        .then(function (r) { return r.text().then(function (t) { try { return JSON.parse(t); } catch (_) { return { ok: false, errore: r.status === 403 ? 'Il tuo ruolo non permette di registrare domande.' : 'Risposta inattesa dal gestionale. Riprova.' }; } }); })
+        .then(function (d) {
+          if (d.ok && d.vai) { location.href = d.vai; return; }
+          btn.disabled = false; btn.innerHTML = testoBtn;
+          cartMostraErrore(d.errore || 'Operazione non riuscita.', d);
+        })
+        .catch(function () { btn.disabled = false; btn.innerHTML = testoBtn; cartMostraErrore('Connessione non riuscita: la domanda non è stata registrata. Controlla la rete e riprova.'); });
+      return false;
+    }
+    function cartMostraErrore(testo, d) {
+      var box = document.getElementById('cartErroreBox'); if (!box) return;
+      document.querySelectorAll('#modalCartacea .campo-errato').forEach(function (el) { el.classList.remove('campo-errato'); });
+      if (!testo) { box.classList.remove('visibile'); return; }
+      document.getElementById('cartErroreTesto').textContent = testo;
+      var link = document.getElementById('cartErroreLink'); link.innerHTML = '';
+      if (d && d.scheda) {
+        var a = document.createElement('a');
+        a.href = '/admin?view=' + (d.pagina === '1-2' ? '1-2' : '1-1');
+        a.textContent = d.pagina === '1-2' ? 'Vai al Libro Soci (1.2) →' : 'Vai alle domande (1.1) →';
+        link.appendChild(a);
+      }
+      if (d && d.campo) { var c = document.getElementById(d.campo); if (c) c.classList.add('campo-errato'); }
+      box.classList.remove('visibile'); void box.offsetWidth; box.classList.add('visibile');
+      var corpo = box.closest('.modal-body'); if (corpo) corpo.scrollTop = 0;
+      box.focus();
     }
 
     function mostraNonAccoglimento() {

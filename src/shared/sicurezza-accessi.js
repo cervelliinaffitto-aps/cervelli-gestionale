@@ -1,4 +1,5 @@
 // src/shared/sicurezza-accessi.js
+// PACCHETTO I1-bis (28/12/2026): titolo del Registro secondo l'esito; nuove rotte elimina-domanda (1.1) e modifica-socio (1.2).
 // SICUREZZA E ACCESSI (Sezioni 6.1 e 6.4, Bibbia v2.2 §1.4, pagine 5.1 e 5.5 della numerazione storica)
 // - Password: PBKDF2-SHA256 con un sale diverso per ogni utente. Le password salvate con il vecchio sale fisso
 //   vengono convertite in automatico al primo accesso riuscito (nessuno deve cambiare password).
@@ -172,11 +173,14 @@ const ROTTE = {
   '/admin/respingi-socio': ['1-1', 'm', 'Domanda di ammissione non accolta'],
   '/admin/salva-regole-soci': ['1-1', 'm', 'Regole di tessere e quote salvate'],
   '/admin/modifica-candidato': ['1-1', 'm', 'Dati del candidato modificati'],
-  '/admin/domanda-cartacea': ['1-1', 'm', 'Domanda cartacea registrata'],
+  '/admin/domanda-cartacea': ['1-1', 'm', 'Domanda cartacea registrata', 'Domanda cartacea NON registrata'],
+  '/admin/elimina-domanda': ['1-1', 'e', 'Domanda di ammissione eliminata', 'Domanda di ammissione NON eliminata'],
+  '/admin/modifica-socio': ['1-2', 'm', 'Dati del socio modificati', 'Dati del socio NON modificati'],
   '/admin/annulla-delibera-socio': ['1-2', 'm', 'Delibera annullata o domanda riaperta'],
   '/admin/elimina-socio': ['1-2', 'e', 'Socio eliminato definitivamente'],
   '/admin/salva-brand': ['6-2', 'm', 'Aspetto e brand salvati'],
-  '/admin/config/aspetto': ['6-2', 'm', 'Aspetto e brand salvati']
+  '/admin/config/aspetto': ['6-2', 'm', 'Aspetto e brand salvati'],
+  '/admin/config/antispam': ['6-2', 'm', 'Protezione moduli pubblici modificata', 'Protezione moduli pubblici NON modificata']
 };
 const PREFISSI = [
   // Pacchetto I1: documenti riservati (shared/allegati.js), ognuno con il permesso della pagina in cui si trova
@@ -201,13 +205,15 @@ function azioneDa(resto, metodo) {
 }
 // null = rotta non soggetta a permessi di pagina
 export function regolaRotta(pathname, metodo, settings = {}) {
-  if (ROTTE[pathname]) { const [pagina, azione, descrizione] = ROTTE[pathname]; return { pagina, azione, descrizione }; }
+  // Pacchetto I1-bis: il titolo nel Registro segue l'esito («… NON registrata» se l'operazione non riesce)
+  if (ROTTE[pathname]) { const [pagina, azione, descrizione, descrizioneErrore] = ROTTE[pathname]; return { pagina, azione, descrizione, descrizioneErrore: descrizioneErrore || `${descrizione} · NON RIUSCITA` }; }
   for (const [pre, pagina] of PREFISSI) {
     if (!pathname.startsWith(pre)) continue;
     const resto = pathname.slice(pre.length).replace(/\/+$/, '');
     const azione = azioneDa(resto, metodo);
     const ultima = resto.split('/').filter(Boolean).pop() || '';
-    return { pagina, azione, descrizione: `${etichettaPagina(pagina, settings)} · ${PAROLE[ultima] || ultima.replace(/-/g, ' ') || 'operazione'}` };
+    const descrizione = `${etichettaPagina(pagina, settings)} · ${PAROLE[ultima] || ultima.replace(/-/g, ' ') || 'operazione'}`;
+    return { pagina, azione, descrizione, descrizioneErrore: `${descrizione} · NON RIUSCITA` };
   }
   return null;
 }

@@ -42,6 +42,7 @@ import { renderAdminShell, paginaNegata } from './shared/shell-admin.js';
 import { getAdminUserFromSession, gestisciAccesso } from './shared/accesso-admin.js';
 import { gestisciAllegati } from './shared/allegati.js';
 import { rispostaErrore } from './shared/pagina-errore.js';
+import { pannelloAntispam, statoAntispam, salvaAntispam } from './shared/antispam.js';
 
 
 // Rotte /admin senza permessi di pagina (le altre passano tutte dal controllo centrale qui sotto)
@@ -104,7 +105,8 @@ async function gestisciAdmin(request, env, ctx, url) {
       const risposta = await gestisci(request, env, ctx, url);
       if (!regola || daRegistrare(regola)) {
         const esito = esitoRisposta(risposta);
-        ctx.waitUntil(registraAttivita(env, { ...voce, dettaglio: conEsito(dettaglio, risposta, esito), esito }));
+        const azione = esito === 'errore' && regola && regola.descrizioneErrore ? regola.descrizioneErrore : voce.azione;
+        ctx.waitUntil(registraAttivita(env, { ...voce, azione, dettaglio: conEsito(dettaglio, risposta, esito), esito }));
       }
       return risposta;
     }
@@ -177,6 +179,13 @@ async function gestisci(request, env, ctx, url) {
         if (!u) return Response.redirect(`${url.origin}/admin/login`, 302);
         const allegatiResponse = await gestisciAllegati(request, env, ctx, url, u);
         if (allegatiResponse) return allegatiResponse;
+      }
+
+      // Pacchetto I1-bis: limiti antispam e Modalità evento (riquadro in 6.2)
+      if (url.pathname === '/admin/config/antispam' && request.method === 'POST') {
+        const user = await getAdminUserFromSession(request, env);
+        if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
+        return salvaAntispam(request, env, url);
       }
 
       // Gestione Salvataggio Aspetto & Brand POST (da pagina 5.2)
@@ -392,9 +401,18 @@ async function gestisci(request, env, ctx, url) {
             const tuttiConsensi = rc.results || [];
             listaSoci.forEach(s => { s._consensi = tuttiConsensi.find(c => String(c.socio_id) === String(s.id)) || null; });
           } catch (_) { /* tabella consensi_minori non ancora creata */ }
-          contentHtml = renderLibroSociView(listaSoci, settings, messaggioLibro);
+          // Pacchetto I1-bis: grado di parentela del tutore letto a parte (la colonna può mancare nei database più vecchi)
+          try {
+            const rt = await env.DB.prepare('SELECT id, grado_parentela FROM tutori').all();
+            const par = new Map((rt.results || []).map(t => [String(t.id), t.grado_parentela]));
+            listaSoci.forEach(s => { if (s.tutore_id && par.has(String(s.tutore_id))) s.tutore_grado_parentela = par.get(String(s.tutore_id)); });
+          } catch (_) { /* colonna grado_parentela assente: si mostra «Genitore / Tutore» */ }
+          contentHtml = renderLibroSociView(listaSoci, settings, messaggioLibro, {
+            puoModificare: puo(user, '1-2', 'm'), puoEliminare: puo(user, '1-2', 'e'),
+            errore: url.searchParams.get('errore') || '', apri: url.searchParams.get('apri') || ''
+          });
           } else if (view === 'volontari' || view === '1-3') {
-          contentHtml = await loadRegistroVolontariView(env, settings, url.searchParams.get('msg') || '');
+          contentHtml = await loadRegistroVolontariView(env, settings, url.searchParams.get('msg') || '', { puoModificare: puo(user, '1-3', 'm'), puoEliminare: puo(user, '1-3', 'e') });
           } else if (view === 'tutori' || view === '1-4') {
           contentHtml = await loadRegistroMinoriView(env, settings, url.searchParams.get('msg') || '', { puoModificare: puo(user, '1-4', 'm'), puoEliminare: puo(user, '1-4', 'e') });
           } else if (view === 'form-builder' || view === '5-1') {
@@ -407,13 +425,19 @@ async function gestisci(request, env, ctx, url) {
           contentHtml = await loadTessereQuoteView(env, settings, url, { puoModificare: puo(user, '1-5', 'm'), puoEliminare: puo(user, '1-5', 'e') });
           } else if (view === 'aspetto' || view === '6-2') {
           const messaggi = {};
-          if (url.searchParams.get('success')) {
-            messaggi.successo = "Impostazioni grafiche e brand salvate con successo su Cloudflare D1!";
+          const ok = url.searchParams.get('success');
+          if (ok) {
+            messaggi.successo = ({
+              antispam: 'Limite dei moduli pubblici salvato.',
+              evento: 'Modalità evento attivata: alla scadenza il limite torna da solo al valore normale.',
+              fine_evento: 'Modalità evento terminata: è di nuovo in vigore il limite normale.'
+            })[ok] || "Impostazioni grafiche e brand salvate con successo su Cloudflare D1!";
           }
           if (url.searchParams.get('error')) {
             messaggi.errore = url.searchParams.get('error');
           }
-          contentHtml = renderAspettoBrandView(settings._base || settings, messaggi);
+          contentHtml = renderAspettoBrandView(settings._base || settings, messaggi)
+            + pannelloAntispam(await statoAntispam(env), { puoModificare: puo(user, '6-2', 'm'), colore: settings.colore_area_6 || settings.colore_primario || '#8b5cf6' });
         } else if (view === 'utenti' || view === '6-1') {
           contentHtml = await loadUtentiPermessiView(env, settings, url, user);
         } else if (view === 'log-sistema' || view === '6-4') {

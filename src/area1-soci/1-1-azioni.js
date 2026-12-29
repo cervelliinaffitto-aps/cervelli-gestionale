@@ -290,6 +290,8 @@ export async function gestisciAzioniSoci(request, env, ctx, url) {
         await env.DB.prepare("DELETE FROM soci WHERE id = ?").bind(socioId).run();
         // Pacchetto I1: con il socio si cancellano anche i suoi documenti riservati (file su R2 e righe in D1)
         await eliminaAllegatiSocio(env, socioId);
+        // Pacchetto I1-bis: e i consensi registrati (dati personali che non servono più)
+        await eliminaConsensiSocio(env, socioId);
 
         return Response.redirect(`${url.origin}/admin?view=1-2&msg=eliminato_ok`, 302);
       } catch (err) {
@@ -298,13 +300,84 @@ export async function gestisciAzioniSoci(request, env, ctx, url) {
       }
     }
 
+    // Pacchetto I1-bis: eliminazione di una domanda IN ATTESA (prove, doppioni, domanda ritirata) — permesso «Eliminare» di 1.1.
+    // Le domande non accolte NON si eliminano da qui: la delibera motivata va conservata (art. 23 D.Lgs 117/2017).
+    if (url.pathname === '/admin/elimina-domanda' && request.method === 'POST') {
+      const f = await request.formData();
+      const socioId = (f.get('socio_id') || '').toString().trim();
+      if (!socioId) return Response.redirect(`${url.origin}/admin?view=1-1&error=` + encodeURIComponent('Domanda non indicata.'), 302);
+      try {
+        const s = await env.DB.prepare('SELECT id, stato_richiesta FROM soci WHERE id = ?').bind(socioId).first();
+        if (!s) return Response.redirect(`${url.origin}/admin?view=1-1&error=` + encodeURIComponent('Domanda non trovata: forse è già stata eliminata.'), 302);
+        const st = String(s.stato_richiesta || '').toLowerCase();
+        if (st && st !== 'in_attesa') return Response.redirect(`${url.origin}/admin?view=1-1&error=` + encodeURIComponent('Si possono eliminare solo le domande in attesa di delibera.'), 302);
+        try { await env.DB.prepare("DELETE FROM deleghe_ritiro WHERE socio_id = ?").bind(socioId).run(); } catch (_) {}
+        await env.DB.prepare("DELETE FROM soci WHERE id = ?").bind(socioId).run();
+        await eliminaAllegatiSocio(env, socioId);
+        await eliminaConsensiSocio(env, socioId);
+        return Response.redirect(`${url.origin}/admin?view=1-1&msg=domanda_eliminata`, 302);
+      } catch (err) {
+        console.error('Errore eliminazione domanda:', err);
+        return Response.redirect(`${url.origin}/admin?view=1-1&error=` + encodeURIComponent('Domanda non eliminata per un problema tecnico. Riprova.'), 302);
+      }
+    }
+
+    // Pacchetto I1-bis: modifica dell'anagrafica dal Libro Soci (1.2) — permesso «Modificare» di 1.2.
+    // Numero di tessera, data di delibera e verbale NON si toccano da qui: sono la prova dell'iscrizione nel Libro Soci.
+    if (url.pathname === '/admin/modifica-socio' && request.method === 'POST') {
+      const torna = (q) => Response.redirect(`${url.origin}/admin?view=1-2&${q}`, 302);
+      try {
+        const f = await request.formData();
+        const g = (k) => (f.get(k) || '').toString().trim();
+        const socioId = g('socio_id');
+        if (!socioId) return torna('msg=errore_azione');
+        const s = await env.DB.prepare('SELECT * FROM soci WHERE id = ?').bind(socioId).first();
+        if (!s) return torna('msg=non_trovato');
+        const cf = g('codice_fiscale').toUpperCase();
+        if (!g('nome') || !g('cognome')) return torna('errore=' + encodeURIComponent('Nome e cognome sono obbligatori.'));
+        if (cf && !/^[A-Z0-9]{16}$/.test(cf)) return torna('errore=' + encodeURIComponent('Il codice fiscale deve avere 16 caratteri (lettere e numeri).'));
+        if (g('email') && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(g('email'))) return torna('errore=' + encodeURIComponent('Indirizzo email non valido.'));
+        if (cf && cf !== String(s.codice_fiscale || '').toUpperCase()) {
+          const altro = await env.DB.prepare('SELECT id FROM soci WHERE codice_fiscale = ? AND id <> ?').bind(cf, socioId).first();
+          if (altro) return torna('errore=' + encodeURIComponent(`Codice fiscale già usato dalla scheda n. ${altro.id}: modifica non salvata.`));
+        }
+        await env.DB.prepare(`UPDATE soci SET nome = ?, cognome = ?, codice_fiscale = ?, data_nascita = ?, luogo_nascita = ?, residenza_indirizzo = ?,
+            email = ?, telefono = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+          .bind(g('nome'), g('cognome'), cf, g('data_nascita'), g('luogo_nascita'), g('residenza_indirizzo'), g('email').toLowerCase(), g('telefono'), socioId).run();
+        if (s.tutore_id && f.has('tutore_nome')) {
+          const cfT = g('tutore_codice_fiscale').toUpperCase();
+          if (cfT && !/^[A-Z0-9]{16}$/.test(cfT)) return torna('errore=' + encodeURIComponent('Dati del socio salvati, ma il codice fiscale del tutore deve avere 16 caratteri: tutore non aggiornato.'));
+          await env.DB.prepare('UPDATE tutori SET nome = ?, cognome = ?, codice_fiscale = ?, telefono = ?, email = ?, grado_parentela = ? WHERE id = ?')
+            .bind(g('tutore_nome'), g('tutore_cognome'), cfT, g('tutore_telefono'), g('tutore_email').toLowerCase(), g('tutore_grado_parentela'), s.tutore_id).run();
+        }
+        return torna('msg=modifica_ok&apri=' + encodeURIComponent(socioId));
+      } catch (err) {
+        console.error('Errore modifica socio (1.2):', err);
+        return torna('msg=errore_azione');
+      }
+    }
+
     return null;
+}
+
+// Consensi di una persona eliminata (registro 1.4 e registro consensi 6.6): non servono più e sono dati personali
+async function eliminaConsensiSocio(env, socioId) {
+  try { await env.DB.prepare('DELETE FROM consensi_minori WHERE socio_id = ?').bind(String(socioId)).run(); } catch (_) {}
+  try { await env.DB.prepare('DELETE FROM consensi_registro WHERE socio_id = ?').bind(String(socioId)).run(); } catch (_) {}
 }
 
 /* ------------------------------ DOMANDA CARTACEA ------------------------------ */
 async function domandaCartacea(request, env, url) {
-  const torna = (q) => Response.redirect(`${url.origin}/admin?view=1-1&${q}`, 302);
-  const errore = (t) => torna('error=' + encodeURIComponent(t));
+  // Pacchetto I1-bis: il modulo si invia senza ricaricare la pagina (Accept: application/json).
+  // In caso di errore la finestra resta aperta con i dati scritti e il motivo in evidenza;
+  // senza JavaScript resta il vecchio comportamento (ritorno a 1.1 con il messaggio).
+  const vuoleJson = (request.headers.get('Accept') || '').includes('application/json');
+  const torna = (q) => vuoleJson
+    ? new Response(JSON.stringify({ ok: true, vai: `/admin?view=1-1&${q}` }), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } })
+    : Response.redirect(`${url.origin}/admin?view=1-1&${q}`, 302);
+  const errore = (t, extra = {}) => vuoleJson
+    ? new Response(JSON.stringify({ ok: false, errore: t, ...extra }), { status: 400, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Motivo': encodeURIComponent(t.slice(0, 300)) } })
+    : Response.redirect(`${url.origin}/admin?view=1-1&error=${encodeURIComponent(t)}`, 302);
   const user = await getAdminUserFromSession(request, env);
   if (!user) return Response.redirect(`${url.origin}/admin/login`, 302);
   try {
@@ -347,8 +420,15 @@ async function domandaCartacea(request, env, url) {
     }
     if (errori.length) return errore('Domanda cartacea non registrata. Controlla: ' + errori.join('; ') + '.');
 
-    const doppio = await env.DB.prepare('SELECT id, stato_richiesta FROM soci WHERE codice_fiscale = ?').bind(cf).first();
-    if (doppio) return errore(`Domanda cartacea non registrata: esiste già una domanda o un socio con lo stesso codice fiscale (scheda n. ${doppio.id}). Controlla in 1.1 o in 1.2.`);
+    const doppio = await env.DB.prepare('SELECT id, nome, cognome, stato_richiesta FROM soci WHERE codice_fiscale = ?').bind(cf).first();
+    if (doppio) {
+      const st = String(doppio.stato_richiesta || '').toLowerCase();
+      const dove = st === 'approvato' || st === 'attivo' ? { pagina: '1-2', testo: 'nel Libro Soci (1.2)' }
+        : st === 'respinto' ? { pagina: '1-1', testo: 'tra le domande non accolte (1.1)' }
+        : { pagina: '1-1', testo: 'tra le domande in attesa (1.1)' };
+      return errore(`Domanda cartacea non registrata: il codice fiscale ${cf} è già presente ${dove.testo}, scheda n. ${doppio.id} (${`${doppio.cognome || ''} ${doppio.nome || ''}`.trim()}).`,
+        { scheda: String(doppio.id), pagina: dove.pagina, campo: 'cart_cf' });
+    }
 
     // 1. Tutore (solo minorenni): si riusa se già registrato con lo stesso codice fiscale
     let tutoreId = null;
@@ -390,6 +470,6 @@ async function domandaCartacea(request, env, url) {
     return torna('msg=' + (avviso ? 'cartacea_senza_scansione' : (conScansione ? 'cartacea_ok' : 'cartacea_ok_senza_file')));
   } catch (err) {
     console.error('Errore domanda cartacea:', err);
-    return errore('Domanda cartacea non registrata per un problema tecnico: ' + String((err && err.message) || err).slice(0, 160));
+    return errore('Domanda cartacea non registrata per un problema tecnico. Riprova; se succede ancora, guarda il Registro attività (6.4).');
   }
 }

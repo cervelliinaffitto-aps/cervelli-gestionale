@@ -38,7 +38,12 @@ function dataAmmissione(socio) {
   return parti.length === 3 ? `${parti[2]}/${parti[1]}/${parti[0]}` : data;
 }
 
-export function renderLibroSociView(soci = [], settings = {}, msg = '') {
+export function renderLibroSociView(soci = [], settings = {}, msg = '', opzioni = {}) {
+  // Pacchetto I1-bis: permessi della pagina (6.1) e messaggi d'errore della modifica
+  const puoModificare = opzioni.puoModificare !== false;
+  const puoEliminare = opzioni.puoEliminare !== false;
+  const erroreMod = opzioni.errore || '';
+  const apriId = opzioni.apri || '';
   const primaryColor = settings.colore_primario || '#D98295';
   const suPrimario = settings.su_primario || '#ffffff'; // testo leggibile sopra il colore primario (calcolato in shared/aspetto-temi.js)
   const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
@@ -68,7 +73,15 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
     .libro-btn-warning { background:rgba(245,158,11,0.15); border-color:#f59e0b; color:#fcd34d; }
     .libro-btn-warning:hover { background:rgba(245,158,11,0.3); border-color:#fbbf24; color:#fff; }
     .libro-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:.8rem; margin-bottom:1.2rem; }
-    .libro-stat { background:#181920; border:1px solid #272a37; border-radius:10px; padding:1rem 1.1rem; }
+    .libro-stat { background:#181920; border:1px solid #272a37; border-left:4px solid var(--c-stat, #272a37); border-radius:10px; padding:1rem 1.1rem; }
+    /* Pacchetto I1-bis: contatori con i colori della legenda (gli stessi dei bollini di 1.1 e 1.2) */
+    .libro-stat.st-totale { --c-stat:#34d399; } .libro-stat.st-ordinario { --c-stat:#93c5fd; }
+    .libro-stat.st-minore { --c-stat:#fcd34d; } .libro-stat.st-sostenitore { --c-stat:#f472b6; }
+    .libro-stat .libro-stat-value { color:var(--c-stat, #fff) !important; }
+    body.light-theme .libro-stat.st-totale { --c-stat:#047857; } body.light-theme .libro-stat.st-ordinario { --c-stat:#1d4ed8; }
+    body.light-theme .libro-stat.st-minore { --c-stat:#92400e; } body.light-theme .libro-stat.st-sostenitore { --c-stat:#be185d; }
+    body.light-theme .admin-content-scroll .libro-stat { border-left:4px solid var(--c-stat) !important; }
+    body.light-theme .admin-content-scroll .libro-stat .libro-stat-value { color:var(--c-stat) !important; }
     .libro-stat-label { color:#a1a1aa; font-size:.76rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
     .libro-stat-value { color:#fff; font-size:1.7rem; font-weight:800; margin-top:.3rem; }
     .libro-toolbar { background:#181920; border:1px solid #272a37; border-radius:10px; padding:.85rem; display:flex; gap:.7rem; flex-wrap:wrap; align-items:center; margin-bottom:.9rem; }
@@ -86,9 +99,20 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
     .libro-table tr:hover td { background:#20232e; }
     .libro-name { color:#fff; font-weight:700; }
     .libro-muted { color:#a1a1aa; font-size:.78rem; margin-top:.2rem; }
-    .libro-badge { display:inline-flex; border-radius:999px; padding:.22rem .55rem; font-size:.72rem; font-weight:700; color:#c4b5fd; background:rgba(139,92,246,.13); border:1px solid rgba(139,92,246,.25); }
-    .libro-badge-minore { color:#93c5fd; background:rgba(59,130,246,.13); border-color:rgba(59,130,246,.25); }
-    .libro-badge-sostenitore { color:#fcd34d; background:rgba(245,158,11,.13); border-color:rgba(245,158,11,.25); }
+    .libro-badge { display:inline-flex; border-radius:999px; padding:.22rem .55rem; font-size:.72rem; font-weight:700; color:#93c5fd; background:rgba(96,165,250,.15); border:1px solid rgba(96,165,250,.3); }
+    .libro-badge-minore { color:#fcd34d; background:rgba(245,158,11,.15); border-color:rgba(245,158,11,.3); }
+    .libro-badge-sostenitore { color:#f472b6; background:rgba(236,72,153,.13); border-color:rgba(236,72,153,.3); }
+    body.light-theme .admin-content-scroll .libro-badge { color:#1d4ed8 !important; }
+    body.light-theme .admin-content-scroll .libro-badge-minore { color:#92400e !important; }
+    body.light-theme .admin-content-scroll .libro-badge-sostenitore { color:#be185d !important; }
+    /* Modifica dei dati nel popup (Pacchetto I1-bis) */
+    .socio-input { width:100%; box-sizing:border-box; background:#0d0e13; border:1px solid #333645; color:#f4f4f5; border-radius:7px; padding:.55rem .7rem; font:inherit; font-size:.86rem; }
+    .socio-input:focus { outline:none; border-color:${primaryColor}; }
+    .socio-lab { display:flex; flex-direction:column; gap:.3rem; font-size:.76rem; color:#a1a1aa; }
+    .socio-form-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:.8rem; }
+    .socio-form-grid .largo { grid-column:span 2; }
+    @media (max-width:560px) { .socio-form-grid .largo { grid-column:auto; } .socio-grid-2 { grid-template-columns:1fr; } }
+    .socio-bloccato { font-size:.78rem; color:#a1a1aa; background:#14151c; border:1px dashed #383c4e; border-radius:8px; padding:.6rem .8rem; }
     .libro-empty { padding:2.5rem 1rem; text-align:center; color:#a1a1aa; }
     .libro-empty strong { display:block; color:#e4e4e7; margin-bottom:.4rem; }
     .libro-count { padding:.7rem .95rem; color:#a1a1aa; font-size:.78rem; border-top:1px solid #272a37; }
@@ -110,7 +134,8 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
     .socio-prop-val { color:#f4f4f5; font-weight:600; text-align:right; max-width:65%; word-break:break-word; }
     .socio-modal-foot { padding:1.2rem 1.5rem; border-top:1px solid #272a37; background:#14151c; display:flex; justify-content:space-between; align-items:center; gap:.8rem; flex-wrap:wrap; position:sticky; bottom:0; }
     .socio-actions-left { display:flex; gap:.6rem; flex-wrap:wrap; }
-    .socio-actions-right { display:flex; gap:.6rem; }
+    .socio-actions-right { display:flex; gap:.6rem; flex-wrap:wrap; }
+    .nascosto-mod { display:none !important; }
 
     /* Layout Tessera da Stampare */
     #anteprimaTesseraModal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.85); backdrop-filter:blur(5px); z-index:1000; align-items:center; justify-content:center; padding:1rem; }
@@ -143,6 +168,9 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
     ${msg === 'annullato_ok' ? `<div style="padding:.8rem 1rem;margin-bottom:1rem;border:1px solid #10b981;border-radius:8px;color:#6ee7b7;background:rgba(16,185,129,.1)">✅ Delibera revocata con successo: il socio è tornato nella lista delle domande in attesa (Sezione 1.1).</div>` : ''}
     ${msg === 'eliminato_ok' ? `<div style="padding:.8rem 1rem;margin-bottom:1rem;border:1px solid #ef4444;border-radius:8px;color:#fca5a5;background:rgba(239,68,68,.1)">🗑️ Record del socio eliminato definitivamente dal database.</div>` : ''}
     ${msg === 'errore_azione' ? `<div style="padding:.8rem 1rem;margin-bottom:1rem;border:1px solid #ef4444;border-radius:8px;color:#fca5a5;background:rgba(239,68,68,.1)">⚠️ Si è verificato un errore durante l'operazione richiesta. Controlla i dettagli nel log.</div>` : ''}
+    ${msg === 'modifica_ok' ? `<div role="status" style="padding:.8rem 1rem;margin-bottom:1rem;border:1px solid #10b981;border-radius:8px;color:#6ee7b7;background:rgba(16,185,129,.1)">✅ Dati del socio aggiornati. La modifica è scritta nel Registro attività (6.4).</div>` : ''}
+    ${msg === 'non_trovato' ? `<div role="alert" style="padding:.8rem 1rem;margin-bottom:1rem;border:1px solid #ef4444;border-radius:8px;color:#fca5a5;background:rgba(239,68,68,.1)">⚠️ Socio non trovato: forse è stato eliminato nel frattempo.</div>` : ''}
+    ${erroreMod ? `<div role="alert" style="padding:.8rem 1rem;margin-bottom:1rem;border:1px solid #ef4444;border-radius:8px;color:#fca5a5;background:rgba(239,68,68,.1)">⚠️ <strong>Modifica non salvata.</strong> ${escapeHtml(erroreMod)}</div>` : ''}
     ${msg === 'errore_db' ? `<div style="padding:.8rem 1rem;margin-bottom:1rem;border:1px solid #ef4444;border-radius:8px;color:#fca5a5;background:rgba(239,68,68,.1)">Non è stato possibile leggere i dati soci dal database D1.</div>` : ''}
 
     <header class="libro-header">
@@ -157,10 +185,10 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
     </header>
 
     <section class="libro-stats" aria-label="Riepilogo soci">
-      <div class="libro-stat"><div class="libro-stat-label">Soci approvati</div><div class="libro-stat-value">${attivi.length}</div></div>
-      <div class="libro-stat"><div class="libro-stat-label">Ordinari</div><div class="libro-stat-value">${ordinari.length}</div></div>
-      <div class="libro-stat"><div class="libro-stat-label">Minori</div><div class="libro-stat-value">${minori.length}</div></div>
-      <div class="libro-stat"><div class="libro-stat-label">Sostenitori</div><div class="libro-stat-value">${sostenitori.length}</div></div>
+      <div class="libro-stat st-totale"><div class="libro-stat-label">Soci approvati</div><div class="libro-stat-value">${attivi.length}</div></div>
+      <div class="libro-stat st-ordinario"><div class="libro-stat-label">Ordinari</div><div class="libro-stat-value">${ordinari.length}</div></div>
+      <div class="libro-stat st-minore"><div class="libro-stat-label">Minori</div><div class="libro-stat-value">${minori.length}</div></div>
+      <div class="libro-stat st-sostenitore"><div class="libro-stat-label">Sostenitori</div><div class="libro-stat-value">${sostenitori.length}</div></div>
     </section>
 
         <section class="libro-toolbar" aria-label="Ricerca e filtri">
@@ -258,6 +286,38 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
           </div>
         </div>
 
+        ${puoModificare ? `<!-- Pacchetto I1-bis: modifica dell'anagrafica (si apre con «Modifica dati») -->
+        <form id="formModificaSocio" class="socio-card" method="POST" action="/admin/modifica-socio" hidden>
+          <h3 class="socio-card-title">✏️ Modifica dati personali</h3>
+          <input type="hidden" name="socio_id" id="modSocioId">
+          <div class="socio-form-grid">
+            <label class="socio-lab">Nome *<input class="socio-input" name="nome" id="modNome" required maxlength="80"></label>
+            <label class="socio-lab">Cognome *<input class="socio-input" name="cognome" id="modCognome" required maxlength="80"></label>
+            <label class="socio-lab">Codice fiscale<input class="socio-input" name="codice_fiscale" id="modCf" maxlength="16" pattern="[A-Za-z0-9]{16}" style="text-transform:uppercase;font-family:monospace;"></label>
+            <label class="socio-lab">Data di nascita<input class="socio-input" type="date" name="data_nascita" id="modNascita"></label>
+            <label class="socio-lab">Luogo di nascita<input class="socio-input" name="luogo_nascita" id="modLuogo" maxlength="80"></label>
+            <label class="socio-lab">Telefono<input class="socio-input" type="tel" name="telefono" id="modTel" maxlength="40"></label>
+            <label class="socio-lab largo">Email<input class="socio-input" type="email" name="email" id="modEmail" maxlength="120"></label>
+            <label class="socio-lab largo">Residenza<input class="socio-input" name="residenza_indirizzo" id="modResidenza" maxlength="200"></label>
+          </div>
+          <div id="modBoxTutore" hidden>
+            <h3 class="socio-card-title" style="margin-top:1rem;">🛡️ Tutore legale</h3>
+            <div class="socio-form-grid">
+              <label class="socio-lab">Nome<input class="socio-input" name="tutore_nome" id="modTNome" maxlength="80"></label>
+              <label class="socio-lab">Cognome<input class="socio-input" name="tutore_cognome" id="modTCognome" maxlength="80"></label>
+              <label class="socio-lab">Codice fiscale<input class="socio-input" name="tutore_codice_fiscale" id="modTCf" maxlength="16" pattern="[A-Za-z0-9]{16}" style="text-transform:uppercase;font-family:monospace;"></label>
+              <label class="socio-lab">Grado di parentela<input class="socio-input" name="tutore_grado_parentela" id="modTPar" maxlength="40" placeholder="es. Madre"></label>
+              <label class="socio-lab">Telefono<input class="socio-input" type="tel" name="tutore_telefono" id="modTTel" maxlength="40"></label>
+              <label class="socio-lab largo">Email<input class="socio-input" type="email" name="tutore_email" id="modTEmail" maxlength="120"></label>
+            </div>
+          </div>
+          <p class="socio-bloccato" style="margin:1rem 0 0;">🔒 Numero di tessera, data di delibera e verbale non si modificano da qui: sono la prova dell'iscrizione nel Libro Soci. Per correggerli si annulla la delibera e la si ripete in 1.1.</p>
+          <div style="display:flex;justify-content:flex-end;gap:.6rem;margin-top:1rem;flex-wrap:wrap;">
+            <button type="button" class="libro-btn" id="btnAnnullaModifica">Annulla</button>
+            <button type="submit" class="libro-btn libro-btn-primary">💾 Salva modifiche</button>
+          </div>
+        </form>` : ''}
+
         <!-- Quote & Pagamenti (dati reali dalla Sezione 1.5) -->
         <div class="socio-card">
           <h3 class="socio-card-title">💶 Quote Associative & Pagamenti</h3>
@@ -283,19 +343,20 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
       <div class="socio-modal-foot">
         <div class="socio-actions-left">
           <button type="button" class="libro-btn libro-btn-primary" id="btnStampaTesseraSocio">🖨️ Stampa Tessera Cartacea</button>
+          ${puoModificare ? '<button type="button" class="libro-btn" id="btnModificaSocio">✏️ Modifica dati</button>' : ''}
         </div>
         <div class="socio-actions-right">
           <!-- Form Annulla Delibera -->
-          <form id="formAnnullaDelibera" method="POST" action="/admin/annulla-delibera-socio" style="margin:0" onsubmit="return confirm('Sei sicuro di voler REVOCARE la delibera di questo socio?\\n\\nIl socio verrà rimosso dal Libro Soci e tornerà nella lista delle domande in attesa della Sezione 1.1.');">
+          ${puoModificare ? `<form id="formAnnullaDelibera" method="POST" action="/admin/annulla-delibera-socio" style="margin:0" onsubmit="return confirm('Sei sicuro di voler REVOCARE la delibera di questo socio?\\n\\nIl socio verrà rimosso dal Libro Soci e tornerà nella lista delle domande in attesa della Sezione 1.1.');">
             <input type="hidden" name="socio_id" id="inpAnnullaSocioId" value="">
             <button type="submit" class="libro-btn libro-btn-warning">↩️ Annulla Delibera</button>
-          </form>
+          </form>` : ''}
 
           <!-- Form Elimina Socio Definitivo -->
-          <form id="formEliminaSocio" method="POST" action="/admin/elimina-socio" style="margin:0" onsubmit="return confirm('ATTENZIONE! Azione irreversibile.\\n\\nVuoi cancellare definitivamente questo socio dal database D1?');">
+          ${puoEliminare ? `<form id="formEliminaSocio" method="POST" action="/admin/elimina-socio" style="margin:0" onsubmit="return confirm('ATTENZIONE! Azione irreversibile.\\n\\nVuoi cancellare definitivamente questo socio dal database D1?');">
             <input type="hidden" name="socio_id" id="inpEliminaSocioId" value="">
             <button type="submit" class="libro-btn libro-btn-danger">🗑️ Elimina Socio</button>
-          </form>
+          </form>` : ''}
         </div>
       </div>
     </div>
@@ -437,13 +498,41 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
         }
 
         // Hidden input per forms annulla ed elimina
-        document.getElementById('inpAnnullaSocioId').value = s.id;
-        document.getElementById('inpEliminaSocioId').value = s.id;
+        var inpA = document.getElementById('inpAnnullaSocioId'); if (inpA) inpA.value = s.id;
+        var inpE = document.getElementById('inpEliminaSocioId'); if (inpE) inpE.value = s.id;
 
+        modoModifica(false);
         modaleBackdrop.classList.add('open');
       }
 
+      // Pacchetto I1-bis: «Modifica dati» trasforma le schede in campi modificabili
+      var formMod = document.getElementById('formModificaSocio');
+      var schedeLettura = document.querySelectorAll('#modaleSocioBackdrop .socio-modal-body > .socio-grid-2, #boxTutoreSezione');
+      function modoModifica(attivo) {
+        if (!formMod) return;
+        formMod.hidden = !attivo;
+        schedeLettura.forEach(function (el) { el.classList.toggle('nascosto-mod', attivo); });
+        var bm = document.getElementById('btnModificaSocio'); if (bm) bm.hidden = attivo;
+        if (!attivo || !socioSelezionato) return;
+        var s = socioSelezionato;
+        var v = function (id, val) { var el = document.getElementById(id); if (el) el.value = val == null ? '' : String(val); };
+        v('modSocioId', s.id); v('modNome', s.nome); v('modCognome', s.cognome); v('modCf', s.codice_fiscale);
+        v('modNascita', String(s.data_nascita || '').slice(0, 10)); v('modLuogo', s.luogo_nascita); v('modTel', s.telefono);
+        v('modEmail', s.email); v('modResidenza', s.residenza_indirizzo);
+        var conTutore = !!s.tutore_id;
+        document.getElementById('modBoxTutore').hidden = !conTutore;
+        document.querySelectorAll('#modBoxTutore input').forEach(function (el) { el.disabled = !conTutore; });
+        if (conTutore) { v('modTNome', s.tutore_nome); v('modTCognome', s.tutore_cognome); v('modTCf', s.tutore_codice_fiscale); v('modTPar', s.tutore_grado_parentela); v('modTTel', s.tutore_telefono); v('modTEmail', s.tutore_email); }
+        formMod.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.getElementById('modNome').focus();
+      }
+      var btnMod = document.getElementById('btnModificaSocio');
+      if (btnMod) btnMod.addEventListener('click', function () { modoModifica(true); });
+      var btnAnnMod = document.getElementById('btnAnnullaModifica');
+      if (btnAnnMod) btnAnnMod.addEventListener('click', function () { modoModifica(false); });
+
       function chiudiFascicolo() {
+        modoModifica(false);
         modaleBackdrop.classList.remove('open');
       }
 
@@ -551,6 +640,10 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '') {
       });
 
       mostra();
+      // Dopo il salvataggio di una modifica si riapre la scheda del socio
+      var apriDopo = '${/^\d{1,10}$/.test(String(apriId)) ? apriId : ''}';
+      if (apriDopo) { var sa = dati.find(function (x) { return String(x.id) === apriDopo; }); if (sa) apriFascicolo(sa); }
+      document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && modaleBackdrop.classList.contains('open')) chiudiFascicolo(); });
     })();
   </script>`;
 }

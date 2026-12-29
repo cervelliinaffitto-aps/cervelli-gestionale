@@ -82,6 +82,8 @@ const DESCRIZIONI = {
   '/admin/modifica-candidato': async (env, g, f) => `Dati modificati di ${await socio(env, g('socio_id'))}: ${await campiCambiati(env, g, f)}`,
   '/admin/annulla-delibera-socio': async (env, g) => `Delibera annullata, domanda riaperta: ${await socio(env, g('socio_id'))}`,
   '/admin/elimina-socio': async (env, g) => `Eliminato definitivamente dal Libro Soci: ${await socio(env, g('socio_id'))}`,
+  '/admin/elimina-domanda': async (env, g) => `Domanda in attesa eliminata definitivamente (con documenti e consensi): ${await socio(env, g('socio_id'))}`,
+  '/admin/modifica-socio': async (env, g, f) => `Dati modificati nel Libro Soci di ${await socio(env, g('socio_id'))}: ${await campiCambiati(env, g, f)}`,
   // Pacchetto I1: domanda cartacea e documenti riservati (mai il contenuto dei file, solo nome e dimensione)
   '/admin/domanda-cartacea': async (env, g, f) => {
     const file = f.get('scansione');
@@ -157,7 +159,10 @@ const DESCRIZIONI = {
   '/admin/form-builder/cartella-elimina': async (env, g) => `Cartella dei moduli ${await cartella(env, g('id'), '')} eliminata`,
 
   '/admin/salva-brand': async (env, g, f) => await brand(env, f),
-  '/admin/config/aspetto': async (env, g, f) => await brand(env, f)
+  '/admin/config/aspetto': async (env, g, f) => await brand(env, f),
+  '/admin/config/antispam': async (env, g) => g('azione') === 'normale' ? `Limite normale dei moduli pubblici: ${g('normale')} invii ogni 10 minuti per rete`
+    : g('azione') === 'evento' ? `Modalità evento attivata: ${g('evento_max')} invii ogni 10 minuti fino al ${(() => { try { return new Date(g('fino_iso')).toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' }); } catch (_) { return g('fino_iso'); } })()}`
+    : g('azione') === 'fine_evento' ? 'Modalità evento terminata a mano' : 'Operazione sulla protezione dei moduli'
 };
 
 // 6.2: quante e quali impostazioni sono cambiate davvero
@@ -218,7 +223,14 @@ export function conEsito(dettaglio, risposta, esito) {
       const causa = q.get('causa');
       if (esito === 'errore') extra = ` → NON RIUSCITA${m ? ': ' + (ESITI[m] || m.replace(/_/g, ' ')) : ''}${causa ? ` (motivo tecnico: ${causa})` : ''}`;
       else if (m && !/_ok$|^ok$|^salvat|^inserit|^modific|^creat|^pubblicat|^eliminat/.test(m)) extra = ` → ${ESITI[m] || m.replace(/_/g, ' ')}`;
-    } else if (risposta && risposta.status >= 400) extra = ` → NON RIUSCITA (errore ${risposta.status})`;
+    } else if (risposta && risposta.status >= 400) {
+      // Pacchetto I1-bis: le risposte JSON (moduli inviati senza ricaricare la pagina) portano il motivo nell'intestazione X-Motivo
+      let motivo = '';
+      try { motivo = decodeURIComponent(risposta.headers.get('X-Motivo') || ''); } catch (_) {}
+      extra = ` → NON RIUSCITA${motivo ? ': ' + motivo : ` (errore ${risposta.status})`}`;
+    }
   } catch (_) {}
+  // Pacchetto I1-bis: se l'operazione non è riuscita, il motivo viene PRIMA (si capisce senza leggere tutta la riga)
+  if (esito === 'errore' && extra) return taglia(extra.replace(/^ → /, '') + (dettaglio ? ' · ' + dettaglio : ''), 500);
   return taglia((dettaglio || '') + extra, 500);
 }

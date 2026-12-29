@@ -7,6 +7,25 @@ import { STILE_CAMPI_PREDEFINITI, SCRIPT_CAMPI_PREDEFINITI } from './campi-prede
 import { puo, nomeRuolo, avatarHtml } from './sicurezza-accessi.js';
 import { testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, COOKIE_TEMA } from './aspetto-temi.js';
 
+// Pacchetto I1-bis: «Scegli file» e tendine native nel colore del tema (chiaro e scuro), in tutto il gestionale
+const STILE_COMANDI_NATIVI = `
+      .admin-content-scroll { color-scheme: dark; }
+      body.light-theme .admin-content-scroll { color-scheme: light; }
+      .admin-content-scroll input[type="file"] { color: #d4d4d8; font-size: 0.82rem; max-width: 100%; }
+      .admin-content-scroll input[type="file"]::file-selector-button {
+        background: #1f2130; color: #f4f4f5; border: 1px solid #3a3d52; border-radius: 7px;
+        padding: 0.45rem 0.85rem; margin-right: 0.7rem; font: inherit; font-weight: 600; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+      }
+      .admin-content-scroll input[type="file"]::file-selector-button:hover { background: #2a2d40; border-color: var(--colore-primario, #8b5cf6); }
+      .admin-content-scroll select { background-color: #111218; color: #f4f4f5; border: 1px solid #333645; border-radius: 7px; padding: 0.45rem 0.6rem; font: inherit; }
+      .admin-content-scroll select option { background: #111218; color: #f4f4f5; }
+      body.light-theme .admin-content-scroll input[type="file"] { color: #334155 !important; }
+      body.light-theme .admin-content-scroll input[type="file"]::file-selector-button { background: #f1f5f9 !important; color: #0f172a !important; border-color: #cbd5e1 !important; }
+      body.light-theme .admin-content-scroll input[type="file"]::file-selector-button:hover { background: #e2e8f0 !important; }
+      body.light-theme .admin-content-scroll select { background-color: #ffffff !important; color: #0f172a !important; border-color: #cbd5e1 !important; }
+      body.light-theme .admin-content-scroll select option { background: #ffffff; color: #0f172a; }
+`;
+
 export function paginaNegata(nome = '') {
   return `<div style="max-width: 640px; margin: 3rem auto; text-align: center; padding: 2.5rem 2rem; background: #111218; border: 1px solid #272a37; border-radius: 12px;">
     <div style="font-size: 2.5rem; margin-bottom: .8rem;" aria-hidden="true">🔒</div>
@@ -255,6 +274,9 @@ export function renderAdminShell(contentHtml, currentView, settings, user, onlin
       }
       @media (prefers-reduced-motion: reduce) { .admin-sidebar { transition: none !important; } }
       ${STILE_CAMPI_PREDEFINITI}
+      /* Pacchetto I1-bis: la barra superiore non segue A− A A+ (compensa l'ingrandimento) */
+      .admin-topbar { zoom: var(--a11y-controzoom, 1); }
+      ${STILE_COMANDI_NATIVI}
     </style>
   </head>
   <body${temaChiaro ? ' class="light-theme"' : ''}>

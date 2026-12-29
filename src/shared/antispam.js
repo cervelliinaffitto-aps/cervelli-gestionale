@@ -8,15 +8,20 @@
 // Nessuna risorsa esterna: niente Turnstile o reCAPTCHA (regola 1.4 della Bibbia).
 //
 // Limiti modificabili da D1 (impostazioni_gestionale), senza toccare il codice:
-//   antispam_moduli_max / antispam_moduli_minuti   predefiniti 10 invii ogni 10 minuti
+//   antispam_moduli_max / antispam_moduli_minuti   predefiniti 30 invii ogni 10 minuti (I1-bis: da 10 a 30)
 //   antispam_password_max / antispam_password_minuti predefiniti 3 richieste ogni 15 minuti
 //   antispam_accesso_max / antispam_accesso_minuti   predefiniti 20 tentativi ogni 10 minuti
 // Il limite dei moduli è volutamente largo: in un open day più famiglie possono iscriversi dalla stessa rete Wi-Fi.
+//
+// PACCHETTO I1-bis (28/12/2026) — debito D6 chiuso: i limiti dei moduli si cambiano dalla pagina 6.2 (riquadro
+// «Protezione dei moduli pubblici»), con una «Modalità evento» (open day, saggi, iscrizioni in sala) che alza il
+// limite fino all'orario scelto e poi torna DA SOLA al valore normale. Tetto massimo: 150 invii ogni 10 minuti.
+//   antispam_evento_fino  data e ora di fine (ISO, UTC)   antispam_evento_max  limite durante l'evento
 
 import { ipDi } from './sicurezza-accessi.js';
 
 const PREDEFINITI = {
-  moduli: { max: 10, minuti: 10 },
+  moduli: { max: 30, minuti: 10 },
   password: { max: 3, minuti: 15 },
   accesso: { max: 20, minuti: 10 }
 };
@@ -51,14 +56,166 @@ async function impronta(env, request) {
   return Array.from(new Uint8Array(h)).slice(0, 16).map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
+export const TETTO_MODULI = 150;
+export const EVENTO_PREDEFINITO = 150;
+const ORE_MAX_EVENTO = 72;
+
 async function limiti(env, ambito) {
   const base = PREDEFINITI[ambito] || PREDEFINITI.moduli;
   try {
-    const r = await env.DB.prepare("SELECT chiave, valore FROM impostazioni_gestionale WHERE chiave IN (?, ?)").bind(`antispam_${ambito}_max`, `antispam_${ambito}_minuti`).all();
-    const m = {}; (r.results || []).forEach(x => { m[x.chiave] = parseInt(x.valore, 10); });
-    const max = m[`antispam_${ambito}_max`], minuti = m[`antispam_${ambito}_minuti`];
-    return { max: max > 0 ? max : base.max, minuti: minuti > 0 && minuti <= 1440 ? minuti : base.minuti };
+    const r = await env.DB.prepare("SELECT chiave, valore FROM impostazioni_gestionale WHERE chiave IN (?, ?, 'antispam_evento_fino', 'antispam_evento_max')").bind(`antispam_${ambito}_max`, `antispam_${ambito}_minuti`).all();
+    const m = {}; (r.results || []).forEach(x => { m[x.chiave] = x.valore; });
+    const max = parseInt(m[`antispam_${ambito}_max`], 10), minuti = parseInt(m[`antispam_${ambito}_minuti`], 10);
+    const out = { max: max > 0 ? max : base.max, minuti: minuti > 0 && minuti <= 1440 ? minuti : base.minuti };
+    if (ambito === 'moduli') {
+      out.max = Math.min(out.max, TETTO_MODULI);
+      // Modalità evento attiva: vale fino all'orario indicato, poi si torna da soli al limite normale
+      const fino = Date.parse(m.antispam_evento_fino || '');
+      if (fino && fino > Date.now()) {
+        const ev = parseInt(m.antispam_evento_max, 10);
+        out.max = Math.max(out.max, Math.min(ev > 0 ? ev : EVENTO_PREDEFINITO, TETTO_MODULI));
+      }
+    }
+    return out;
   } catch (_) { return base; }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pagina 6.2 · riquadro «Protezione dei moduli pubblici» (Pacchetto I1-bis)
+// ---------------------------------------------------------------------------------------------
+export async function statoAntispam(env) {
+  const l = await limiti(env, 'moduli');
+  let normale = PREDEFINITI.moduli.max, fino = '', evMax = EVENTO_PREDEFINITO;
+  try {
+    const r = await env.DB.prepare("SELECT chiave, valore FROM impostazioni_gestionale WHERE chiave IN ('antispam_moduli_max', 'antispam_evento_fino', 'antispam_evento_max')").all();
+    (r.results || []).forEach(x => {
+      if (x.chiave === 'antispam_moduli_max' && parseInt(x.valore, 10) > 0) normale = Math.min(parseInt(x.valore, 10), TETTO_MODULI);
+      if (x.chiave === 'antispam_evento_fino') fino = x.valore || '';
+      if (x.chiave === 'antispam_evento_max' && parseInt(x.valore, 10) > 0) evMax = Math.min(parseInt(x.valore, 10), TETTO_MODULI);
+    });
+  } catch (_) {}
+  const attivo = !!(Date.parse(fino) > Date.now());
+  return { normale, minuti: l.minuti, eventoAttivo: attivo, eventoFino: attivo ? fino : '', eventoMax: evMax, inVigore: l.max };
+}
+
+export function pannelloAntispam(st, { puoModificare = true, colore = '#8b5cf6' } = {}) {
+  const dis = puoModificare ? '' : ' disabled';
+  const stileInput = 'background:#0d0e13;border:1px solid #333645;color:#f4f4f5;border-radius:7px;padding:0.5rem 0.65rem;font:inherit;font-size:0.88rem;';
+  return `
+  <section id="antispam" style="max-width:1100px;margin:1.5rem auto 0;background:#111218;border:1px solid #272a37;border-top:3px solid ${colore};border-radius:12px;padding:1.25rem 1.4rem;" class="antispam-box">
+    <h3 style="margin:0 0 0.3rem;color:#fff;font-size:1.1rem;" class="antispam-tit">🛡️ Protezione dei moduli pubblici</h3>
+    <p style="margin:0 0 1rem;color:#a1a1aa;font-size:0.84rem;line-height:1.5;max-width:780px;">
+      Il gestionale non distingue i singoli telefoni: chi usa lo <strong>stesso Wi-Fi</strong> (open day, saggio, sala) conta come una sola connessione.
+      Oltre il limite, il modulo chiede di riprovare tra qualche minuto. Serve a fermare i programmi automatici che riempiono i moduli di spam.
+    </p>
+    <div id="antispamStato" role="status" style="padding:0.75rem 0.95rem;border-radius:9px;margin-bottom:1rem;font-size:0.88rem;${st.eventoAttivo ? 'border:1px solid #f59e0b;background:rgba(245,158,11,0.12);color:#fcd34d;' : 'border:1px solid #10b981;background:rgba(16,185,129,0.1);color:#6ee7b7;'}">
+      ${st.eventoAttivo
+        ? `🎭 <strong>Modalità evento attiva</strong>: fino a <strong>${st.eventoMax}</strong> invii ogni ${st.minuti} minuti dalla stessa rete, fino al <strong><span data-ora-locale="${escAttr(st.eventoFino)}">${escAttr(st.eventoFino)}</span></strong>. Poi si torna da soli a ${st.normale}.`
+        : `✅ Limite normale in vigore: <strong>${st.normale}</strong> invii ogni ${st.minuti} minuti dalla stessa rete.`}
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;">
+      <form method="POST" action="/admin/config/antispam" style="background:#0d0e13;border:1px solid #1e2029;border-radius:10px;padding:1rem;" class="antispam-sez">
+        <input type="hidden" name="azione" value="normale">
+        <h4 style="margin:0 0 0.6rem;color:#e4e4e7;font-size:0.92rem;">Limite di tutti i giorni</h4>
+        <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.78rem;color:#a1a1aa;">Invii ogni ${st.minuti} minuti dalla stessa rete (da 5 a ${TETTO_MODULI})
+          <input type="number" name="normale" min="5" max="${TETTO_MODULI}" step="1" value="${st.normale}" required style="${stileInput}max-width:140px;"${dis}>
+        </label>
+        <p style="font-size:0.75rem;color:#71717a;margin:0.6rem 0 0.8rem;">Consigliato: 30. Più alto = meno protezione dai programmi automatici.</p>
+        <button type="submit" style="background:${colore};border:none;color:#fff;padding:0.5rem 1rem;border-radius:8px;font-weight:600;font-size:0.84rem;cursor:pointer;"${dis}>💾 Salva limite</button>
+      </form>
+      <form method="POST" action="/admin/config/antispam" id="formEvento" style="background:#0d0e13;border:1px solid #1e2029;border-radius:10px;padding:1rem;" class="antispam-sez">
+        <input type="hidden" name="azione" value="evento">
+        <input type="hidden" name="fino_iso" id="eventoFinoIso">
+        <h4 style="margin:0 0 0.6rem;color:#e4e4e7;font-size:0.92rem;">🎭 Modalità evento (open day, saggi, iscrizioni in sala)</h4>
+        <div style="display:flex;gap:0.8rem;flex-wrap:wrap;">
+          <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.78rem;color:#a1a1aa;">Invii ogni ${st.minuti} minuti
+            <input type="number" name="evento_max" min="10" max="${TETTO_MODULI}" step="1" value="${st.eventoMax}" required style="${stileInput}max-width:120px;"${dis}>
+          </label>
+          <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.78rem;color:#a1a1aa;flex:1 1 200px;">Attiva fino al (massimo ${ORE_MAX_EVENTO} ore)
+            <input type="datetime-local" id="eventoFino" required style="${stileInput}"${dis}>
+          </label>
+        </div>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin:0.6rem 0 0.8rem;">
+          <button type="button" class="antispam-rapido" data-ore="4" style="background:#181922;border:1px solid #272a37;color:#e4e4e7;padding:0.3rem 0.65rem;border-radius:999px;font-size:0.76rem;cursor:pointer;"${dis}>Per 4 ore</button>
+          <button type="button" class="antispam-rapido" data-sera="1" style="background:#181922;border:1px solid #272a37;color:#e4e4e7;padding:0.3rem 0.65rem;border-radius:999px;font-size:0.76rem;cursor:pointer;"${dis}>Fino a stanotte (23:59)</button>
+        </div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <button type="submit" style="background:#b45309;border:none;color:#fff;padding:0.5rem 1rem;border-radius:8px;font-weight:600;font-size:0.84rem;cursor:pointer;"${dis}>🎭 Attiva modalità evento</button>
+          ${st.eventoAttivo ? `<button type="submit" form="formFineEvento" style="background:transparent;border:1px solid #ef4444;color:#fca5a5;padding:0.5rem 1rem;border-radius:8px;font-weight:600;font-size:0.84rem;cursor:pointer;"${dis}>⏹️ Termina ora</button>` : ''}
+        </div>
+      </form>
+    </div>
+    <form method="POST" action="/admin/config/antispam" id="formFineEvento" hidden><input type="hidden" name="azione" value="fine_evento"></form>
+    <p style="font-size:0.74rem;color:#71717a;margin:0.9rem 0 0;">Ogni modifica è scritta nel Registro attività (6.4). Gli indirizzi IP non vengono salvati: solo un'impronta cifrata, cancellata dopo 24 ore.</p>
+  </section>
+  <style>
+    body.light-theme .admin-content-scroll .antispam-box { background:#ffffff !important; border-color:#e2e8f0 !important; border-top-color:${colore} !important; }
+    body.light-theme .admin-content-scroll .antispam-sez { background:#f8fafc !important; border-color:#e2e8f0 !important; }
+    body.light-theme .admin-content-scroll .antispam-tit, body.light-theme .admin-content-scroll .antispam-sez h4 { color:#0f172a !important; }
+    body.light-theme .admin-content-scroll .antispam-box input { background:#ffffff !important; color:#0f172a !important; border-color:#cbd5e1 !important; }
+    body.light-theme .admin-content-scroll #antispamStato { color:#0f172a !important; }
+  </style>
+  <script>
+    (function () {
+      var p = function (n) { return String(n).padStart(2, '0'); };
+      var loc = function (d) { return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+      document.querySelectorAll('[data-ora-locale]').forEach(function (el) {
+        var d = new Date(el.getAttribute('data-ora-locale'));
+        if (!isNaN(d)) el.textContent = d.toLocaleString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+      });
+      var campo = document.getElementById('eventoFino'); if (!campo) return;
+      var ora = new Date(); campo.min = loc(ora); campo.max = loc(new Date(ora.getTime() + ${ORE_MAX_EVENTO} * 3600000));
+      if (!campo.value) { var d = new Date(); d.setHours(23, 59, 0, 0); campo.value = loc(d); }
+      document.querySelectorAll('.antispam-rapido').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var d = new Date();
+          if (b.getAttribute('data-sera')) d.setHours(23, 59, 0, 0); else d = new Date(d.getTime() + 4 * 3600000);
+          campo.value = loc(d);
+        });
+      });
+      document.getElementById('formEvento').addEventListener('submit', function (e) {
+        var d = new Date(campo.value);
+        if (isNaN(d) || d <= new Date()) { e.preventDefault(); alert('Scegli un orario di fine nel futuro.'); return; }
+        document.getElementById('eventoFinoIso').value = d.toISOString();
+      });
+    })();
+  </script>`;
+}
+
+function escAttr(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// Salvataggio (POST /admin/config/antispam). Permesso «Modificare» di 6.2, controllato da regolaRotta.
+export async function salvaAntispam(request, env, url) {
+  const torna = (q) => Response.redirect(`${url.origin}/admin?view=6-2&${q}#antispam`, 302);
+  const errore = (t) => new Response(null, { status: 302, headers: { Location: `${url.origin}/admin?view=6-2&error=${encodeURIComponent(t)}#antispam`, 'X-Motivo': encodeURIComponent(t) } });
+  try {
+    const f = await request.formData();
+    const azione = (f.get('azione') || '').toString();
+    const metti = (k, v) => env.DB.prepare("INSERT INTO impostazioni_gestionale (chiave, valore) VALUES (?, ?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore").bind(k, String(v));
+    if (azione === 'normale') {
+      const n = parseInt(f.get('normale'), 10);
+      if (!(n >= 5 && n <= TETTO_MODULI)) return errore(`Limite non salvato: scegli un numero tra 5 e ${TETTO_MODULI}.`);
+      await metti('antispam_moduli_max', n).run();
+      return torna('success=antispam');
+    }
+    if (azione === 'evento') {
+      const n = parseInt(f.get('evento_max'), 10);
+      const fino = Date.parse((f.get('fino_iso') || '').toString());
+      if (!(n >= 10 && n <= TETTO_MODULI)) return errore(`Modalità evento non attivata: scegli un numero tra 10 e ${TETTO_MODULI}.`);
+      if (!fino || fino <= Date.now()) return errore("Modalità evento non attivata: l'orario di fine deve essere nel futuro.");
+      if (fino > Date.now() + ORE_MAX_EVENTO * 3600000) return errore(`Modalità evento non attivata: può durare al massimo ${ORE_MAX_EVENTO} ore.`);
+      await env.DB.batch([metti('antispam_evento_max', n), metti('antispam_evento_fino', new Date(fino).toISOString())]);
+      return torna('success=evento');
+    }
+    if (azione === 'fine_evento') {
+      await metti('antispam_evento_fino', '').run();
+      return torna('success=fine_evento');
+    }
+    return errore('Operazione non riconosciuta.');
+  } catch (e) {
+    console.error('Salvataggio antispam non riuscito:', e);
+    return errore('Impostazione non salvata per un problema tecnico. Riprova.');
+  }
 }
 
 // true = troppi invii: la richiesta va fermata. In caso di problemi del database non blocca mai nessuno.

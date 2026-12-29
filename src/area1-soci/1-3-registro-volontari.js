@@ -56,7 +56,7 @@ export async function ensureVolontariTable(env) {
   `).run();
 }
 
-export async function loadRegistroVolontariView(env, settings = {}, msg = '') {
+export async function loadRegistroVolontariView(env, settings = {}, msg = '', opzioni = {}) {
   let volontari = [];
   let soci = [];
   let messaggio = msg;
@@ -79,7 +79,7 @@ export async function loadRegistroVolontariView(env, settings = {}, msg = '') {
   } catch (err) {
     console.warn('Elenco soci per collegamento volontari non disponibile:', err);
   }
-  return renderRegistroVolontariView(volontari, soci, settings, messaggio);
+  return renderRegistroVolontariView(volontari, soci, settings, messaggio, opzioni);
 }
 
 export async function handleVolontariPost(request, env, url) {
@@ -138,7 +138,10 @@ export async function handleVolontariPost(request, env, url) {
   }
 }
 
-export function renderRegistroVolontariView(volontari = [], soci = [], settings = {}, msg = '') {
+export function renderRegistroVolontariView(volontari = [], soci = [], settings = {}, msg = '', opzioni = {}) {
+  // Pacchetto I1-bis: pulsanti secondo i permessi del ruolo (6.1)
+  const puoModificare = opzioni.puoModificare !== false;
+  const puoEliminare = opzioni.puoEliminare !== false;
   const colore = settings.colore_area_1 || '#1E40AF';
   const coloreTesto = settings.testo_area_1 || leggibileSu(colore, '#1a1b24'); // stesso colore, leggibile come testo nel tema attivo
   const nomeAps = settings.nome_aps || 'Cervelli in Affitto APS';
@@ -169,7 +172,7 @@ export function renderRegistroVolontariView(volontari = [], soci = [], settings 
     const filtro = cessato ? 'cessati' : (v.sezione === 'occasionale' ? 'occasionale' : 'non_occasionale');
     const cerca = `${v.nome} ${v.cognome} ${v.codice_fiscale || ''} ${v.attivita || ''}`.toLowerCase();
     return `
-      <tr class="vol-row" data-filtro="${filtro}" data-cerca="${esc(cerca)}" style="border-bottom:1px solid #1e2029;${cessato ? 'opacity:0.55;' : ''}">
+      <tr class="vol-row" data-filtro="${filtro}" data-cerca="${esc(cerca)}" data-id="${Number(v.id)}" tabindex="0" title="Apri la scheda completa" style="border-bottom:1px solid #1e2029;cursor:pointer;${cessato ? 'opacity:0.55;' : ''}">
         <td style="padding:0.7rem;color:#a1a1aa;font-variant-numeric:tabular-nums;">${v.id}</td>
         <td style="padding:0.7rem;"><div style="font-weight:600;color:#f4f4f5;">${esc(v.cognome)} ${esc(v.nome)}</div><div style="font-size:0.75rem;color:#71717a;">${esc(v.codice_fiscale || 'CF mancante')}${v.socio_id ? ' · Socio' : ' · Non socio'}</div></td>
         <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${sez}</td>
@@ -177,9 +180,7 @@ export function renderRegistroVolontariView(volontari = [], soci = [], settings 
         <td style="padding:0.7rem;font-size:0.82rem;color:#d4d4d8;">${dataIt(v.data_inizio)}${cessato ? `<div style="font-size:0.75rem;color:#f87171;">Cessato il ${dataIt(v.data_fine)}</div>` : ''}</td>
         <td style="padding:0.7rem;"><span style="font-size:0.74rem;font-weight:600;color:${p.colore};background:${p.colore}1f;border:1px solid ${p.colore}55;padding:2px 8px;border-radius:999px;white-space:nowrap;">${p.label}</span></td>
         <td style="padding:0.7rem;text-align:right;white-space:nowrap;">
-          <button type="button" class="vol-btn" onclick="volApriModifica(${v.id})">Modifica</button>
-          ${cessato ? '' : `<button type="button" class="vol-btn" onclick="volApriCessa(${v.id})">Cessa</button>`}
-          <button type="button" class="vol-btn vol-btn-danger" onclick="volElimina(${v.id})">Elimina</button>
+          <button type="button" class="vol-btn" data-apri="${Number(v.id)}">Apri 🔍</button>
         </td>
       </tr>`;
   }).join('');
@@ -191,13 +192,37 @@ export function renderRegistroVolontariView(volontari = [], soci = [], settings 
     <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.78rem;color:#a1a1aa;">${label}
       <input type="${type}" name="${name}" id="vol-${name}" ${extra} class="vol-input" />
     </label>`;
+  const campoLargo = (label, name, type = 'text', extra = '') => campo(label, name, type, extra).replace('<label style="', '<label class="vol-largo" style="');
 
   return `
   <style>
     .vol-btn { background:#181922; border:1px solid #272a37; color:#e4e4e7; padding:0.35rem 0.7rem; border-radius:6px; font-size:0.76rem; cursor:pointer; margin-left:0.25rem; }
     .vol-btn:hover { border-color:${colore}; }
     .vol-btn-danger:hover { border-color:#ef4444; color:#fca5a5; }
-    .vol-input { background:#0d0e13; border:1px solid #272a37; color:#f4f4f5; padding:0.55rem 0.65rem; border-radius:6px; font-size:0.86rem; font-family:inherit; }
+    .vol-input { width:100%; box-sizing:border-box; min-width:0; background:#0d0e13; border:1px solid #272a37; color:#f4f4f5; padding:0.55rem 0.65rem; border-radius:6px; font-size:0.86rem; font-family:inherit; }
+    .vol-grid .vol-largo { grid-column:span 2; }
+    @media (max-width:520px) { .vol-grid .vol-largo { grid-column:auto; } }
+    .vol-row:hover td { background:rgba(255,255,255,0.025); }
+    .vol-row:focus-visible { outline:2px solid ${colore}; outline-offset:-2px; }
+    /* Pacchetto I1-bis: scheda completa del volontario (stesso stile dei popup di 1.1 e 1.2) */
+    .vol-sez { background:#0d0e13; border:1px solid #1e2029; border-radius:10px; padding:0.9rem 1rem; margin-top:0.85rem; }
+    .vol-sez h4 { margin:0 0 0.6rem; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.05em; color:${coloreTesto}; }
+    .vol-prop { display:grid; grid-template-columns:minmax(130px,38%) 1fr; gap:0.6rem; padding:0.35rem 0; border-bottom:1px dashed #1e2029; font-size:0.86rem; }
+    .vol-prop:last-child { border-bottom:none; }
+    .vol-prop span:first-child { color:#a1a1aa; }
+    .vol-prop span:last-child { color:#f4f4f5; overflow-wrap:anywhere; }
+    .vol-azioni { display:flex; justify-content:space-between; gap:0.6rem; flex-wrap:wrap; margin-top:1.25rem; padding-top:1rem; border-top:1px solid #272a37; }
+    .vol-azioni > div { display:flex; gap:0.5rem; flex-wrap:wrap; }
+    .vol-btn-pieno { background:${colore}; border:1px solid ${colore}; color:#fff; padding:0.55rem 1rem; border-radius:8px; font-weight:600; font-size:0.84rem; cursor:pointer; }
+    .vol-btn-ambra { background:rgba(245,158,11,0.12); border:1px solid #f59e0b; color:#fcd34d; padding:0.55rem 1rem; border-radius:8px; font-weight:600; font-size:0.84rem; cursor:pointer; }
+    .vol-btn-rosso { background:rgba(239,68,68,0.12); border:1px solid #ef4444; color:#fca5a5; padding:0.55rem 1rem; border-radius:8px; font-weight:600; font-size:0.84rem; cursor:pointer; }
+    .vol-btn-ambra:hover { background:rgba(245,158,11,0.25); } .vol-btn-rosso:hover { background:rgba(239,68,68,0.25); color:#fff; }
+    body.light-theme .vol-sez { background:#f8fafc !important; border-color:#e2e8f0 !important; }
+    body.light-theme .vol-prop { border-color:#e2e8f0 !important; }
+    body.light-theme .vol-prop span:first-child { color:#475569 !important; }
+    body.light-theme .vol-prop span:last-child { color:#0f172a !important; }
+    body.light-theme .vol-btn-ambra { background:#fffbeb !important; color:#92400e !important; }
+    body.light-theme .vol-btn-rosso { background:#fef2f2 !important; color:#b91c1c !important; }
     .vol-input:focus { outline:none; border-color:${colore}; }
     .vol-tab { background:transparent; border:1px solid #272a37; color:#a1a1aa; padding:0.45rem 0.9rem; border-radius:999px; font-size:0.8rem; cursor:pointer; }
     .vol-tab.attivo { background:${colore}; border-color:${colore}; color:#fff; }
@@ -222,7 +247,7 @@ export function renderRegistroVolontariView(volontari = [], soci = [], settings 
       <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
         <button type="button" class="vol-btn" onclick="volStampa()">🖨️ Stampa registro</button>
         <button type="button" class="vol-btn" onclick="volCsv()">⬇️ CSV per assicurazione</button>
-        <button type="button" onclick="volApriNuovo()" style="background:${colore};border:none;color:#fff;padding:0.55rem 1rem;border-radius:8px;font-weight:600;font-size:0.85rem;cursor:pointer;">+ Nuovo volontario</button>
+        ${puoModificare ? '' : '<!-- '}<button type="button" onclick="volApriNuovo()" style="background:${colore};border:none;color:#fff;padding:0.55rem 1rem;border-radius:8px;font-weight:600;font-size:0.85rem;cursor:pointer;">+ Nuovo volontario</button>${puoModificare ? '' : ' -->'}
       </div>
     </div>
 
@@ -279,9 +304,9 @@ export function renderRegistroVolontariView(volontari = [], soci = [], settings 
         ${campo('Codice fiscale', 'codice_fiscale', 'text', 'maxlength="16" style="text-transform:uppercase;"')}
         ${campo('Data di nascita', 'data_nascita', 'date')}
         ${campo('Luogo di nascita', 'luogo_nascita')}
-        ${campo('Residenza o domicilio', 'residenza')}
         ${campo('Telefono', 'telefono', 'tel')}
-        ${campo('Email', 'email', 'email')}
+        ${campoLargo('Residenza o domicilio', 'residenza')}
+        ${campoLargo('Email', 'email', 'email')}
       </div>
 
       <div class="vol-legend">Attività di volontariato</div>
@@ -312,6 +337,27 @@ export function renderRegistroVolontariView(volontari = [], soci = [], settings 
         <button type="submit" style="background:${colore};border:none;color:#fff;padding:0.55rem 1.1rem;border-radius:8px;font-weight:600;cursor:pointer;">Salva nel registro</button>
       </div>
     </form>
+  </div>
+
+  <!-- Pacchetto I1-bis: scheda completa del volontario -->
+  <div class="vol-modal" id="vol-modal-scheda" role="dialog" aria-modal="true" aria-labelledby="vol-scheda-titolo">
+    <div class="vol-box">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;">
+        <div>
+          <h3 id="vol-scheda-titolo" class="vol-titolo" style="margin:0;color:#fff;font-size:1.2rem;"></h3>
+          <div id="vol-scheda-sotto" style="font-size:0.8rem;color:#a1a1aa;margin-top:0.25rem;"></div>
+        </div>
+        <button type="button" class="vol-btn" onclick="volChiudi()" aria-label="Chiudi">✕</button>
+      </div>
+      <div id="vol-scheda-corpo"></div>
+      <div class="vol-azioni">
+        <div>${puoEliminare ? '<button type="button" class="vol-btn-rosso" id="vol-scheda-elimina">🗑️ Elimina</button>' : ''}</div>
+        <div>
+          ${puoModificare ? '<button type="button" class="vol-btn-ambra" id="vol-scheda-cessa">⏹️ Registra cessazione</button>' : ''}
+          ${puoModificare ? '<button type="button" class="vol-btn-pieno" id="vol-scheda-modifica">✏️ Modifica</button>' : ''}
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Modale cessazione -->
@@ -385,6 +431,35 @@ export function renderRegistroVolontariView(volontari = [], soci = [], settings 
         set('data_nascita', s.data_nascita); set('luogo_nascita', s.luogo_nascita);
         set('residenza', s.residenza_indirizzo); set('telefono', s.telefono); set('email', s.email);
       };
+      var schedaId = null;
+      window.volApriScheda = function (id) {
+        var v = trova(id); if (!v) return;
+        schedaId = v.id;
+        var riga = function (et, val) { return '<div class="vol-prop"><span>' + et + '</span><span>' + (val ? cella(val) : '—') + '</span></div>'; };
+        var p = DATI.stati && DATI.stati[v.id];
+        document.getElementById('vol-scheda-titolo').textContent = (v.cognome || '') + ' ' + (v.nome || '');
+        document.getElementById('vol-scheda-sotto').textContent = 'Iscrizione n. ' + v.id + ' · ' + (v.sezione === 'occasionale' ? 'Sezione occasionali' : 'Sezione non occasionali') + (v.socio_id ? ' · Socio' : ' · Non socio') + (v.data_fine ? ' · CESSATO il ' + dataIt(v.data_fine) : '');
+        document.getElementById('vol-scheda-corpo').innerHTML =
+          '<div class="vol-sez"><h4>Dati anagrafici</h4>' + riga('Codice fiscale', v.codice_fiscale) + riga('Nascita', [dataIt(v.data_nascita), v.luogo_nascita].filter(Boolean).join(' – ')) + riga('Residenza o domicilio', v.residenza) + riga('Telefono', v.telefono) + riga('Email', v.email) + '</div>' +
+          '<div class="vol-sez"><h4>Attività di volontariato</h4>' + riga('Attività svolta', v.attivita) + riga('Inizio attività', dataIt(v.data_inizio)) + riga('Fine attività', dataIt(v.data_fine)) + '</div>' +
+          '<div class="vol-sez"><h4>Copertura assicurativa (art. 18 CTS)</h4>' + riga('Compagnia / polizza', v.polizza_compagnia) + riga('Numero polizza', v.polizza_numero) + riga('Scadenza copertura', dataIt(v.polizza_scadenza)) + '</div>' +
+          (v.note ? '<div class="vol-sez"><h4>Note</h4><div style="font-size:0.86rem;white-space:pre-wrap;">' + cella(v.note) + '</div></div>' : '');
+        var bc = document.getElementById('vol-scheda-cessa'); if (bc) bc.style.display = v.data_fine ? 'none' : '';
+        document.getElementById('vol-modal-scheda').classList.add('aperta');
+      };
+      function dallaScheda(fn) { var id = schedaId; volChiudi(); fn(id); }
+      var bMod = document.getElementById('vol-scheda-modifica'); if (bMod) bMod.addEventListener('click', function () { dallaScheda(volApriModifica); });
+      var bCes = document.getElementById('vol-scheda-cessa'); if (bCes) bCes.addEventListener('click', function () { dallaScheda(volApriCessa); });
+      var bEl = document.getElementById('vol-scheda-elimina'); if (bEl) bEl.addEventListener('click', function () { var id = schedaId; volElimina(id); });
+      document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('[data-apri]');
+        var r = b || (e.target.closest && e.target.closest('.vol-row'));
+        if (r) volApriScheda(r.getAttribute('data-apri') || r.getAttribute('data-id'));
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') { volChiudi(); return; }
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('vol-row')) { e.preventDefault(); volApriScheda(e.target.getAttribute('data-id')); }
+      });
       window.volApriCessa = function (id) {
         var v = trova(id); if (!v) return;
         document.getElementById('vol-cessa-id').value = v.id;
