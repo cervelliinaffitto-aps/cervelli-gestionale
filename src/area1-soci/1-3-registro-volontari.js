@@ -1,4 +1,6 @@
 import { leggibileSu } from '../shared/aspetto-temi.js';
+// Pacchetto I1-ter: contatori della Legenda colori
+import { rigaContatori } from '../shared/legenda-colori.js';
 // src/area1-soci/1-3-registro-volontari.js
 // Sezione 1.3 - Registro Volontari & Assicurazioni (art. 17 e 18 D.Lgs 117/2017, D.M. 6 ottobre 2021)
 // Modulo isolato: crea da solo la tabella D1 se manca, gestisce lettura, salvataggio, cessazione ed eliminazione.
@@ -224,6 +226,8 @@ export function renderRegistroVolontariView(volontari = [], soci = [], settings 
     body.light-theme .vol-btn-ambra { background:#fffbeb !important; color:#92400e !important; }
     body.light-theme .vol-btn-rosso { background:#fef2f2 !important; color:#b91c1c !important; }
     .vol-input:focus { outline:none; border-color:${colore}; }
+    /* Pacchetto I1-ter: tendine di 1.3 non più tagliate (altezza e spazio per la freccia, testo intero) */
+    .admin-content-scroll select.vol-input { font-size:0.86rem; line-height:1.35; min-height:2.45rem; height:auto; padding:0.5rem 2rem 0.5rem 0.65rem; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
     .vol-tab { background:transparent; border:1px solid #272a37; color:#a1a1aa; padding:0.45rem 0.9rem; border-radius:999px; font-size:0.8rem; cursor:pointer; }
     .vol-tab.attivo { background:${colore}; border-color:${colore}; color:#fff; }
     .vol-modal { position:fixed; inset:0; background:rgba(0,0,0,0.7); display:none; align-items:flex-start; justify-content:center; padding:2rem 1rem; overflow-y:auto; z-index:1000; }
@@ -253,12 +257,12 @@ export function renderRegistroVolontariView(volontari = [], soci = [], settings 
 
     ${avviso}
 
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:0.85rem;margin-bottom:1.25rem;">
-      <div class="vol-card" style="background:#111218;border:1px solid #1e2029;border-radius:10px;padding:1rem;"><div style="font-size:1.6rem;font-weight:700;color:${colore};">${nonOcc}</div><div style="font-size:0.78rem;color:#a1a1aa;">Non occasionali attivi</div></div>
-      <div class="vol-card" style="background:#111218;border:1px solid #1e2029;border-radius:10px;padding:1rem;"><div style="font-size:1.6rem;font-weight:700;color:${colore};">${occ}</div><div style="font-size:0.78rem;color:#a1a1aa;">Occasionali attivi</div></div>
-      <div class="vol-card" style="background:#111218;border:1px solid #1e2029;border-radius:10px;padding:1rem;"><div style="font-size:1.6rem;font-weight:700;color:${allerta ? '#f59e0b' : '#10b981'};">${allerta}</div><div style="font-size:0.78rem;color:#a1a1aa;">Polizze assenti, scadute o in scadenza (30 gg)</div></div>
-      <div class="vol-card" style="background:#111218;border:1px solid #1e2029;border-radius:10px;padding:1rem;"><div style="font-size:1.6rem;font-weight:700;color:#71717a;">${cessati}</div><div style="font-size:0.78rem;color:#a1a1aa;">Cessati (restano nel registro)</div></div>
-    </div>
+    ${rigaContatori([
+      { significato: 'volontario', etichetta: 'Non occasionali attivi', valore: nonOcc },
+      { significato: 'occasionale', etichetta: 'Occasionali attivi', valore: occ },
+      { significato: allerta ? 'da_controllare' : 'in_regola', etichetta: 'Polizze da controllare', valore: allerta, nota: allerta ? 'Assenti, scadute o in scadenza' : 'Tutte le polizze in regola' },
+      { significato: 'cessato', etichetta: 'Cessati', valore: cessati, nota: 'Restano nel registro' }
+    ], 'Riepilogo volontari')}
 
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;margin-bottom:0.85rem;">
       <button type="button" class="vol-tab attivo" data-tab="attivi" onclick="volFiltra('attivi', this)">Attivi</button>
@@ -311,7 +315,7 @@ export function renderRegistroVolontariView(volontari = [], soci = [], settings 
 
       <div class="vol-legend">Attività di volontariato</div>
       <div class="vol-grid">
-        <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.78rem;color:#a1a1aa;">Sezione del registro *
+        <label class="vol-largo" style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.78rem;color:#a1a1aa;">Sezione del registro *
           <select name="sezione" id="vol-sezione" class="vol-input">
             <option value="non_occasionale">Non occasionale (obbligatoria)</option>
             <option value="occasionale">Occasionale (sezione separata)</option>

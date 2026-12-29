@@ -2,6 +2,8 @@
 // Sezione 1.4 - Registro Minori, Tutori & Consensi (deleghe al ritiro, privacy GDPR art. 8, liberatoria immagini)
 // Modulo isolato: crea da solo la tabella consensi_minori se manca. Non modifica la struttura di soci, tutori e deleghe_ritiro.
 import { pannelloAllegati, SCRIPT_ALLEGATI } from '../shared/allegati.js';
+// Pacchetto I1-ter: contatori della Legenda colori
+import { rigaContatori } from '../shared/legenda-colori.js';
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({
@@ -261,12 +263,12 @@ export function renderRegistroMinoriView(minori = [], deleghe = [], settings = {
 
   ${avviso}
 
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.75rem;margin-bottom:1.5rem;">
-    <div style="background:#13141b;border:1px solid #272a37;border-radius:10px;padding:1rem;"><div style="font-size:0.75rem;color:#71717a;">Minori registrati</div><div style="font-size:1.6rem;font-weight:700;color:#f4f4f5;">${minori.length}</div></div>
-    <div style="background:#13141b;border:1px solid #272a37;border-radius:10px;padding:1rem;"><div style="font-size:0.75rem;color:#71717a;">Consensi da regolarizzare</div><div style="font-size:1.6rem;font-weight:700;color:${totConsensiMancanti ? '#ef4444' : '#10b981'};">${totConsensiMancanti}</div></div>
-    <div style="background:#13141b;border:1px solid #272a37;border-radius:10px;padding:1rem;"><div style="font-size:0.75rem;color:#71717a;">Senza liberatoria foto</div><div style="font-size:1.6rem;font-weight:700;color:${totNoFoto ? '#f59e0b' : '#10b981'};">${totNoFoto}</div></div>
-    <div style="background:#13141b;border:1px solid #272a37;border-radius:10px;padding:1rem;"><div style="font-size:0.75rem;color:#71717a;">Diventati maggiorenni</div><div style="font-size:1.6rem;font-weight:700;color:${totMaggiorenni ? '#f59e0b' : '#f4f4f5'};">${totMaggiorenni}</div></div>
-  </div>
+  ${rigaContatori([
+    { significato: 'minore', etichetta: 'Minori registrati', valore: minori.length },
+    { significato: totConsensiMancanti ? 'urgente' : 'in_regola', etichetta: 'Consensi da regolarizzare', valore: totConsensiMancanti },
+    { significato: totNoFoto ? 'da_controllare' : 'in_regola', etichetta: 'Senza liberatoria foto', valore: totNoFoto },
+    { significato: totMaggiorenni ? 'da_controllare' : 'informativo', etichetta: 'Diventati maggiorenni', valore: totMaggiorenni }
+  ], 'Riepilogo minori')}
 
   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem;">
     <button type="button" class="min-tab attivo" onclick="minFiltra('tutti', this)">Tutti</button>

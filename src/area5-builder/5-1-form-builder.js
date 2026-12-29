@@ -1293,6 +1293,7 @@ async function vistaEditor(env, settings, url, modulo) {
       <label class="fb-lab">Messaggio quando il modulo è chiuso<textarea class="fb-input" name="p_chiuso" rows="2" maxlength="1000"${attrPredefinito('Questo modulo è chiuso e non accetta più risposte. Per informazioni contatta {nome_aps}.')}>${esc(pg.testoChiuso || '')}</textarea></label>
       <label class="fb-lab">Nota a piè di pagina (es. informativa breve; facoltativa)<textarea class="fb-input" name="p_nota" rows="2" maxlength="1000">${esc(pg.notaPiede || '')}</textarea></label>
       <label class="fb-lab" style="flex-direction:row;align-items:center;gap:0.5rem;"><input type="checkbox" name="p_logo" value="1"${pg.mostraLogo === false ? '' : ' checked'}> Mostra il logo dell'associazione</label>
+      <p class="fb-muted" style="margin:0.4rem 0 0;">🛡️ Limite di invii dalla stessa rete e <b>Modalità evento</b> (open day, saggi): <a href="/admin?view=6-2#antispam" style="color:inherit;text-decoration:underline;">6.2 → Protezione dei moduli pubblici</a>. Vale per tutti i moduli.</p>
       <div class="fb-chiudi-riga">
         <button type="button" class="fb-btn" data-chiudi="fb-modal-pagina">Annulla</button>
         <button type="submit" class="fb-btn fb-btn-primary">💾 Salva pagina</button>

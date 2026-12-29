@@ -1,4 +1,6 @@
 import { emailEventoSocio, eventoSistemaAttivo } from '../shared/notifiche-email.js';
+// Pacchetto I1-ter: contatori della Legenda colori
+import { rigaContatori } from '../shared/legenda-colori.js';
 // PACCHETTO I1 (28/12/2026): nella scheda del socio, riquadro con il PDF della tessera UILT (documento riservato su R2)
 import { pannelloAllegati, SCRIPT_ALLEGATI } from '../shared/allegati.js';
 import { leggibileSu } from '../shared/aspetto-temi.js';
@@ -511,12 +513,12 @@ export function renderTessereQuoteView(soci = [], quote = [], settings = {}, ann
     ${anni.map(a => `<a class="tq-tab ${a === anno ? 'attivo' : ''}" href="/admin?view=1-5&anno=${a}"${a === anno ? ' aria-current="page"' : ''}>${etichettaAnno(a, mese)}${a === annoCorrente ? ' · in corso' : ''}</a>`).join('')}
   </div>
 
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.75rem;margin-bottom:1rem;">
-    <div class="tq-card"><div style="font-size:0.75rem;color:#71717a;">Soci attivi ${esc(etichetta)}</div><div style="font-size:1.6rem;font-weight:700;color:#f4f4f5;">${sociAnno.length}</div></div>
-    <div class="tq-card"><div style="font-size:0.75rem;color:#71717a;">Quote versate</div><div style="font-size:1.6rem;font-weight:700;color:#10b981;">${versate.length}</div></div>
-    <div class="tq-card"><div style="font-size:0.75rem;color:#71717a;">Da versare</div><div style="font-size:1.6rem;font-weight:700;color:${daVersare ? '#ef4444' : '#10b981'};">${daVersare}</div></div>
-    <div class="tq-card"><div style="font-size:0.75rem;color:#71717a;">Incassato</div><div style="font-size:1.6rem;font-weight:700;color:#f4f4f5;">${euro(totale)}</div><div style="font-size:0.72rem;color:#71717a;margin-top:0.2rem;">${dettaglioMetodi}</div></div>
-  </div>
+  ${rigaContatori([
+    { significato: 'totale', etichetta: `Soci attivi ${etichetta}`, valore: sociAnno.length },
+    { significato: 'in_regola', etichetta: 'Quote versate', valore: versate.length },
+    { significato: daVersare ? 'urgente' : 'in_regola', etichetta: 'Da versare', valore: daVersare },
+    { significato: 'informativo', etichetta: 'Incassato', valore: euro(totale), nota: dettaglioMetodi }
+  ], 'Riepilogo quote')}
 
   <div class="tq-card" style="margin-bottom:1rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:center;font-size:0.82rem;color:#a1a1aa;">
     <span>Prossima tessera: <b style="color:${coloreTesto};">${esc(prefisso + String(prossimo).padStart(cifre, '0'))}</b></span>

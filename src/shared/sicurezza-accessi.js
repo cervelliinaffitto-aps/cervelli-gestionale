@@ -174,6 +174,7 @@ const ROTTE = {
   '/admin/salva-regole-soci': ['1-1', 'm', 'Regole di tessere e quote salvate'],
   '/admin/modifica-candidato': ['1-1', 'm', 'Dati del candidato modificati'],
   '/admin/domanda-cartacea': ['1-1', 'm', 'Domanda cartacea registrata', 'Domanda cartacea NON registrata'],
+  '/admin/modulo-cartaceo-vuoto': ['1-1', 'v', 'Modulo cartaceo vuoto aperto per la stampa'],
   '/admin/elimina-domanda': ['1-1', 'e', 'Domanda di ammissione eliminata', 'Domanda di ammissione NON eliminata'],
   '/admin/modifica-socio': ['1-2', 'm', 'Dati del socio modificati', 'Dati del socio NON modificati'],
   '/admin/annulla-delibera-socio': ['1-2', 'm', 'Delibera annullata o domanda riaperta'],

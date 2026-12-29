@@ -1,6 +1,9 @@
 // src/area1-soci/1-2-libro-soci.js
 // Libro Soci Ufficiale: anagrafica soci, fascicolo popup, stampa tessera, annullamento delibera ed eliminazione.
 import { meseInizio, annoSocialeCorrente, etichettaAnno } from '../shared/anno-sociale.js';
+// Pacchetto I1-ter: contatori e bollini della Legenda colori; domanda firmata (scansione) visibile anche qui (debito D10)
+import { rigaContatori } from '../shared/legenda-colori.js';
+import { pannelloAllegati, SCRIPT_ALLEGATI } from '../shared/allegati.js';
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -72,18 +75,7 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '', opzioni 
     .libro-btn-danger:hover { background:rgba(239,68,68,0.3); border-color:#f87171; color:#fff; }
     .libro-btn-warning { background:rgba(245,158,11,0.15); border-color:#f59e0b; color:#fcd34d; }
     .libro-btn-warning:hover { background:rgba(245,158,11,0.3); border-color:#fbbf24; color:#fff; }
-    .libro-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:.8rem; margin-bottom:1.2rem; }
-    .libro-stat { background:#181920; border:1px solid #272a37; border-left:4px solid var(--c-stat, #272a37); border-radius:10px; padding:1rem 1.1rem; }
     /* Pacchetto I1-bis: contatori con i colori della legenda (gli stessi dei bollini di 1.1 e 1.2) */
-    .libro-stat.st-totale { --c-stat:#34d399; } .libro-stat.st-ordinario { --c-stat:#93c5fd; }
-    .libro-stat.st-minore { --c-stat:#fcd34d; } .libro-stat.st-sostenitore { --c-stat:#f472b6; }
-    .libro-stat .libro-stat-value { color:var(--c-stat, #fff) !important; }
-    body.light-theme .libro-stat.st-totale { --c-stat:#047857; } body.light-theme .libro-stat.st-ordinario { --c-stat:#1d4ed8; }
-    body.light-theme .libro-stat.st-minore { --c-stat:#92400e; } body.light-theme .libro-stat.st-sostenitore { --c-stat:#be185d; }
-    body.light-theme .admin-content-scroll .libro-stat { border-left:4px solid var(--c-stat) !important; }
-    body.light-theme .admin-content-scroll .libro-stat .libro-stat-value { color:var(--c-stat) !important; }
-    .libro-stat-label { color:#a1a1aa; font-size:.76rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
-    .libro-stat-value { color:#fff; font-size:1.7rem; font-weight:800; margin-top:.3rem; }
     .libro-toolbar { background:#181920; border:1px solid #272a37; border-radius:10px; padding:.85rem; display:flex; gap:.7rem; flex-wrap:wrap; align-items:center; margin-bottom:.9rem; }
     .libro-search { flex:1; min-width:230px; background:#111218; border:1px solid #333645; border-radius:7px; color:#fff; padding:.7rem .85rem; font:inherit; font-size:.88rem; outline:none; }
     .libro-search:focus { border-color:${primaryColor}; }
@@ -99,12 +91,6 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '', opzioni 
     .libro-table tr:hover td { background:#20232e; }
     .libro-name { color:#fff; font-weight:700; }
     .libro-muted { color:#a1a1aa; font-size:.78rem; margin-top:.2rem; }
-    .libro-badge { display:inline-flex; border-radius:999px; padding:.22rem .55rem; font-size:.72rem; font-weight:700; color:#93c5fd; background:rgba(96,165,250,.15); border:1px solid rgba(96,165,250,.3); }
-    .libro-badge-minore { color:#fcd34d; background:rgba(245,158,11,.15); border-color:rgba(245,158,11,.3); }
-    .libro-badge-sostenitore { color:#f472b6; background:rgba(236,72,153,.13); border-color:rgba(236,72,153,.3); }
-    body.light-theme .admin-content-scroll .libro-badge { color:#1d4ed8 !important; }
-    body.light-theme .admin-content-scroll .libro-badge-minore { color:#92400e !important; }
-    body.light-theme .admin-content-scroll .libro-badge-sostenitore { color:#be185d !important; }
     /* Modifica dei dati nel popup (Pacchetto I1-bis) */
     .socio-input { width:100%; box-sizing:border-box; background:#0d0e13; border:1px solid #333645; color:#f4f4f5; border-radius:7px; padding:.55rem .7rem; font:inherit; font-size:.86rem; }
     .socio-input:focus { outline:none; border-color:${primaryColor}; }
@@ -184,12 +170,12 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '', opzioni 
       </div>
     </header>
 
-    <section class="libro-stats" aria-label="Riepilogo soci">
-      <div class="libro-stat st-totale"><div class="libro-stat-label">Soci approvati</div><div class="libro-stat-value">${attivi.length}</div></div>
-      <div class="libro-stat st-ordinario"><div class="libro-stat-label">Ordinari</div><div class="libro-stat-value">${ordinari.length}</div></div>
-      <div class="libro-stat st-minore"><div class="libro-stat-label">Minori</div><div class="libro-stat-value">${minori.length}</div></div>
-      <div class="libro-stat st-sostenitore"><div class="libro-stat-label">Sostenitori</div><div class="libro-stat-value">${sostenitori.length}</div></div>
-    </section>
+    ${rigaContatori([
+      { significato: 'totale', etichetta: 'Soci approvati', valore: attivi.length },
+      { significato: 'ordinario', etichetta: 'Ordinari', valore: ordinari.length },
+      { significato: 'minore', etichetta: 'Minori', valore: minori.length },
+      { significato: 'sostenitore', etichetta: 'Sostenitori', valore: sostenitori.length }
+    ], 'Riepilogo soci')}
 
         <section class="libro-toolbar" aria-label="Ricerca e filtri">
       <input id="ricercaLibroSoci" class="libro-search" type="search" placeholder="Cerca nome, CF o tessera…" aria-label="Cerca soci" autocomplete="off">
@@ -340,6 +326,10 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '', opzioni 
         </div>
       </div>
 
+      <div style="padding:0 1.5rem 1rem;">
+        ${pannelloAllegati('docs-1-2', '1-2', { puoModificare, puoEliminare, titolo: 'Domanda di ammissione firmata (scansione)' })}
+      </div>
+
       <div class="socio-modal-foot">
         <div class="socio-actions-left">
           <button type="button" class="libro-btn libro-btn-primary" id="btnStampaTesseraSocio">🖨️ Stampa Tessera Cartacea</button>
@@ -403,6 +393,7 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '', opzioni 
     </div>
   </div>
 
+  ${SCRIPT_ALLEGATI}
   <script type="application/json" id="datiLibroSoci">${datiJson}</script>
   <script>
     (function() {
@@ -503,6 +494,7 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '', opzioni 
 
         modoModifica(false);
         modaleBackdrop.classList.add('open');
+        if (window.allegatiApri) window.allegatiApri('docs-1-2', s.id);
       }
 
       // Pacchetto I1-bis: «Modifica dati» trasforma le schede in campi modificabili
@@ -573,14 +565,13 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '', opzioni 
           var tessera = s.numero_tessera_aps || s.numero_tessera || '—';
           var tutore = [s.tutore_cognome, s.tutore_nome].filter(Boolean).join(' ') || '—';
           var catLabel = tipo(s);
-          var badgeClass = 'libro-badge';
-          if (catLabel === 'Minore') badgeClass += ' libro-badge-minore';
-          if (catLabel === 'Sostenitore') badgeClass += ' libro-badge-sostenitore';
+          var badgeClass = 'lg-pill lg-pill-' + (catLabel === 'Minore' ? 'minore' : catLabel === 'Sostenitore' ? 'sostenitore' : 'ordinario');
+          var cartBollino = s.canale_domanda === 'cartaceo' ? ' <span class="lg-pill lg-pill-cartacea" title="Domanda presentata su carta">📝 Cartacea</span>' : '';
 
           return '<tr data-socio-id="' + s.id + '">' +
             '<td><strong style="color:${settings.testo_primario || primaryColor}">' + escape(tessera) + '</strong></td>' +
             '<td><div class="libro-name">' + escape(nome) + '</div><div class="libro-muted">' + escape(s.email || '') + '</div></td>' +
-            '<td><span class="' + badgeClass + '">' + escape(catLabel) + '</span></td>' +
+            '<td><span class="' + badgeClass + '">' + escape(catLabel) + '</span>' + cartBollino + '</td>' +
             '<td><code>' + escape(s.codice_fiscale || '—') + '</code></td>' +
             '<td>' + escape(data(s.data_delibera || s.data_ammissione || s.created_at) || '—') + '</td>' +
             '<td>' + escape(s.numero_verbale || '—') + '</td>' +
@@ -642,7 +633,13 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '', opzioni 
       mostra();
       // Dopo il salvataggio di una modifica si riapre la scheda del socio
       var apriDopo = '${/^\d{1,10}$/.test(String(apriId)) ? apriId : ''}';
-      if (apriDopo) { var sa = dati.find(function (x) { return String(x.id) === apriDopo; }); if (sa) apriFascicolo(sa); }
+      if (apriDopo) {
+        var sa = dati.find(function (x) { return String(x.id) === apriDopo; });
+        // Pacchetto I1-ter: arrivando da «Vai al socio (tessera n. …)» la riga è evidenziata e la scheda si apre
+        var tr = tbody.querySelector('tr[data-socio-id="' + apriDopo + '"]');
+        if (tr) { tr.classList.add('riga-evidenziata'); tr.scrollIntoView({ block: 'center' }); }
+        if (sa) apriFascicolo(sa);
+      }
       document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && modaleBackdrop.classList.contains('open')) chiudiFascicolo(); });
     })();
   </script>`;

@@ -82,6 +82,7 @@ async function limiti(env, ambito) {
 
 // ---------------------------------------------------------------------------------------------
 // Pagina 6.2 · riquadro «Protezione dei moduli pubblici» (Pacchetto I1-bis)
+// Pacchetto I1-ter: è una scheda numerata e apribile di 6.2 (classe brand-card), sempre l'ultima della pagina.
 // ---------------------------------------------------------------------------------------------
 export async function statoAntispam(env) {
   const l = await limiti(env, 'moduli');
@@ -102,9 +103,12 @@ export function pannelloAntispam(st, { puoModificare = true, colore = '#8b5cf6' 
   const dis = puoModificare ? '' : ' disabled';
   const stileInput = 'background:#0d0e13;border:1px solid #333645;color:#f4f4f5;border-radius:7px;padding:0.5rem 0.65rem;font:inherit;font-size:0.88rem;';
   return `
-  <section id="antispam" style="max-width:1100px;margin:1.5rem auto 0;background:#111218;border:1px solid #272a37;border-top:3px solid ${colore};border-radius:12px;padding:1.25rem 1.4rem;" class="antispam-box">
-    <h3 style="margin:0 0 0.3rem;color:#fff;font-size:1.1rem;" class="antispam-tit">🛡️ Protezione dei moduli pubblici</h3>
-    <p style="margin:0 0 1rem;color:#a1a1aa;font-size:0.84rem;line-height:1.5;max-width:780px;">
+  <section id="antispam" class="brand-card antispam-box">
+    <div class="brand-card-title antispam-tit">
+      <svg width="22" height="22" fill="none" stroke="${colore}" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <span>Protezione dei moduli pubblici</span>
+    </div>
+    <p style="margin:0.4rem 0 1rem;color:#a1a1aa;font-size:0.84rem;line-height:1.5;max-width:780px;">
       Il gestionale non distingue i singoli telefoni: chi usa lo <strong>stesso Wi-Fi</strong> (open day, saggio, sala) conta come una sola connessione.
       Oltre il limite, il modulo chiede di riprovare tra qualche minuto. Serve a fermare i programmi automatici che riempiono i moduli di spam.
     </p>
@@ -149,7 +153,7 @@ export function pannelloAntispam(st, { puoModificare = true, colore = '#8b5cf6' 
     <p style="font-size:0.74rem;color:#71717a;margin:0.9rem 0 0;">Ogni modifica è scritta nel Registro attività (6.4). Gli indirizzi IP non vengono salvati: solo un'impronta cifrata, cancellata dopo 24 ore.</p>
   </section>
   <style>
-    body.light-theme .admin-content-scroll .antispam-box { background:#ffffff !important; border-color:#e2e8f0 !important; border-top-color:${colore} !important; }
+    body.light-theme .admin-content-scroll .antispam-box { background:#ffffff !important; border-color:#e2e8f0 !important; }
     body.light-theme .admin-content-scroll .antispam-sez { background:#f8fafc !important; border-color:#e2e8f0 !important; }
     body.light-theme .admin-content-scroll .antispam-tit, body.light-theme .admin-content-scroll .antispam-sez h4 { color:#0f172a !important; }
     body.light-theme .admin-content-scroll .antispam-box input { background:#ffffff !important; color:#0f172a !important; border-color:#cbd5e1 !important; }

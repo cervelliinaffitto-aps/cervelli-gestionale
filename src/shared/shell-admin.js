@@ -1,11 +1,15 @@
 // src/shared/shell-admin.js
 // PACCHETTO I1 (28/12/2026) — Cornice delle pagine del gestionale: barra laterale, intestazione, temi, menu su cellulare.
 // Spostato da index.js senza modifiche di aspetto.
+// PACCHETTO I1-ter (29/12/2026) — icona «🎨 Legenda» con i colori della pagina aperta; bollino ambra
+// «🛡️ Modalità evento fino alle…» mentre è attiva (solo per chi vede 6.2); stile comune di contatori e bollini.
 import { renderSidebar } from '../sidebar.js';
 import { temaChiaroCss } from './tema-chiaro.js';
 import { STILE_CAMPI_PREDEFINITI, SCRIPT_CAMPI_PREDEFINITI } from './campi-predefiniti.js';
-import { puo, nomeRuolo, avatarHtml } from './sicurezza-accessi.js';
+import { puo, nomeRuolo, avatarHtml, paginaDaVista } from './sicurezza-accessi.js';
 import { testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, COOKIE_TEMA } from './aspetto-temi.js';
+// Pacchetto I1-ter: legenda colori unica (contatori, bollini, icona 🎨) e bollino «Modalità evento»
+import { stileLegenda, iconaLegenda, SCRIPT_LEGENDA } from './legenda-colori.js';
 
 // Pacchetto I1-bis: «Scegli file» e tendine native nel colore del tema (chiaro e scuro), in tutto il gestionale
 const STILE_COMANDI_NATIVI = `
@@ -45,6 +49,13 @@ export function renderAdminShell(contentHtml, currentView, settings, user, onlin
   };
   // Passando sopra (o con il tasto Tab) compare il fumetto con nome e cognome, ruolo e ora dell'ultima attività
   const onlineHtml = online.length ? `<div class="online-cluster" role="group" aria-label="Chi è online: ${online.length} altri utenti">${online.slice(0, 5).map((o, i) => `<span class="online-av" tabindex="0" style="margin-left:${i ? '-8px' : '0'}">${avatarHtml(o, 30, 'border:2px solid #111218;')}<span class="online-dot"></span><span class="online-tip" role="tooltip"><strong>${pulisci(o.nome + ' ' + o.cognome)}</strong><span>${pulisci(nomeRuolo(o))}${oraItalia(o.ultima_attivita) ? ` · attivo alle ${oraItalia(o.ultima_attivita)}` : ''}</span></span></span>`).join('')}${online.length > 5 ? `<span class="online-av online-piu" tabindex="0">+${online.length - 5}<span class="online-tip" role="tooltip">${online.slice(5).map(o => `<strong>${pulisci(o.nome + ' ' + o.cognome)}</strong>`).join('')}</span></span>` : ''}</div>` : '';
+  // Pacchetto I1-ter: promemoria della Modalità evento accesa (il rischio vero è dimenticarla)
+  const fineEvento = Date.parse(settings.antispam_evento_fino || '');
+  const eventoHtml = fineEvento && fineEvento > Date.now() && puo(user, '6-2', 'v')
+    ? `<a href="/admin?view=6-2#antispam" class="evento-bollino" title="Moduli pubblici con limite alzato per un evento. Clicca per gestirla in 6.2.">🛡️ <span class="evento-testo">Modalità evento fino alle</span> <span data-ora-evento="${new Date(fineEvento).toISOString()}">${new Date(fineEvento).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}</span></a>`
+    : '';
+  const paginaLegenda = currentView === 'dashboard' ? 'dashboard' : paginaDaVista(currentView);
+  const legendaHtml = iconaLegenda(paginaLegenda);
   const primaryColor = settings.colore_primario || '#D98295';
   const txtPrimario = settings.colore_testo_primario || '#F4F4F5';
 
@@ -277,6 +288,13 @@ export function renderAdminShell(contentHtml, currentView, settings, user, onlin
       /* Pacchetto I1-bis: la barra superiore non segue A− A A+ (compensa l'ingrandimento) */
       .admin-topbar { zoom: var(--a11y-controzoom, 1); }
       ${STILE_COMANDI_NATIVI}
+      ${stileLegenda(settings._base || settings)}
+      .evento-bollino { display:inline-flex; align-items:center; gap:.35rem; white-space:nowrap; padding:.35rem .75rem; border-radius:999px; font-size:.78rem; font-weight:700; text-decoration:none;
+        color:#fcd34d; background:rgba(245,158,11,.14); border:1px solid rgba(245,158,11,.55); }
+      .evento-bollino:hover { background:rgba(245,158,11,.24); }
+      .evento-bollino:focus-visible { outline:3px solid #60A5FA; outline-offset:2px; }
+      body.light-theme .evento-bollino { color:#92400e; background:#fffbeb; border-color:#f59e0b; }
+      @media (max-width: 900px) { .evento-bollino .evento-testo { display:none; } }
     </style>
   </head>
   <body${temaChiaro ? ' class="light-theme"' : ''}>
@@ -292,7 +310,9 @@ export function renderAdminShell(contentHtml, currentView, settings, user, onlin
             <h1 class="topbar-title">${settings.nome_aps} — Gestionale</h1>
           </div>
        <div class="topbar-right">
+        ${eventoHtml}
         ${onlineHtml}
+        ${legendaHtml}
         ${controlliTesto()}
         <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" onclick="toggleTheme()" title="${temaChiaro ? 'Passa al tema scuro' : 'Passa al tema chiaro'}" aria-label="${temaChiaro ? 'Passa al tema scuro' : 'Passa al tema chiaro'}">
           <span aria-hidden="true">${temaChiaro ? '🌙' : '☀️'}</span>
@@ -337,6 +357,7 @@ export function renderAdminShell(contentHtml, currentView, settings, user, onlin
       }
     </script>
     ${scriptControlliTesto}
+    ${SCRIPT_LEGENDA}
     <script>
       // Pagina riaperta col tasto Indietro dalla memoria del browser: si richiede al server (dopo «Esci» porta al login)
       window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });

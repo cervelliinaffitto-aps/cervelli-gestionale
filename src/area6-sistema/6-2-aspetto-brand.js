@@ -10,7 +10,10 @@ import { bloccoDatiExtra } from "../shared/dati-extra.js";
 import { cardTemiLoghi } from "../shared/aspetto-temi.js";
 import { cardFont } from "../shared/font-media.js";
 
-export function renderAspettoBrandView(settings = {}, messaggi = {}) {
+// Pacchetto I1-ter: «schedaInterna» (Legenda colori) entra nel modulo e si salva con «Salva Impostazioni Brand»;
+// «schedeDopo» (Protezione dei moduli pubblici, che ha moduli propri) sta fuori dal modulo ma è numerata e
+// apribile come le altre, e resta sempre l'ultima.
+export function renderAspettoBrandView(settings = {}, messaggi = {}, { schedaInterna = '', schedeDopo = '' } = {}) {
   const s = settings || {};
 
   const macroAree = [
@@ -461,6 +464,9 @@ ${bloccoDatiExtra(s)}
       <!-- BLOCCO 4: CANALI SOCIAL (Pacchetto H, shared/social.js) -->
       ${cardSocial(s, s.colore_primario || "#D98295")}
 
+      <!-- BLOCCO 5: LEGENDA COLORI (Pacchetto I1-ter, shared/legenda-colori.js) -->
+      ${schedaInterna}
+
             <!-- Barra Salva Flottante Sempre Visibile in Basso -->
       <div style="position: fixed; bottom: 20px; right: 30px; left: calc(260px + 30px); background: #1a1a1f; border: 1px solid #33333a; border-radius: 12px; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 10px 30px rgba(0,0,0,0.6); z-index: 9999; backdrop-filter: blur(8px);">
         <div style="display: flex; align-items: center; gap: 10px;">
@@ -475,6 +481,7 @@ ${bloccoDatiExtra(s)}
 
 
     </form>
+    <div class="schede-62-extra">${schedeDopo}</div>
   </div>
 
   <!-- MODALE SELETTORE ICONE ARCHIVIO COMPLETO -->
@@ -795,8 +802,8 @@ function escAttr(v) { return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": 
 // in una scheda chiusa, la scheda si apre da sola per mostrarlo.
 const SCRIPT_SCHEDE = `
   <style>
-    #formBrand > .brand-card { padding: 0; overflow: hidden; margin-bottom: 1rem; }
-    #formBrand > .brand-card > .brand-card-title { margin: 0; }
+    #formBrand > .brand-card, .schede-62-extra > .brand-card { padding: 0; overflow: hidden; margin-bottom: 1rem; }
+    #formBrand > .brand-card > .brand-card-title, .schede-62-extra > .brand-card > .brand-card-title { margin: 0; }
     .scheda-apri { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 0.6rem; padding: 1.15rem 1.5rem; cursor: pointer; color: inherit; font: inherit; }
     .scheda-apri:hover { background: rgba(255,255,255,0.03); }
     .scheda-apri:focus-visible { outline: 3px solid #60A5FA; outline-offset: -3px; border-radius: 14px; }
@@ -817,7 +824,9 @@ const SCRIPT_SCHEDE = `
       var aperte = [];
       try { aperte = JSON.parse(sessionStorage.getItem(CHIAVE) || '[]'); } catch (e) {}
       var hash = location.hash.slice(1);
-      var schede = Array.prototype.filter.call(form.children, function (el) { return el.classList.contains('brand-card'); });
+      var extra = document.querySelector('.schede-62-extra');
+      var figli = Array.prototype.slice.call(form.children).concat(extra ? Array.prototype.slice.call(extra.children) : []);
+      var schede = figli.filter(function (el) { return el.classList.contains('brand-card'); });
       function imposta(s, ap) {
         s.corpo.hidden = !ap;
         s.btn.setAttribute('aria-expanded', ap ? 'true' : 'false');

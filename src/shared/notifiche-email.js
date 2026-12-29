@@ -153,7 +153,9 @@ export const TEMPLATE_SISTEMA = {
       { t: 'riquadro', tono: 'info', testo: 'Cosa puoi fare nel gestionale:\n{{permessi}}' },
       { t: 'paragrafo', testo: 'Il tuo nome utente è questo indirizzo email: {{email}}. Per entrare scegli ora la tua password personale.' },
       { t: 'pulsante', testo: 'Scegli la tua password', url: '{{link}}' },
-      { t: 'riquadro', tono: 'attenzione', testo: 'Il link vale 48 ore e si può usare una sola volta. Se è scaduto, chiedi un nuovo invito alla segreteria.' }
+      { t: 'riquadro', tono: 'attenzione', testo: 'Il link vale 48 ore e si può usare una sola volta. Se è scaduto, chiedi un nuovo invito alla segreteria.' },
+      // Pacchetto I1-ter (decisione del Presidente 29/12/2026): una sola riga, la legenda completa è nel gestionale
+      { t: 'paragrafo', testo: 'Nel gestionale i colori di contatori ed etichette hanno sempre lo stesso significato: in ogni pagina l\'icona 🎨 in alto a destra ne mostra la legenda.' }
     ]
   },
   'ruolo-modificato': {

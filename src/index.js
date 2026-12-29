@@ -43,6 +43,8 @@ import { getAdminUserFromSession, gestisciAccesso } from './shared/accesso-admin
 import { gestisciAllegati } from './shared/allegati.js';
 import { rispostaErrore } from './shared/pagina-errore.js';
 import { pannelloAntispam, statoAntispam, salvaAntispam } from './shared/antispam.js';
+// Pacchetto I1-ter: legenda colori unica
+import { schedaLegenda, legendaDaForm, contatore } from './shared/legenda-colori.js';
 
 
 // Rotte /admin senza permessi di pagina (le altre passano tutte dal controllo centrale qui sotto)
@@ -129,21 +131,16 @@ async function riquadriDashboard(env, settings, user) {
   const attesa = vedeDomande ? await conta("SELECT COUNT(*) AS n FROM soci WHERE stato_richiesta = 'in_attesa' OR stato_richiesta IS NULL") : null;
   const versate = vedeQuote ? await conta("SELECT COUNT(DISTINCT q.socio_id) AS n FROM quote_sociali q JOIN soci s ON CAST(s.id AS TEXT) = CAST(q.socio_id AS TEXT) WHERE q.anno = ? AND LOWER(COALESCE(s.stato_richiesta, '')) IN ('approvato', 'attivo')", anno) : null;
   const num = (v) => v === null ? 'n.d.' : String(v);
-  const card = (colore, titolo, valore, nota, link, coloreNota = '#a1a1aa') => `
-                <a href="${link}" style="background: #111218; border: 1px solid #1e2029; border-top: 4px solid ${colore}; border-radius: 10px; padding: 1.5rem; text-decoration: none; display: block;">
-                  <div style="font-size: 0.8rem; color: #a1a1aa; text-transform: uppercase; font-weight: 600;">${titolo}</div>
-                  <div style="font-size: 2rem; font-weight: 700; color: #ffffff; margin: 0.35rem 0;">${valore}</div>
-                  <div style="font-size: 0.8rem; color: ${coloreNota};">${nota}</div>
-                </a>`;
+  // Pacchetto I1-ter: contatori comuni con i colori della Legenda (6.2)
   const c = [];
-  if (vedeSoci) c.push(card(settings.colore_area_1, 'Soci nel Libro Soci', num(attivi), minori ? `di cui ${minori} minori` : 'Libro Soci →', '/admin?view=1-2'));
-  if (vedeDomande) c.push(card(settings.colore_area_1, 'Domande da esaminare', num(attesa), attesa ? 'In attesa del Consiglio Direttivo →' : 'Nessuna domanda in sospeso', '/admin?view=1-1', attesa ? '#fbbf24' : '#34d399'));
+  if (vedeSoci) c.push(contatore({ significato: 'totale', etichetta: 'Soci nel Libro Soci', valore: num(attivi), nota: minori ? `di cui ${minori} minori →` : 'Libro Soci →', href: '/admin?view=1-2' }));
+  if (vedeDomande) c.push(contatore({ significato: attesa ? 'in_attesa' : 'in_regola', etichetta: 'Domande da esaminare', valore: num(attesa), nota: attesa ? 'In attesa del Consiglio Direttivo →' : 'Nessuna domanda in sospeso', href: '/admin?view=1-1' }));
   if (vedeQuote) {
     const mancano = tenuti !== null && versate !== null ? Math.max(tenuti - versate, 0) : null;
-    c.push(card(settings.colore_area_1, `Quote ${etichetta} versate`, versate === null || tenuti === null ? 'n.d.' : `${versate} / ${tenuti}`, mancano ? `${mancano} da versare →` : 'Tutti in regola', `/admin?view=1-5&anno=${anno}`, mancano ? '#fbbf24' : '#34d399'));
+    c.push(contatore({ significato: mancano ? 'urgente' : 'in_regola', etichetta: `Quote ${etichetta} versate`, valore: versate === null || tenuti === null ? 'n.d.' : `${versate} / ${tenuti}`, nota: mancano ? `${mancano} da versare →` : 'Tutti in regola', href: '/admin?view=1-5' }));
   }
   if (!c.length) return '';
-  return `<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.25rem; margin-bottom: 2.5rem;">${c.join('')}</div>`;
+  return `<section class="contatori" aria-label="Riepilogo" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-bottom: 2.5rem;">${c.join('')}</section>`;
 }
 
 async function gestisci(request, env, ctx, url) {
@@ -221,6 +218,12 @@ async function gestisci(request, env, ctx, url) {
                 ).bind(k, v)
               );
             }
+          }
+
+          // Pacchetto I1-ter: i colori della scheda «Legenda colori» (campi lg_*) diventano la chiave legenda_colori
+          const legenda = legendaDaForm(formData);
+          if (legenda !== null) {
+            stmts.push(env.DB.prepare("INSERT INTO impostazioni_gestionale (chiave, valore) VALUES ('legenda_colori', ?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore").bind(legenda));
           }
 
           if (stmts.length > 0) {
@@ -436,8 +439,12 @@ async function gestisci(request, env, ctx, url) {
           if (url.searchParams.get('error')) {
             messaggi.errore = url.searchParams.get('error');
           }
-          contentHtml = renderAspettoBrandView(settings._base || settings, messaggi)
-            + pannelloAntispam(await statoAntispam(env), { puoModificare: puo(user, '6-2', 'm'), colore: settings.colore_area_6 || settings.colore_primario || '#8b5cf6' });
+          // Pacchetto I1-ter: Legenda colori dentro il modulo; Protezione dei moduli pubblici sempre come ultima scheda
+          const coloreArea6 = settings.colore_area_6 || settings.colore_primario || '#8b5cf6';
+          contentHtml = renderAspettoBrandView(settings._base || settings, messaggi, {
+            schedaInterna: schedaLegenda(settings._base || settings, settings.colore_primario || '#D98295'),
+            schedeDopo: pannelloAntispam(await statoAntispam(env), { puoModificare: puo(user, '6-2', 'm'), colore: coloreArea6 })
+          });
         } else if (view === 'utenti' || view === '6-1') {
           contentHtml = await loadUtentiPermessiView(env, settings, url, user);
         } else if (view === 'log-sistema' || view === '6-4') {

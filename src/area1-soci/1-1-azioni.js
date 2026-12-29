@@ -20,6 +20,9 @@ import { inserisciAdattivo, assicuraColonneSoci, etaDa } from '../shared/soci-db
 import { salvaAllegato, eliminaAllegatiSocio, contaAllegati, riconosciFormato, MAX_BYTE } from '../shared/allegati.js';
 import { caricaSchemaModulo } from '../area5-builder/5-1-form-builder.js';
 import { conDocumenti, registraConsensi } from '../area6-sistema/6-6-dati-legali.js';
+// Pacchetto I1-ter: domande aggiunte in 5.1 anche sul cartaceo, modulo vuoto da stampare
+import { campiExtraIscrizione, paginaModuloVuoto } from './1-1-cartacea.js';
+import { leggiRisposte, riassuntoRisposte } from '../public-forms/modulo-pubblico.js';
 
 // Campi di consenso del modulo «iscrizione» (5.1 + documenti in vigore di 6.6): gli stessi della domanda online
 export async function consensiIscrizione(env) {
@@ -37,9 +40,11 @@ export async function consensiIscrizione(env) {
       documento: c.documento ? `${c.documento.titolo} v${c.documento.versione}` : ''
     });
   }));
-  return { schema, campi };
+  // Pacchetto I1-ter: anche le domande aggiunte in 5.1 (non di sistema), per il cartaceo e il modulo vuoto
+  return { schema, campi, extra: campiExtraIscrizione(schema, campi.map(c => c.chiave)) };
 }
 
+const extraCampi = (schema, campi) => campiExtraIscrizione(schema, campi.map(c => c.chiave));
 const visibilePer = (v, percorso) => !v || v === 'sempre' || (percorso === 'minorenne' ? v === 'minore' : v === 'adulto');
 
 export async function loadDomandeView(env, settings, url, user) {
@@ -76,9 +81,9 @@ export async function loadDomandeView(env, settings, url, user) {
       nonAccolte = rr.results || [];
     } catch (_) {}
   const conteggi = await contaAllegati(env, ['domanda_firmata']);
-  const { campi } = await consensiIscrizione(env);
+  const { campi, extra } = await consensiIscrizione(env);
   return renderDomandeView(listaDomande, settings, url.searchParams.get('msg') || '', nonAccolte, {
-    conteggi, consensi: campi, errore: url.searchParams.get('error') || '',
+    conteggi, consensi: campi, extra, errore: url.searchParams.get('error') || '',
     puoModificare: puo(user, '1-1', 'm'), puoEliminare: puo(user, '1-1', 'e')
   });
 }
@@ -86,6 +91,12 @@ export async function loadDomandeView(env, settings, url, user) {
 // Restituisce null se la richiesta non riguarda queste operazioni
 export async function gestisciAzioniSoci(request, env, ctx, url) {
     if (url.pathname === '/admin/domanda-cartacea' && request.method === 'POST') return domandaCartacea(request, env, url);
+    // Pacchetto I1-ter: modulo cartaceo vuoto, generato dallo schema 5.1 e dai documenti di 6.6 (permesso: vedere 1.1)
+    if (url.pathname === '/admin/modulo-cartaceo-vuoto' && request.method === 'GET') {
+      const settings = await caricaImpostazioni(env);
+      const { campi, extra } = await consensiIscrizione(env);
+      return new Response(paginaModuloVuoto({ settings, consensi: campi, extra }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+    }
 
     // Gestione Delibera e Approvazione Socio POST (Sezione 1.1)
     if (url.pathname === '/admin/approva-socio' && request.method === 'POST') {
@@ -414,20 +425,29 @@ async function domandaCartacea(request, env, url) {
     campi.filter(c => visibilePer(c.visibile, percorso) && c.obbligatorio).forEach(c => {
       if (!g(c.chiave)) errori.push(`consenso «${c.etichetta.slice(0, 60)}»: indica cosa risulta firmato sul modulo`);
     });
+    // Pacchetto I1-ter: domande aggiunte in 5.1, con le stesse regole del modulo online
+    const chiaviExtra = new Set(extraCampi(schema, campi).map(c => c.chiave));
+    const risposteExtra = { dati: {}, errori: [] };
+    if (schema && chiaviExtra.size) {
+      const r = leggiRisposte(schema, f, percorso, true);
+      Object.keys(r.dati).forEach(k => { if (chiaviExtra.has(k)) risposteExtra.dati[k] = r.dati[k]; });
+      extraCampi(schema, campi).filter(c => c.obbligatorio && visibilePer(c.visibile, percorso) && risposteExtra.dati[c.chiave] === undefined)
+        .forEach(c => errori.push(`manca la risposta a «${String(c.etichetta).replace(/\{nome_aps\}/g, 'APS').slice(0, 60)}»`));
+    }
     if (conScansione) {
       if (scansione.size > MAX_BYTE) errori.push('la scansione supera i 10 MB');
       else if (!(await riconosciFormato(scansione))) errori.push('la scansione deve essere un PDF, un JPG o un PNG');
     }
     if (errori.length) return errore('Domanda cartacea non registrata. Controlla: ' + errori.join('; ') + '.');
 
-    const doppio = await env.DB.prepare('SELECT id, nome, cognome, stato_richiesta FROM soci WHERE codice_fiscale = ?').bind(cf).first();
+    const doppio = await env.DB.prepare('SELECT * FROM soci WHERE codice_fiscale = ?').bind(cf).first();
     if (doppio) {
       const st = String(doppio.stato_richiesta || '').toLowerCase();
       const dove = st === 'approvato' || st === 'attivo' ? { pagina: '1-2', testo: 'nel Libro Soci (1.2)' }
         : st === 'respinto' ? { pagina: '1-1', testo: 'tra le domande non accolte (1.1)' }
         : { pagina: '1-1', testo: 'tra le domande in attesa (1.1)' };
       return errore(`Domanda cartacea non registrata: il codice fiscale ${cf} è già presente ${dove.testo}, scheda n. ${doppio.id} (${`${doppio.cognome || ''} ${doppio.nome || ''}`.trim()}).`,
-        { scheda: String(doppio.id), pagina: dove.pagina, campo: 'cart_cf' });
+        { scheda: String(doppio.id), pagina: dove.pagina, campo: 'cart_cf', tessera: String(doppio.numero_tessera_aps || doppio.numero_tessera || '') });
     }
 
     // 1. Tutore (solo minorenni): si riusa se già registrato con lo stesso codice fiscale
@@ -440,7 +460,8 @@ async function domandaCartacea(request, env, url) {
 
     // 2. Socio in attesa di delibera, con canale «cartaceo»
     const tipo = minorenne ? 'minore' : 'ordinario';
-    const note = [g('note'), minorenne && indirizzo ? `Residenza indicata dal genitore/tutore: ${indirizzo}` : ''].filter(Boolean).join(' · ');
+    const testoExtra = schema ? riassuntoRisposte(schema, risposteExtra.dati) : '';
+    const note = [g('note'), minorenne && indirizzo ? `Residenza indicata dal genitore/tutore: ${indirizzo}` : '', testoExtra ? `Risposte aggiuntive: ${testoExtra}` : ''].filter(Boolean).join(' · ');
     const r = await inserisciAdattivo(env, 'soci', {
       tipo_socio: tipo, tipologia_socio: tipo, is_minore: minorenne ? 1 : 0, stato_richiesta: 'in_attesa', stato_ammissione: 'in_attesa',
       canale_domanda: 'cartaceo', originale_acquisito: 1, data_domanda: dataDomanda,
@@ -460,6 +481,14 @@ async function domandaCartacea(request, env, url) {
         .bind(socioId, g('consenso_statuto') ? 1 : 0, g('consenso_privacy') ? 1 : 0, vf === 'no' ? 0 : (vf ? 1 : -1), dataDomanda).run();
     } catch (e) { console.error('Consensi della domanda cartacea non salvati:', e); }
     if (schema) await registraConsensi(env, schema, f, { modulo: 'iscrizione', percorso, socioId, nominativo: `${nome} ${cognome}`, email, modalita: 'cartaceo' });
+
+    // 3-bis. Risposte alle domande aggiunte in 5.1 (come la domanda online: tabella moduli_risposte)
+    if (Object.keys(risposteExtra.dati).length) {
+      try {
+        await env.DB.prepare("INSERT INTO moduli_risposte (slug, versione, dati_json, nominativo, email, stato, socio_id) VALUES ('iscrizione', NULL, ?, ?, ?, 'nuova', ?)")
+          .bind(JSON.stringify(risposteExtra.dati), `${nome} ${cognome}`, email, socioId).run();
+      } catch (e) { console.error('Risposte aggiuntive della domanda cartacea non salvate:', e); }
+    }
 
     // 4. Scansione firmata (facoltativa): documento riservato su R2
     let avviso = '';
