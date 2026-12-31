@@ -2,7 +2,7 @@
 // Libro Soci Ufficiale: anagrafica soci, fascicolo popup, stampa tessera, annullamento delibera ed eliminazione.
 import { meseInizio, annoSocialeCorrente, etichettaAnno } from '../shared/anno-sociale.js';
 // Pacchetto I1-ter: contatori e bollini della Legenda colori; domanda firmata (scansione) visibile anche qui (debito D10)
-import { rigaContatori } from '../shared/legenda-colori.js';
+import { rigaContatori, SCRIPT_RIGA_TROVATA } from '../shared/legenda-colori.js';
 import { pannelloAllegati, SCRIPT_ALLEGATI } from '../shared/allegati.js';
 
 function escapeHtml(value) {
@@ -630,15 +630,19 @@ export function renderLibroSociView(soci = [], settings = {}, msg = '', opzioni 
         document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(link.href);
       });
 
+      ${SCRIPT_RIGA_TROVATA}
       mostra();
       // Dopo il salvataggio di una modifica si riapre la scheda del socio
       var apriDopo = '${/^\d{1,10}$/.test(String(apriId)) ? apriId : ''}';
       if (apriDopo) {
         var sa = dati.find(function (x) { return String(x.id) === apriDopo; });
         // Pacchetto I1-ter: arrivando da «Vai al socio (tessera n. …)» la riga è evidenziata e la scheda si apre
+        // Pacchetto I1-quater: dal link di un doppione (evidenzia=1) la scheda NON si apre sopra la riga: si scorre e si evidenzia
+        var daDoppione = new URLSearchParams(location.search).get('evidenzia') === '1';
         var tr = tbody.querySelector('tr[data-socio-id="' + apriDopo + '"]');
-        if (tr) { tr.classList.add('riga-evidenziata'); tr.scrollIntoView({ block: 'center' }); }
-        if (sa) apriFascicolo(sa);
+        if (!tr && daDoppione && sa) { ricerca.value = ''; filtro.value = 'tutti'; mostra(); tr = tbody.querySelector('tr[data-socio-id="' + apriDopo + '"]'); }
+        if (daDoppione) portaARiga(tr, 'Socio già presente: tessera n. ' + ((sa && (sa.numero_tessera_aps || sa.numero_tessera)) || '—') + '. Tocca la riga per aprire la scheda.');
+        else { if (tr) { tr.classList.add('riga-evidenziata'); tr.scrollIntoView({ block: 'center' }); } if (sa) apriFascicolo(sa); }
       }
       document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && modaleBackdrop.classList.contains('open')) chiudiFascicolo(); });
     })();

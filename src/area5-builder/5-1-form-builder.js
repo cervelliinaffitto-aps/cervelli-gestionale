@@ -1,5 +1,7 @@
 import { leggibileSu } from '../shared/aspetto-temi.js';
 import { attrPredefinito } from '../shared/campi-predefiniti.js';
+// Pacchetto I1-quater: opzione «Altro» e descrizione delle risposte
+import { pulisciDettaglio, etichettaConDettaglio, chiaveBase, AVVISO_DETTAGLIO, ETICHETTA_DETTAGLIO } from '../shared/opzioni-dettaglio.js';
 import { EVENTI_EMAIL, DESTINATARI_EMAIL, EVENTI_DA_MODULO, EVENTI_VITA_ASSOCIATIVA, perChiDi, leggiRegole, salvaRegole, regoleDiRiserva, assicuraTabelleEmail } from '../shared/notifiche-email.js';
 // src/area5-builder/5-1-form-builder.js
 // Sezione 5.1 - Form Builder Dinamico: la "fabbrica dei moduli"
@@ -260,8 +262,9 @@ function pulisciCampoLibero(c, chiaviUsate, prefissoExtra) {
     visibile: 'sempre',
     larghezza: c.larghezza === 'piena' ? 'piena' : 'meta',
     opzioni: conOpzioni ? (Array.isArray(c.opzioni) ? c.opzioni : []).slice(0, 50)
-      .map((o, n) => ({ valore: pulisciValore(o.valore, n), etichetta: txt(o.etichetta, 300) }))
-      .filter(o => o.etichetta) : []
+      .map((o, n) => ({ valore: pulisciValore(o.valore, n), etichetta: txt(o.etichetta, 300), ...pulisciDettaglio(o) }))
+      .filter(o => o.etichetta) : [],
+    ...(conOpzioni && txt(c.avvisoDettaglio, 300) ? { avvisoDettaglio: txt(c.avvisoDettaglio, 300) } : {})
   };
 }
 
@@ -307,8 +310,9 @@ function normalizzaSistema(slug, input) {
                 return r;
               });
             } else {
-              const op = cIn.opzioni.slice(0, 50).map((o, n) => ({ valore: pulisciValore(o.valore, n), etichetta: txt(o.etichetta, 300) })).filter(o => o.etichetta);
+              const op = cIn.opzioni.slice(0, 50).map((o, n) => ({ valore: pulisciValore(o.valore, n), etichetta: txt(o.etichetta, 300), ...pulisciDettaglio(o) })).filter(o => o.etichetta);
               c.opzioni = op.length ? op : cBase.opzioni;
+              if (txt(cIn.avvisoDettaglio, 300)) c.avvisoDettaglio = txt(cIn.avvisoDettaglio, 300);
             }
           }
           campi.push(c);
@@ -409,12 +413,13 @@ export function etichetteCampi(schema) {
   (schema.passi || []).forEach(p => (p.campi || []).forEach(c => { if (c.tipo !== 'info') out.push({ chiave: c.chiave, etichetta: c.etichetta, tipo: c.tipo, opzioni: c.opzioni || [] }); }));
   return out;
 }
-export function valoreLeggibile(campo, v) {
+// dati (facoltativo): tutte le risposte, per aggiungere la descrizione dell'opzione scelta («Altro: …», Pacchetto I1-quater)
+export function valoreLeggibile(campo, v, dati) {
   if (v === undefined || v === null || v === '') return '';
   if (campo.tipo === 'conferma') return v ? 'Sì' : '';
   if (campo.opzioni && campo.opzioni.length) {
     const lista = Array.isArray(v) ? v : [v];
-    return lista.map(x => (campo.opzioni.find(o => o.valore === x) || {}).etichetta || x).join(', ');
+    return lista.map(x => etichettaConDettaglio({ chiave: campo.chiave, opzioni: campo.opzioni }, x, dati)).join(', ');
   }
   return Array.isArray(v) ? v.join(', ') : String(v);
 }
@@ -460,12 +465,12 @@ async function esportaCsv(env, url) {
   const campi = etichetteCampi(modulo.schema);
   const chiaviNote = new Set(campi.map(c => c.chiave));
   const extra = [];
-  righe.forEach(x => { let d = {}; try { d = JSON.parse(x.dati_json); } catch (_) {} Object.keys(d).forEach(k => { if (!chiaviNote.has(k) && k !== 'socio_id') { chiaviNote.add(k); extra.push({ chiave: k, etichetta: k, tipo: 'testo', opzioni: [] }); } }); });
+  righe.forEach(x => { let d = {}; try { d = JSON.parse(x.dati_json); } catch (_) {} Object.keys(d).forEach(k => { if (!chiaviNote.has(k) && !chiaviNote.has(chiaveBase(k)) && k !== 'socio_id') { chiaviNote.add(k); extra.push({ chiave: k, etichetta: k, tipo: 'testo', opzioni: [] }); } }); });
   const tutti = campi.concat(extra);
   const testa = ['Ricevuta il', 'Stato'].concat(tutti.map(c => c.etichetta.slice(0, 80)));
   const corpo = righe.map(x => {
     let d = {}; try { d = JSON.parse(x.dati_json); } catch (_) {}
-    return [dataIt(x.ricevuto_il), x.stato || ''].concat(tutti.map(c => valoreLeggibile(c, d[c.chiave]))).map(csvCella).join(';');
+    return [dataIt(x.ricevuto_il), x.stato || ''].concat(tutti.map(c => valoreLeggibile(c, d[c.chiave], d))).map(csvCella).join(';');
   });
   const oggi = new Date().toISOString().slice(0, 10);
   return new Response('\uFEFF' + [testa.map(csvCella).join(';')].concat(corpo).join('\r\n'), {
@@ -1148,7 +1153,8 @@ async function vistaEditor(env, settings, url, modulo) {
   const datiJson = JSON.stringify({
     schema: modulo.schema, tipi: TIPI_CAMPO, visibilita: sistema ? VISIBILITA_SISTEMA : VISIBILITA_LIBERA,
     sistema, nomeAps: settings.nome_aps || 'la nostra APS', testoInvio: imp.testoInvio || '',
-    rimovibili: sistema ? mappaRimovibili(modulo.slug) : {}
+    rimovibili: sistema ? mappaRimovibili(modulo.slug) : {},
+    avvisoDettaglio: AVVISO_DETTAGLIO, etichettaDettaglio: ETICHETTA_DETTAGLIO
   }).replace(/</g, '\\u003c');
 
   return `${stili(colore)}
@@ -1185,6 +1191,14 @@ async function vistaEditor(env, settings, url, modulo) {
     .fb-schermo .pv-invio { margin-top:1rem; text-align:right; }
     .fb-schermo .pv-invio span { display:inline-block; background:#22c55e; color:#fff; font-weight:600; font-size:0.8rem; padding:0.5rem 0.9rem; border-radius:6px; }
     .fb-opz { display:flex; gap:0.4rem; margin-bottom:0.4rem; }
+    .fb-opz-blocco { border:1px solid #272a37; border-radius:8px; padding:0.45rem; margin-bottom:0.45rem; }
+    .fb-opz-blocco .fb-opz { margin-bottom:0; }
+    .fb-opz-dett { display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; font-size:0.78rem; color:#a1a1aa; margin-top:0.4rem; }
+    .fb-opz-dett label { display:inline-flex; gap:0.3rem; align-items:center; cursor:pointer; }
+    .fb-opz-dett .fb-input { flex:1; min-width:9rem; padding:0.35rem 0.5rem; font-size:0.8rem; }
+    .fb-schermo .pv-dett { font-size:0.72rem; color:#a1a1aa; margin:-0.2rem 0 0.4rem 1rem; }
+    body.light-theme .fb-opz-blocco { border-color:#e4e4e7; }
+    body.light-theme .fb-opz-dett, body.light-theme .fb-schermo .pv-dett { color:#52525b; }
     .fb-modifiche { display:none; align-items:center; gap:0.35rem; background:#f59e0b; color:#1c1917; font-size:0.8rem; font-weight:700; padding:0.42rem 0.8rem; border-radius:999px; box-shadow:0 0 0 3px rgba(245,158,11,0.25); animation:fbPulsa 1.6s ease-in-out infinite; }
     .fb-modifiche.visibile { display:inline-flex; }
     @keyframes fbPulsa { 50% { box-shadow:0 0 0 6px rgba(245,158,11,0.08); } }
@@ -1335,7 +1349,12 @@ async function vistaEditor(env, settings, url, modulo) {
       <div id="fb-mc-opzioni-box" style="display:none;">
         <div class="fb-muted" style="margin-bottom:0.4rem;">Opzioni di risposta</div>
         <div id="fb-mc-opzioni"></div>
-        <button type="button" class="fb-btn fb-btn-mini" id="fb-mc-add-opz">＋ Aggiungi opzione</button>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+          <button type="button" class="fb-btn fb-btn-mini" id="fb-mc-add-opz">＋ Aggiungi opzione</button>
+          <button type="button" class="fb-btn fb-btn-mini" id="fb-mc-add-altro" title="Aggiunge l'opzione «Altro» con il campo «Specifica» che compare quando viene scelta">＋ Aggiungi «Altro»</button>
+        </div>
+        <p class="fb-muted" style="font-size:0.74rem;margin:0.5rem 0 0.6rem;">✎ = quando la persona sceglie quell'opzione compare un campo di testo per descriverla (es. «Sì» → «Quali?»).</p>
+        <label class="fb-lab" id="fb-mc-avviso-box" style="display:none;">Avviso sotto i campi di descrizione<input class="fb-input" id="fb-mc-avviso" maxlength="300" placeholder=""><span class="fb-muted" style="font-size:0.72rem;">Vuoto = testo predefinito. Scrivi «-» per non mostrare alcun avviso.</span></label>
       </div>
       <div class="fb-chiudi-riga">
         <button type="button" class="fb-btn" data-chiudi="fb-modal-campo">Annulla</button>
@@ -1443,6 +1462,7 @@ function clientEditor() {
   function visibilePer(v) { return !v || v === 'sempre' || v === percorso; }
   function testo(o, chiave, chiaveMin) { return percorso === 'minore' && o[chiaveMin] ? o[chiaveMin] : o[chiave]; }
 
+  function pvDett(o) { return o.dettaglio ? '<div class="pv-dett">✎ se «' + e(o.etichetta) + '»: ' + e(o.dettaglioEtichetta || D.etichettaDettaglio) + (o.dettaglioObbligatorio === false ? '' : ' *') + '</div>' : ''; }
   function renderCampoPv(c) {
     var req = c.obbligatorio ? ' *' : '';
     var et = testo(c, 'etichetta', 'etichettaMinore');
@@ -1451,8 +1471,8 @@ function clientEditor() {
     var corpo;
     if (c.tipo === 'conferma') corpo = '<div class="pv-chk"><input type="checkbox" disabled><span>' + e(nomeAps(et)) + req + '</span></div>' + aiuto;
     else if (c.tipo === 'info') corpo = '<div class="pv-desc" style="margin:0;">' + e(nomeAps(et)) + '</div>';
-    else if (c.tipo === 'scelta_singola' || c.tipo === 'scelta_multipla') corpo = '<label class="pv-l">' + e(et) + req + '</label>' + (c.opzioni || []).map(function (o) { return '<div class="pv-scelta">' + (c.tipo === 'scelta_singola' ? '○ ' : '☐ ') + e(o.etichetta) + (o.descrizione ? '<small>' + e(o.descrizione) + '</small>' : '') + '</div>'; }).join('') + aiuto;
-    else if (c.tipo === 'scelta') corpo = '<label class="pv-l">' + e(et) + req + '</label><select class="pv-in" disabled>' + (c.obbligatorio ? '<option>— Seleziona —</option>' : '') + (c.opzioni || []).map(function (o) { return '<option>' + e(o.etichetta) + '</option>'; }).join('') + '</select>' + aiuto;
+    else if (c.tipo === 'scelta_singola' || c.tipo === 'scelta_multipla') corpo = '<label class="pv-l">' + e(et) + req + '</label>' + (c.opzioni || []).map(function (o) { return '<div class="pv-scelta">' + (c.tipo === 'scelta_singola' ? '○ ' : '☐ ') + e(o.etichetta) + (o.descrizione ? '<small>' + e(o.descrizione) + '</small>' : '') + '</div>' + pvDett(o); }).join('') + aiuto;
+    else if (c.tipo === 'scelta') corpo = '<label class="pv-l">' + e(et) + req + '</label><select class="pv-in" disabled>' + (c.obbligatorio ? '<option>— Seleziona —</option>' : '') + (c.opzioni || []).map(function (o) { return '<option>' + e(o.etichetta) + '</option>'; }).join('') + '</select>' + (c.opzioni || []).map(pvDett).join('') + aiuto;
     else if (c.tipo === 'testo_lungo') corpo = '<label class="pv-l">' + e(et) + req + '</label><textarea class="pv-in" rows="2" disabled placeholder="' + e(c.placeholder) + '"></textarea>' + aiuto;
     else corpo = '<label class="pv-l">' + e(et) + req + '</label><input class="pv-in" disabled placeholder="' + e(c.tipo === 'data' ? 'gg/mm/aaaa' : c.placeholder) + '">' + aiuto;
     return '<div class="' + cls + '">' + corpo + '</div>';
@@ -1474,21 +1494,40 @@ function clientEditor() {
   }
 
   // ---- Modale campo ----
+  // Pacchetto I1-quater: per ogni opzione si può chiedere una descrizione (✎); «Altro» ha la descrizione già attiva
   function righeOpzioni(op, bloccate, conDesc) {
     $('fb-mc-opzioni').innerHTML = op.map(function (o, i) {
-      return '<div class="fb-opz"><input class="fb-input" data-opz="' + i + '" value="' + e(o.etichetta) + '" placeholder="Testo opzione">' +
+      var riga = '<div class="fb-opz"><input class="fb-input" data-opz="' + i + '" value="' + e(o.etichetta) + '" placeholder="Testo opzione" aria-label="Testo dell\'opzione ' + (i + 1) + '">' +
         (conDesc ? '<input class="fb-input" data-opzdesc="' + i + '" value="' + e(o.descrizione || '') + '" placeholder="Descrizione">' : '') +
-        (bloccate ? '' : '<button type="button" class="fb-btn fb-btn-mini fb-btn-danger" data-delopz="' + i + '">✕</button>') + '</div>';
+        (bloccate ? '' : '<button type="button" class="fb-btn fb-btn-mini fb-btn-danger" data-delopz="' + i + '" aria-label="Togli l\'opzione ' + (i + 1) + '">✕</button>') + '</div>';
+      if (bloccate) return riga;
+      var on = !!o.dettaglio;
+      return '<div class="fb-opz-blocco">' + riga + '<div class="fb-opz-dett">' +
+        '<label><input type="checkbox" data-dett="' + i + '"' + (on ? ' checked' : '') + '> ✎ Chiedi una descrizione</label>' +
+        '<input class="fb-input" data-dettet="' + i + '" value="' + e(o.dettaglioEtichetta || '') + '" placeholder="' + e(D.etichettaDettaglio) + '" aria-label="Testo del campo di descrizione"' + (on ? '' : ' hidden') + '>' +
+        '<label' + (on ? '' : ' hidden') + ' data-dettobbbox="' + i + '"><input type="checkbox" data-dettobb="' + i + '"' + (o.dettaglioObbligatorio === false ? '' : ' checked') + '> obbligatoria</label>' +
+        '</div></div>';
     }).join('');
     $('fb-mc-add-opz').style.display = bloccate ? 'none' : '';
+    var haAltro = op.some(function (o) { return o.altro; });
+    $('fb-mc-add-altro').style.display = bloccate || haAltro ? 'none' : '';
+    $('fb-mc-avviso-box').style.display = !bloccate && op.some(function (o) { return o.dettaglio; }) ? '' : 'none';
   }
   function leggiOpzioni() {
-    return Array.prototype.map.call($('fb-mc-opzioni').querySelectorAll('[data-opz]'), function (inp) {
+    var box = $('fb-mc-opzioni');
+    return Array.prototype.map.call(box.querySelectorAll('[data-opz]'), function (inp) {
       var i = inp.getAttribute('data-opz');
       var base = edit.opzioniTmp[i] || {};
-      var d = $('fb-mc-opzioni').querySelector('[data-opzdesc="' + i + '"]');
+      var d = box.querySelector('[data-opzdesc="' + i + '"]');
       var o = { valore: base.valore || '', etichetta: inp.value.trim() };
       if (d) o.descrizione = d.value.trim();
+      if (base.altro) o.altro = true;
+      var dt = box.querySelector('[data-dett="' + i + '"]');
+      if (dt && dt.checked) {
+        o.dettaglio = true;
+        o.dettaglioEtichetta = (box.querySelector('[data-dettet="' + i + '"]').value || '').trim();
+        o.dettaglioObbligatorio = box.querySelector('[data-dettobb="' + i + '"]').checked;
+      } else if (o.altro) { delete o.altro; }
       return o;
     });
   }
@@ -1516,6 +1555,7 @@ function clientEditor() {
     $('fb-mc-obb-nota').textContent = c.bloccaObbligatorio ? '(sempre obbligatorio: serve per legge o per l\'anagrafica)' : '';
     var conDesc = (c.opzioni || []).some(function (o) { return o.descrizione !== undefined; });
     righeOpzioni(edit.opzioniTmp, !!c.opzioniBloccate, conDesc);
+    $('fb-mc-avviso').value = c.avvisoDettaglio || ''; $('fb-mc-avviso').placeholder = D.avvisoDettaglio;
     aggiornaBoxOpzioni();
     $('fb-modal-campo').classList.add('aperto');
     setTimeout(function () { $('fb-mc-etichetta').focus(); }, 50);
@@ -1524,6 +1564,17 @@ function clientEditor() {
   $('fb-mc-add-opz').addEventListener('click', function () {
     edit.opzioniTmp = leggiOpzioni(); edit.opzioniTmp.push({ valore: '', etichetta: '' });
     righeOpzioni(edit.opzioniTmp, false, false);
+  });
+  $('fb-mc-add-altro').addEventListener('click', function () {
+    edit.opzioniTmp = leggiOpzioni(); edit.opzioniTmp.push({ valore: 'altro', etichetta: 'Altro', altro: true, dettaglio: true, dettaglioEtichetta: '', dettaglioObbligatorio: true });
+    righeOpzioni(edit.opzioniTmp, false, false);
+  });
+  $('fb-mc-opzioni').addEventListener('change', function (ev) {
+    var t = ev.target; if (!t.hasAttribute('data-dett')) return;
+    var i = t.getAttribute('data-dett'), box = $('fb-mc-opzioni');
+    box.querySelector('[data-dettet="' + i + '"]').hidden = !t.checked;
+    box.querySelector('[data-dettobbbox="' + i + '"]').hidden = !t.checked;
+    $('fb-mc-avviso-box').style.display = box.querySelector('[data-dett]:checked') ? '' : 'none';
   });
   $('fb-mc-opzioni').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-delopz]'); if (!b) return;
@@ -1544,8 +1595,10 @@ function clientEditor() {
     if (CON_OPZIONI.indexOf(c.tipo) > -1) {
       var op = leggiOpzioni().filter(function (o) { return o.etichetta; });
       if (!op.length) { alert('Aggiungi almeno un\'opzione di risposta.'); return; }
-      op.forEach(function (o, i) { if (!o.valore) o.valore = (o.etichetta.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30) || 'opzione') + '_' + (i + 1); });
+      op.forEach(function (o, i) { if (!o.valore && o.altro) o.valore = 'altro'; if (!o.valore) o.valore = (o.etichetta.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30) || 'opzione') + '_' + (i + 1); });
       c.opzioni = op;
+      var av = $('fb-mc-avviso').value.trim();
+      if (av && op.some(function (o) { return o.dettaglio; })) c.avvisoDettaglio = av; else delete c.avvisoDettaglio;
     } else if (!c.sistema) { c.opzioni = []; }
     if (edit.ci === null) {
       c.chiave = (D.sistema ? 'extra_' : '') + (et.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 28) || 'campo');
@@ -1696,7 +1749,7 @@ async function vistaRisposte(env, settings, url, modulo) {
           <span class="fb-risp-nome">${st === 'nuova' ? '🔴 ' : ''}${esc(x.nominativo || 'Senza nome')}<span class="fb-muted" style="font-weight:400;"> · ${esc(x.email || '')}</span></span>
           <span class="fb-muted">${esc(dataIt(x.ricevuto_il))}</span>
         </summary>
-        <dl class="fb-risp-corpo">${campi.map(c => `<dt>${esc(c.etichetta.slice(0, 90))}</dt><dd>${esc(valoreLeggibile(c, d[c.chiave])) || '—'}</dd>`).join('')}</dl>
+        <dl class="fb-risp-corpo">${campi.map(c => `<dt>${esc(c.etichetta.slice(0, 90))}</dt><dd>${esc(valoreLeggibile(c, d[c.chiave], d)) || '—'}</dd>`).join('')}</dl>
         <div class="fb-azioni" style="padding:0 0.85rem 0.85rem;">
           ${st !== 'letta' ? formAz(x, 'risposta-stato', 'letta', '✓ Segna come letta') : formAz(x, 'risposta-stato', 'nuova', '🔴 Segna come nuova')}
           ${st !== 'archiviata' ? formAz(x, 'risposta-stato', 'archiviata', '🗄️ Archivia') : ''}

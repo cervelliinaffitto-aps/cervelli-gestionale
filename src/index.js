@@ -17,7 +17,7 @@ import { loadRegistroVolontariView, handleVolontariPost } from './area1-soci/1-3
 import { loadRegistroMinoriView, handleMinoriPost } from './area1-soci/1-4-registro-minori.js';
 import { loadTessereQuoteView, handleTessereQuotePost } from './area1-soci/1-5-tessere-quote.js';
 import { loadDomandeView, gestisciAzioniSoci } from './area1-soci/1-1-azioni.js';
-import { renderAspettoBrandView } from './area6-sistema/6-2-aspetto-brand.js';
+import { renderAspettoBrandView, CHIAVI_SCHEDE_62, valoreSchedaValido } from './area6-sistema/6-2-aspetto-brand.js';
 import { renderWizardIscrizione, handleIscrizionePost } from './public-forms/wizard-iscrizione.js';
 import { gestisciResetPassword } from './shared/reset-password.js';
 import { loadFormBuilderView, handleFormBuilderPost } from './area5-builder/5-1-form-builder.js';
@@ -205,13 +205,15 @@ async function gestisci(request, env, ctx, url) {
             'icona_area_1', 'icona_area_2', 'icona_area_3', 'icona_area_4', 'icona_area_5', 'icona_area_6',
             ...CHIAVI_SOCIAL, 'social_whatsapp', 'note_legali_footer', 'dati_extra', 'nota_ricevuta',
             ...CHIAVI_TEMI,
-            ...CHIAVI_FONT
+            ...CHIAVI_FONT,
+            ...CHIAVI_SCHEDE_62 // Pacchetto I1-quater: icone delle schede di 6.2
           ];
 
           const stmts = [];
           for (const k of chiaviSalvate) {
             if (formData.has(k)) {
               const v = formData.get(k).toString();
+              if (k.startsWith('scheda62_') && !valoreSchedaValido(k, v)) continue;
               stmts.push(
                 env.DB.prepare(
                   "INSERT INTO impostazioni_gestionale (chiave, valore) VALUES (?, ?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore"

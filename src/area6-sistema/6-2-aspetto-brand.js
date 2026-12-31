@@ -13,6 +13,25 @@ import { cardFont } from "../shared/font-media.js";
 // Pacchetto I1-ter: «schedaInterna» (Legenda colori) entra nel modulo e si salva con «Salva Impostazioni Brand»;
 // «schedeDopo» (Protezione dei moduli pubblici, che ha moduli propri) sta fuori dal modulo ma è numerata e
 // apribile come le altre, e resta sempre l'ultima.
+// Pacchetto I1-quater: icona e colore di ogni scheda di 6.2, scelti dall'archivio icone come per le Macro-Aree.
+// Chiavi in impostazioni_gestionale: scheda62_icona_<id> e scheda62_colore_<id>. Il colore resta solo sull'icona.
+export const SCHEDE_62 = [
+  { id: 'dati-istituzionali', icona: 'landmark', colore: '#3B82F6' },
+  { id: 'temi-loghi', icona: 'palette', colore: '#A855F7' },
+  { id: 'caratteri-font', icona: 'scroll', colore: '#F59E0B' },
+  { id: 'macro-aree', icona: 'masks', colore: '#10B981' },
+  { id: 'canali-social', icona: 'globe', colore: '#EC4899' },
+  { id: 'legenda-colori', icona: 'sparkles', colore: '#EAB308' },
+  { id: 'antispam', icona: 'shield-check', colore: '#EF4444' }
+];
+const chiaveScheda = (id) => id.replace(/-/g, '_');
+export const CHIAVI_SCHEDE_62 = SCHEDE_62.flatMap(x => [`scheda62_icona_${chiaveScheda(x.id)}`, `scheda62_colore_${chiaveScheda(x.id)}`]);
+// Il salvataggio accetta solo un id dell'archivio e un colore #RRGGBB
+export function valoreSchedaValido(k, v) {
+  if (k.startsWith('scheda62_colore_')) return /^#[0-9a-f]{6}$/i.test(v);
+  return ARCHIVIO_ICONE.some(i => i.id === v);
+}
+
 export function renderAspettoBrandView(settings = {}, messaggi = {}, { schedaInterna = '', schedeDopo = '' } = {}) {
   const s = settings || {};
 
@@ -354,7 +373,7 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}, { schedaInt
     <form method="POST" action="/admin/config/aspetto" id="formBrand">
 
       <!-- BLOCCO 1: IDENTITA APS & DATI LEGALI -->
-      <div class="brand-card">
+      <div class="brand-card" id="dati-istituzionali">
         <div class="brand-card-title">
           <svg width="22" height="22" fill="none" stroke="${s.colore_primario || "#D98295"}" stroke-width="2" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           <span>Dati Istituzionali & Legali APS</span>
@@ -760,6 +779,14 @@ ${bloccoDatiExtra(s)}
       if (!currentTargetAreaKey) return;
       var item = iconDb.find(function(it) { return it.id === iconId; });
       if (!item) return;
+      // Pacchetto I1-quater: icona di una scheda di 6.2
+      if (currentTargetAreaKey.indexOf('scheda:') === 0) {
+        var kS = currentTargetAreaKey.slice(7);
+        var inS = document.getElementById('scheda62_icona_' + kS); if (inS) inS.value = item.id;
+        if (window.disegnaIconaScheda) window.disegnaIconaScheda(kS);
+        closeIconPicker();
+        return;
+      }
 
       var hiddenInput = document.getElementById("input_icon_" + currentTargetAreaKey);
       if (hiddenInput) hiddenInput.value = item.id;
@@ -788,6 +815,12 @@ ${bloccoDatiExtra(s)}
       closeIconPicker();
     }
   </script>
+  <script>var SCHEDE_62_ICONE = ${JSON.stringify(SCHEDE_62.map(x => {
+    const k = chiaveScheda(x.id);
+    const ic = ARCHIVIO_ICONE.some(i => i.id === s[`scheda62_icona_${k}`]) ? s[`scheda62_icona_${k}`] : x.icona;
+    const col = /^#[0-9a-f]{6}$/i.test(s[`scheda62_colore_${k}`] || '') ? s[`scheda62_colore_${k}`] : x.colore;
+    return { id: x.id, k, icona: ic, colore: col };
+  })).replace(/</g, '\\u003c')};</script>
   ${SCRIPT_SCHEDE}
   `;
 }
@@ -811,6 +844,16 @@ const SCRIPT_SCHEDE = `
     .brand-card.aperta .scheda-freccia { transform: rotate(180deg); }
     .scheda-corpo { padding: 0.25rem 1.75rem 1.75rem; }
     .scheda-corpo[hidden] { display: none !important; }
+    .scheda-icona { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; flex: 0 0 22px; }
+    .scheda-icona-riga { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; font-size: 0.78rem; color: #a1a1aa; padding: 0.5rem 0.75rem; margin: 0 0 1rem; border: 1px dashed #2d3040; border-radius: 9px; }
+    .scheda-icona-ant { display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center; border-radius: 8px; background: rgba(255,255,255,0.05); }
+    .scheda-icona-btn { background: #181922; border: 1px solid #2d3040; color: #e4e4e7; padding: 0.3rem 0.7rem; border-radius: 7px; font-size: 0.78rem; cursor: pointer; }
+    .scheda-icona-riga label { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .scheda-icona-riga input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid #2d3040; border-radius: 6px; background: none; cursor: pointer; }
+    .scheda-icona-riga small { margin-left: auto; color: #71717a; }
+    body.light-theme .scheda-icona-riga { border-color: #cbd5e1; color: #475569; }
+    body.light-theme .scheda-icona-btn { background: #fff; border-color: #cbd5e1; color: #0f172a; }
+    body.light-theme .scheda-icona-ant { background: #f1f5f9; }
     .schede-comandi { display: flex; gap: 0.5rem; justify-content: flex-end; margin: -1rem 0 1rem; }
     .schede-comandi button { background: transparent; border: 1px solid #33333a; color: inherit; border-radius: 8px; padding: 0.4rem 0.8rem; font-size: 0.82rem; cursor: pointer; }
     .schede-comandi button:focus-visible { outline: 3px solid #60A5FA; outline-offset: 2px; }
@@ -835,6 +878,42 @@ const SCRIPT_SCHEDE = `
       function ricorda() {
         try { sessionStorage.setItem(CHIAVE, JSON.stringify(elenco.filter(function (s) { return !s.corpo.hidden; }).map(function (s) { return s.card.id; }))); } catch (e) {}
       }
+      // Pacchetto I1-quater: icona colorata e modificabile per ogni scheda (stesso archivio delle Macro-Aree)
+      var CONF = (window.SCHEDE_62_ICONE || []);
+      function trova(k) { return CONF.find(function (x) { return x.k === k; }); }
+      function htmlIcona(id, col) {
+        var it = (typeof iconDb !== 'undefined' ? iconDb : []).find(function (x) { return x.id === id; });
+        if (!it) return '';
+        if (it.isEmoji && it.char) return '<span style="font-size:20px;line-height:1">' + it.char + '</span>';
+        return String(it.svg || '').replace('<svg ', '<svg width="22" height="22" aria-hidden="true" ');
+      }
+      window.disegnaIconaScheda = function (k) {
+        var c = trova(k); if (!c) return;
+        var ic = document.getElementById('scheda62_icona_' + k), co = document.getElementById('scheda62_colore_' + k);
+        var id = ic ? ic.value : c.icona, col = co ? co.value : c.colore;
+        document.querySelectorAll('[data-icona-scheda="' + k + '"]').forEach(function (el) { el.style.color = col; el.innerHTML = htmlIcona(id, col); });
+      };
+      function aggiungiIcona(card, btn, corpo) {
+        var c = CONF.find(function (x) { return x.id === card.id; }); if (!c) return;
+        // icona iniziale del titolo: un SVG oppure una emoji (🌗, 🔤 …) prima del testo
+        var primo = btn.firstElementChild, vecchia = null;
+        if (primo && (primo.tagName.toLowerCase() === 'svg' || (primo.tagName === 'SPAN' && !/[A-Za-zÀ-ú0-9]/.test(primo.textContent) && primo.textContent.trim().length <= 4))) vecchia = primo;
+        var sp = document.createElement('span');
+        sp.className = 'scheda-icona'; sp.setAttribute('data-icona-scheda', c.k); sp.setAttribute('aria-hidden', 'true');
+        if (vecchia) vecchia.replaceWith(sp); else btn.insertBefore(sp, btn.firstChild);
+        var riga = document.createElement('div');
+        riga.className = 'scheda-icona-riga';
+        riga.innerHTML = '<span class="scheda-icona-ant" data-icona-scheda="' + c.k + '" aria-hidden="true"></span>' +
+          '<span>Icona di questa scheda</span>' +
+          '<button type="button" class="scheda-icona-btn">Cambia icona</button>' +
+          '<label>Colore <input type="color" id="scheda62_colore_' + c.k + '" name="scheda62_colore_' + c.k + '" form="formBrand" value="' + c.colore + '"></label>' +
+          '<input type="hidden" id="scheda62_icona_' + c.k + '" name="scheda62_icona_' + c.k + '" form="formBrand" value="' + c.icona + '">' +
+          '<small>Si salva con «Salva».</small>';
+        riga.querySelector('button').addEventListener('click', function () { openIconPicker('scheda:' + c.k); });
+        riga.querySelector('input[type=color]').addEventListener('input', function () { window.disegnaIconaScheda(c.k); });
+        corpo.insertBefore(riga, corpo.firstChild);
+        window.disegnaIconaScheda(c.k);
+      }
       var elenco = schede.map(function (card, i) {
         var n = i + 1;
         if (!card.id) card.id = 'scheda-62-' + n;
@@ -853,6 +932,7 @@ const SCRIPT_SCHEDE = `
         btn.className = 'scheda-apri';
         btn.setAttribute('aria-controls', corpo.id);
         while (t.firstChild) btn.appendChild(t.firstChild);
+        aggiungiIcona(card, btn, corpo); // prima della freccia: sostituisce solo l'icona iniziale del titolo
         var fr = document.createElement('span');
         fr.className = 'scheda-freccia';
         fr.setAttribute('aria-hidden', 'true');
@@ -864,6 +944,7 @@ const SCRIPT_SCHEDE = `
         btn.addEventListener('click', function () { imposta(s, corpo.hidden); ricorda(); });
         return s;
       }).filter(Boolean);
+      CONF.forEach(function (c) { window.disegnaIconaScheda(c.k); }); // ora i titoli sono in pagina
       if (!elenco.length) return;
       var cmd = document.createElement('div');
       cmd.className = 'schede-comandi';

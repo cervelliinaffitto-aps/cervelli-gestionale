@@ -553,7 +553,7 @@ export function renderDomandeView(domande = [], settings = {}, msg = '', nonAcco
     </div>
   </div>
 
-  ${puoModificare ? finestraCartacea({ consensi, extra: opzioni.extra || [], dataOggi, settings }) : ''}
+  ${puoModificare ? finestraCartacea({ consensi, extra: opzioni.extra || [], sezioni: opzioni.sezioni || [], dataOggi, settings }) : ''}
 
   <!-- MODALE: 📖 FASCICOLO CANDIDATO & DELIBERA -->
   <div class="modal-overlay" id="modalDossier">

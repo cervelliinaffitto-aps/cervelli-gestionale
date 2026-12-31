@@ -135,14 +135,20 @@ export function pannelloAntispam(st, { puoModificare = true, colore = '#8b5cf6' 
           <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.78rem;color:#a1a1aa;">Invii ogni ${st.minuti} minuti
             <input type="number" name="evento_max" min="10" max="${TETTO_MODULI}" step="1" value="${st.eventoMax}" required style="${stileInput}max-width:120px;"${dis}>
           </label>
-          <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.78rem;color:#a1a1aa;flex:1 1 200px;">Attiva fino al (massimo ${ORE_MAX_EVENTO} ore)
-            <input type="datetime-local" id="eventoFino" required style="${stileInput}"${dis}>
+          <!-- Pacchetto I1-quater: giorno e ORA separati (orologio del dispositivo), durata calcolata e scorciatoie -->
+          <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.78rem;color:#a1a1aa;">Fino al giorno
+            <input type="date" id="eventoGiorno" required style="${stileInput}max-width:170px;"${dis}>
+          </label>
+          <label style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.78rem;color:#a1a1aa;">alle ore 🕒
+            <input type="time" id="eventoOra" step="60" required style="${stileInput}max-width:130px;"${dis}>
           </label>
         </div>
-        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin:0.6rem 0 0.8rem;">
-          <button type="button" class="antispam-rapido" data-ore="4" style="background:#181922;border:1px solid #272a37;color:#e4e4e7;padding:0.3rem 0.65rem;border-radius:999px;font-size:0.76rem;cursor:pointer;"${dis}>Per 4 ore</button>
-          <button type="button" class="antispam-rapido" data-sera="1" style="background:#181922;border:1px solid #272a37;color:#e4e4e7;padding:0.3rem 0.65rem;border-radius:999px;font-size:0.76rem;cursor:pointer;"${dis}>Fino a stanotte (23:59)</button>
+        <p id="eventoDurata" role="status" aria-live="polite" style="margin:0.55rem 0 0;font-size:0.82rem;color:#fcd34d;"></p>
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin:0.6rem 0 0.8rem;" aria-label="Scorciatoie">
+          ${[[1, '+1 ora'], [2, '+2 ore'], [4, '+4 ore'], [8, '+8 ore']].map(([h, t]) => `<button type="button" class="antispam-rapido" data-ore="${h}" style="background:#181922;border:1px solid #272a37;color:#e4e4e7;padding:0.3rem 0.65rem;border-radius:999px;font-size:0.76rem;cursor:pointer;"${dis}>${t}</button>`).join('')}
+          <button type="button" class="antispam-rapido" data-sera="1" style="background:#181922;border:1px solid #272a37;color:#e4e4e7;padding:0.3rem 0.65rem;border-radius:999px;font-size:0.76rem;cursor:pointer;"${dis}>Fino alle 23:59 di oggi</button>
         </div>
+        <p style="margin:0 0 0.8rem;font-size:0.74rem;color:#a1a1aa;">Massimo ${ORE_MAX_EVENTO} ore. Alla scadenza il limite torna da solo a quello normale.</p>
         <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
           <button type="submit" style="background:#b45309;border:none;color:#fff;padding:0.5rem 1rem;border-radius:8px;font-weight:600;font-size:0.84rem;cursor:pointer;"${dis}>🎭 Attiva modalità evento</button>
           ${st.eventoAttivo ? `<button type="submit" form="formFineEvento" style="background:transparent;border:1px solid #ef4444;color:#fca5a5;padding:0.5rem 1rem;border-radius:8px;font-weight:600;font-size:0.84rem;cursor:pointer;"${dis}>⏹️ Termina ora</button>` : ''}
@@ -158,6 +164,7 @@ export function pannelloAntispam(st, { puoModificare = true, colore = '#8b5cf6' 
     body.light-theme .admin-content-scroll .antispam-tit, body.light-theme .admin-content-scroll .antispam-sez h4 { color:#0f172a !important; }
     body.light-theme .admin-content-scroll .antispam-box input { background:#ffffff !important; color:#0f172a !important; border-color:#cbd5e1 !important; }
     body.light-theme .admin-content-scroll #antispamStato { color:#0f172a !important; }
+    body.light-theme .admin-content-scroll #eventoDurata { color:#92400e !important; }
   </style>
   <script>
     (function () {
@@ -167,20 +174,37 @@ export function pannelloAntispam(st, { puoModificare = true, colore = '#8b5cf6' 
         var d = new Date(el.getAttribute('data-ora-locale'));
         if (!isNaN(d)) el.textContent = d.toLocaleString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
       });
-      var campo = document.getElementById('eventoFino'); if (!campo) return;
-      var ora = new Date(); campo.min = loc(ora); campo.max = loc(new Date(ora.getTime() + ${ORE_MAX_EVENTO} * 3600000));
-      if (!campo.value) { var d = new Date(); d.setHours(23, 59, 0, 0); campo.value = loc(d); }
+      var gg = document.getElementById('eventoGiorno'), hh = document.getElementById('eventoOra'), out = document.getElementById('eventoDurata');
+      if (!gg || !hh) return;
+      var MAX = ${ORE_MAX_EVENTO} * 3600000;
+      var imposta = function (d) { var l = loc(d); gg.value = l.slice(0, 10); hh.value = l.slice(11, 16); calcola(); };
+      var fine = function () { if (!gg.value || !hh.value) return null; var d = new Date(gg.value + 'T' + hh.value); return isNaN(d) ? null : d; };
+      var calcola = function () {
+        var d = fine(), ora = new Date();
+        if (!d) { out.textContent = 'Scegli giorno e ora di fine.'; return false; }
+        var ms = d - ora;
+        if (ms <= 0) { out.textContent = '⚠️ Questo orario è già passato.'; out.style.color = '#fca5a5'; return false; }
+        if (ms > MAX) { out.textContent = '⚠️ Oltre il massimo di ${ORE_MAX_EVENTO} ore: scegli un orario più vicino.'; out.style.color = '#fca5a5'; return false; }
+        var min = Math.ceil(ms / 60000), h = Math.floor(min / 60), m = min % 60;
+        out.style.color = '#fcd34d';
+        out.textContent = '⏱️ Durata: ' + (h ? h + ' h ' : '') + (m ? m + ' min' : (h ? '' : 'meno di 1 min')) + ' — fino a ' + d.toLocaleString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.';
+        return true;
+      };
+      var ora0 = new Date(); gg.min = loc(ora0).slice(0, 10); gg.max = loc(new Date(ora0.getTime() + MAX)).slice(0, 10);
+      imposta(new Date(ora0.getTime() + 4 * 3600000));
+      gg.addEventListener('input', calcola); hh.addEventListener('input', calcola);
+      gg.addEventListener('change', calcola); hh.addEventListener('change', calcola);
       document.querySelectorAll('.antispam-rapido').forEach(function (b) {
         b.addEventListener('click', function () {
           var d = new Date();
-          if (b.getAttribute('data-sera')) d.setHours(23, 59, 0, 0); else d = new Date(d.getTime() + 4 * 3600000);
-          campo.value = loc(d);
+          if (b.getAttribute('data-sera')) d.setHours(23, 59, 0, 0); else d = new Date(d.getTime() + parseInt(b.getAttribute('data-ore'), 10) * 3600000);
+          imposta(d);
         });
       });
+      setInterval(calcola, 30000);
       document.getElementById('formEvento').addEventListener('submit', function (e) {
-        var d = new Date(campo.value);
-        if (isNaN(d) || d <= new Date()) { e.preventDefault(); alert('Scegli un orario di fine nel futuro.'); return; }
-        document.getElementById('eventoFinoIso').value = d.toISOString();
+        if (!calcola()) { e.preventDefault(); hh.focus(); return; }
+        document.getElementById('eventoFinoIso').value = fine().toISOString();
       });
     })();
   </script>`;

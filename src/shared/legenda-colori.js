@@ -121,6 +121,15 @@ export function stileLegenda(settings = {}) {
       tr.riga-evidenziata { animation: rigaLampeggia 1.2s ease-in-out 3; box-shadow: inset 4px 0 0 #fbbf24; }
       body.light-theme tr.riga-evidenziata > td { background: #fef3c7 !important; }
       @media (prefers-reduced-motion: reduce) { tr.riga-evidenziata { animation: none; } }
+      /* Pacchetto I1-quater: riga trovata ben visibile — bordo ambra spesso che pulsa, fondo pieno finché non la tocchi */
+      @keyframes rigaTrovata { 0%, 100% { outline-color: #f59e0b; } 50% { outline-color: rgba(245,158,11,.15); } }
+      tr.riga-trovata { outline: 3px solid #f59e0b; outline-offset: -3px; animation: rigaTrovata .8s ease-in-out 5; }
+      tr.riga-trovata > td { background: rgba(245,158,11,.28) !important; }
+      body.light-theme tr.riga-trovata > td { background: #fde68a !important; }
+      @media (prefers-reduced-motion: reduce) { tr.riga-trovata { animation: none; } }
+      .avviso-trovata { position: fixed; top: 4.5rem; left: 50%; transform: translateX(-50%); z-index: 1400; display: flex; gap: .75rem; align-items: center;
+        background: #f59e0b; color: #1c1917; font-weight: 700; font-size: .88rem; padding: .6rem .9rem; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.35); max-width: 92vw; }
+      .avviso-trovata button { background: #1c1917; color: #fff; border: 0; border-radius: 6px; padding: .3rem .6rem; font: inherit; font-size: .8rem; cursor: pointer; }
       /* Icona 🎨 Legenda nella barra in alto */
       .legenda-wrap { position:relative; display:inline-flex; }
       .legenda-btn { background:#181922; border:1px solid #272a37; color:#e4e4e7; width:36px; height:36px; border-radius:8px; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:1.05rem; }
@@ -128,6 +137,9 @@ export function stileLegenda(settings = {}) {
       .legenda-btn:focus-visible { outline:3px solid #60A5FA; outline-offset:2px; }
       .legenda-pop { position:absolute; top:calc(100% + 8px); right:0; z-index:1300; display:none; width:min(320px, 86vw); background:#111218; border:1px solid #272a37; border-radius:10px; padding:.8rem .9rem; box-shadow:0 18px 40px rgba(0,0,0,.45); }
       .legenda-wrap:hover .legenda-pop, .legenda-wrap:focus-within .legenda-pop, .legenda-wrap.aperta .legenda-pop { display:block; }
+      /* Pacchetto I1-quater: secondo clic = chiusa, anche se il mouse è ancora sopra (si riapre al passaggio successivo) */
+      .legenda-wrap.chiusa:not(.aperta) .legenda-pop { display:none; }
+      .legenda-wrap.aperta .legenda-btn { border-color:var(--brand-primary); box-shadow:0 0 0 2px color-mix(in srgb, var(--brand-primary) 35%, transparent); }
       .legenda-pop h2 { font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; color:#a1a1aa; margin:0 0 .5rem; font-weight:700; }
       .legenda-voce { display:flex; gap:.6rem; align-items:flex-start; padding:.32rem 0; }
       .legenda-voce .lg-pill { flex-shrink:0; min-width:96px; justify-content:center; }
@@ -166,7 +178,7 @@ export function iconaLegenda(pagina) {
   const voci = PAGINE_LEGENDA[pagina];
   if (!voci || !voci.length) return '';
   return `<div class="legenda-wrap" id="legendaWrap">
-    <button type="button" class="legenda-btn" aria-label="Legenda dei colori di questa pagina" aria-expanded="false" aria-controls="legendaPop" onclick="var w=document.getElementById('legendaWrap');var a=!w.classList.contains('aperta');w.classList.toggle('aperta',a);this.setAttribute('aria-expanded',a?'true':'false');"><span aria-hidden="true">🎨</span></button>
+    <button type="button" class="legenda-btn" aria-label="Legenda dei colori di questa pagina" aria-expanded="false" aria-controls="legendaPop" onclick="legendaClic(this)"><span aria-hidden="true">🎨</span></button>
     <div class="legenda-pop" id="legendaPop" role="tooltip">
       <h2>Legenda colori · questa pagina</h2>
       ${voci.map(k => `<div class="legenda-voce">${bollino(k, esc(SIGNIFICATI[k].etichetta))}<small>${esc(SIGNIFICATI[k].descrizione)}</small></div>`).join('')}
@@ -178,9 +190,19 @@ export function iconaLegenda(pagina) {
 export const SCRIPT_LEGENDA = `<script>
   (function () {
     var w = document.getElementById('legendaWrap'); if (!w) return;
-    var chiudi = function () { w.classList.remove('aperta'); var b = w.querySelector('button'); if (b) b.setAttribute('aria-expanded', 'false'); };
-    document.addEventListener('click', function (e) { if (!w.contains(e.target)) chiudi(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') chiudi(); });
+    var b = w.querySelector('button');
+    // Pacchetto I1-quater: passando sopra si vede; 1° clic la blocca aperta; 2° clic la sblocca e la chiude
+    var chiudi = function (forzata) { w.classList.remove('aperta'); if (forzata) w.classList.add('chiusa'); if (b) b.setAttribute('aria-expanded', 'false'); };
+    window.legendaClic = function () {
+      if (w.classList.contains('aperta')) { chiudi(true); return; }
+      w.classList.remove('chiusa'); w.classList.add('aperta'); if (b) b.setAttribute('aria-expanded', 'true');
+    };
+    var sblocca = function () { if (!w.matches(':hover') && !w.contains(document.activeElement)) w.classList.remove('chiusa'); };
+    w.addEventListener('mouseleave', function () { setTimeout(sblocca, 0); });
+    w.addEventListener('mouseenter', function () { w.classList.remove('chiusa'); }); // ripassando sopra si rivede
+    w.addEventListener('focusout', function () { setTimeout(sblocca, 0); });
+    document.addEventListener('click', function (e) { if (!w.contains(e.target)) { chiudi(false); w.classList.remove('chiusa'); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (w.classList.contains('aperta') || w.matches(':hover') || w.contains(document.activeElement))) chiudi(true); });
   })();
 </script>`;
 
@@ -248,3 +270,25 @@ export function schedaLegenda(settings = {}, colore = '#8b5cf6') {
         </script>
       </div>`;
 }
+
+// Pacchetto I1-quater: arrivando da «Vai alla domanda / Vai al socio» la pagina scorre fino alla riga, che resta evidenziata.
+// Si usa dopo che la tabella è stata disegnata: portaARiga(elementoRiga, 'testo dell\'avviso').
+export const SCRIPT_RIGA_TROVATA = `
+    function portaARiga(riga, testo) {
+      if (!riga) return;
+      try { history.scrollRestoration = 'manual'; } catch (e) {}
+      var det = riga.closest('details'); if (det) det.open = true;
+      riga.classList.add('riga-trovata');
+      var vai = function () { riga.scrollIntoView({ block: 'center' }); };
+      setTimeout(vai, 60); setTimeout(vai, 400);
+      if (document.readyState !== 'complete') window.addEventListener('load', function () { setTimeout(vai, 30); });
+      var av = document.createElement('div'); av.className = 'avviso-trovata'; av.setAttribute('role', 'status');
+      av.innerHTML = '<span>🔎 </span><span></span><button type="button">Mostra di nuovo</button><button type="button" aria-label="Chiudi avviso">✕</button>';
+      av.children[1].textContent = testo || 'Ecco la riga cercata, evidenziata in giallo.';
+      av.children[2].addEventListener('click', vai);
+      av.children[3].addEventListener('click', function () { av.remove(); });
+      document.body.appendChild(av);
+      setTimeout(function () { if (av.parentNode) av.remove(); }, 12000);
+      riga.addEventListener('click', function () { riga.classList.remove('riga-trovata'); }, { once: true });
+    }
+`;

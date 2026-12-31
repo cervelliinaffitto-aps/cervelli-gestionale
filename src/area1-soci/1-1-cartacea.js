@@ -8,6 +8,13 @@
 //   Il modulo stampato e la finestra di registrazione hanno quindi sempre le stesse voci, nello stesso ordine.
 // - SCRIPT_CARTACEA: comportamento della finestra (percorso, controlli, invio senza perdere i dati, link ai doppioni).
 // Regola (Bibbia § 16.12): un errore non cancella mai il lavoro dell'operatore.
+// PACCHETTO I1-quater (29/12/2026):
+// - sezioniIscrizione(): le sezioni del modulo «iscrizione» di 5.1 nell'ordine del modulo online. La finestra cartacea
+//   e il foglio stampato le seguono una per una (stessi titoli, stessa numerazione): le domande aggiunte in 5.1
+//   stanno nella loro sezione, non più in un riquadro a parte. Chi trascrive segue il foglio riga per riga.
+// - Opzione «Altro» e descrizioni delle risposte (shared/opzioni-dettaglio.js) anche sul cartaceo e sul foglio.
+
+import { htmlDettagli, SCRIPT_DETTAGLI, pulisciDettaglio } from '../shared/opzioni-dettaglio.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const conAps = (t, s) => String(t || '').replace(/\{nome_aps\}/g, s.nome_aps || 'Cervelli in Affitto APS');
@@ -24,10 +31,59 @@ export function campiExtraIscrizione(schema, chiaviConsensi = []) {
       out.push({
         chiave: c.chiave, etichetta: c.etichetta || c.chiave, etichettaMinore: c.etichettaMinore || '', tipo: c.tipo || 'testo',
         obbligatorio: !!c.obbligatorio, visibile: vis, aiuto: c.aiuto || '',
-        opzioni: (c.opzioni || []).map(o => ({ valore: o.valore, etichetta: o.etichetta }))
+        opzioni: (c.opzioni || []).map(o => ({ valore: o.valore, etichetta: o.etichetta, ...pulisciDettaglio(o) })),
+        ...(c.avvisoDettaglio ? { avvisoDettaglio: c.avvisoDettaglio } : {})
       });
     });
   });
+  return out;
+}
+
+// Campi di sistema del modulo «iscrizione» e il loro campo nella finestra cartacea (nomi letti da /admin/domanda-cartacea)
+const CF_ATTR = 'minlength="16" maxlength="16" pattern="[A-Za-z0-9]{16}" style="text-transform: uppercase; font-family: monospace;" autocomplete="off"';
+const CAMPI_SISTEMA = {
+  nome_minore: { name: 'nome', id: 'cart_nome', obb: true, attr: 'maxlength="80" autocomplete="off"' },
+  cognome_minore: { name: 'cognome', id: 'cart_cognome', obb: true, attr: 'maxlength="80" autocomplete="off"' },
+  cf_minore: { name: 'codice_fiscale', id: 'cart_cf', obb: true, attr: CF_ATTR, largo: true },
+  data_nascita_minore: { name: 'data_nascita', id: 'cart_nascita', obb: true, tipo: 'date' },
+  luogo_nascita_minore: { name: 'luogo_nascita', id: 'cart_luogo', attr: 'maxlength="80"' },
+  telefono_socio: { name: 'telefono', id: 'cart_tel', tipo: 'tel', attr: 'maxlength="40"' },
+  email_socio: { name: 'email', id: 'cart_email', tipo: 'email', attr: 'maxlength="120"' },
+  indirizzo_socio: { name: 'indirizzo', id: 'cart_ind', attr: 'maxlength="200"', largo: true },
+  nome_tutore: { name: 'nome_tutore', id: 'cart_nt', obbMinore: true, attr: 'maxlength="80"' },
+  cognome_tutore: { name: 'cognome_tutore', id: 'cart_ct', obbMinore: true, attr: 'maxlength="80"' },
+  cf_tutore: { name: 'cf_tutore', id: 'cart_cft', obbMinore: true, attr: CF_ATTR.replace(' autocomplete="off"', ''), largo: true },
+  telefono_tutore: { name: 'telefono_tutore', id: 'cart_tt', tipo: 'tel', attr: 'maxlength="40"' },
+  email_tutore: { name: 'email_tutore', id: 'cart_et', tipo: 'email', attr: 'maxlength="120"' },
+  indirizzo_tutore: { name: 'indirizzo_tutore', id: 'cart_it', attr: 'maxlength="200"', largo: true },
+  grado_parentela: { name: 'grado_parentela', id: 'cart_gp', attr: 'maxlength="40" placeholder="es. Madre"' },
+  note: { name: 'note_candidato', id: 'cart_notec', tipo: 'textarea', largo: true }
+};
+
+// Sezioni del modulo «iscrizione» nell'ordine di 5.1: [{ id, num, titolo, titoloMinore, descrizione, visibile, voci: [...] }]
+// voce: { tipo: 'percorso' | 'sistema' | 'consenso' | 'extra', ... }
+export function sezioniIscrizione(schema, consensi = []) {
+  const cons = new Map(consensi.map(c => [c.chiave, c]));
+  const extra = new Map(campiExtraIscrizione(schema, consensi.map(c => c.chiave)).map(c => [c.chiave, c]));
+  const usati = new Set();
+  const out = [];
+  ((schema && schema.passi) || []).forEach(p => {
+    const voci = [];
+    (p.campi || []).forEach(c => {
+      if (!c || !c.chiave) return;
+      if (c.chiave === 'percorso') voci.push({ tipo: 'percorso', opzioni: (c.opzioni || []).map(o => ({ valore: o.valore, etichetta: o.etichetta })) });
+      else if (cons.has(c.chiave)) { voci.push({ tipo: 'consenso', c: cons.get(c.chiave) }); usati.add(c.chiave); }
+      else if (extra.has(c.chiave)) voci.push({ tipo: 'extra', c: extra.get(c.chiave) });
+      else if (c.sistema && CAMPI_SISTEMA[c.chiave]) voci.push({ tipo: 'sistema', chiave: c.chiave, etichetta: c.etichetta || c.chiave, visibile: c.visibile || 'sempre', largo: c.larghezza === 'piena' || !!CAMPI_SISTEMA[c.chiave].largo });
+    });
+    // Il grado di parentela non è nel modulo online, ma sul cartaceo serve: chiude la sezione del genitore / tutore
+    if (p.id === 'tutore') voci.push({ tipo: 'sistema', chiave: 'grado_parentela', etichetta: 'Grado di parentela', visibile: 'sempre', largo: false });
+    if (voci.length) out.push({ id: p.id || '', titolo: p.titolo || '', titoloMinore: p.titoloMinore || '', descrizione: p.descrizione || '', visibile: p.visibile || 'sempre', voci });
+  });
+  // Consensi che non stanno in nessuna sezione (non dovrebbe succedere): in fondo, per non perderli
+  const resto = consensi.filter(c => !usati.has(c.chiave));
+  if (resto.length) out.push({ id: 'consensi-extra', titolo: 'Consensi', titoloMinore: '', descrizione: '', visibile: 'sempre', voci: resto.map(c => ({ tipo: 'consenso', c })) });
+  out.forEach((x, i) => { x.num = i + 1; });
   return out;
 }
 
@@ -53,7 +109,8 @@ function campoExtra(c, settings) {
     const tipi = { email: 'email', telefono: 'tel', data: 'date', numero: 'number' };
     corpo = `<label for="${id}">${et}${stella}</label><input type="${tipi[c.tipo] || 'text'}" name="${n}" id="${id}" maxlength="300"${c.tipo === 'numero' ? ' step="any"' : ''}${obb}>${aiuto}`;
   }
-  return `<div class="form-group cart-extra" data-visibile="${esc(c.visibile)}">${corpo}</div>`;
+  const dett = htmlDettagli(c, { classe: 'cart-dett', idPrefisso: 'cart_d_' });
+  return `<div class="form-group cart-extra${['testo_lungo', 'scelta_multipla', 'conferma'].includes(c.tipo) || dett ? ' largo' : ''}" data-visibile="${esc(c.visibile)}">${corpo}${dett}</div>`;
 }
 
 function consensoHtml(c) {
@@ -75,8 +132,47 @@ function consensoHtml(c) {
     </div>`;
 }
 
-export function finestraCartacea({ consensi = [], extra = [], dataOggi = '', settings = {} } = {}) {
+// Una sezione del modulo nella finestra cartacea (stesso numero e titolo del foglio stampato)
+function sezioneCartacea(z, { dataOggi = '', settings = {} } = {}) {
+  const tit = conAps(z.titolo, settings), titMin = conAps(z.titoloMinore, settings);
+  const attrTit = titMin ? ` data-et-minore="${esc(titMin)}" data-et-adulto="${esc(tit)}"` : '';
+  const voce = (v) => {
+    if (v.tipo === 'percorso') return `<div class="largo" style="display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: 0.88rem;">
+            <label><input type="radio" name="percorso" value="maggiorenne" checked onchange="cartPercorso()"> ${esc((v.opzioni[0] || {}).etichetta || 'Persona maggiorenne')}</label>
+            <label><input type="radio" name="percorso" value="minorenne" onchange="cartPercorso()"> ${esc((v.opzioni[1] || {}).etichetta || 'Minorenne (firma il genitore / tutore)')}</label>
+          </div>`;
+    if (v.tipo === 'consenso') return `<div class="largo">${consensoHtml(v.c)}</div>`;
+    if (v.tipo === 'extra') return campoExtra(v.c, settings);
+    const m = CAMPI_SISTEMA[v.chiave];
+    const et = esc(conAps(v.etichetta, settings)) + (m.obb || m.obbMinore ? ' *' : '');
+    const vis = v.visibile && v.visibile !== 'sempre' ? ` data-visibile="${esc(v.visibile)}"` : '';
+    const req = m.obb ? ' required' : '';
+    const campo = m.tipo === 'textarea'
+      ? `<textarea name="${m.name}" id="${m.id}" rows="2" maxlength="1000"></textarea>`
+      : `<input type="${m.tipo || 'text'}" name="${m.name}" id="${m.id}"${req}${m.tipo === 'date' ? ` max="${dataOggi}"` : ''} ${m.attr || ''}>`;
+    return `<div class="form-group${v.largo ? ' largo' : ''}"${vis}><label for="${m.id}">${et}</label>${campo}</div>`;
+  };
   return `
+        <section class="cart-sezione" data-visibile="${esc(z.visibile)}" aria-labelledby="cart_sez_${z.num}">
+          <h4 class="cart-sez" id="cart_sez_${z.num}"><span class="cart-num">${z.num}</span><span class="cart-et"${attrTit}>${esc(tit)}</span></h4>
+          <div class="cart-griglia">${z.voci.map(voce).join('')}</div>
+        </section>`;
+}
+
+export function finestraCartacea({ consensi = [], extra = [], sezioni = [], dataOggi = '', settings = {} } = {}) {
+  return `
+  <style>
+    #modalCartacea .cart-griglia { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+    #modalCartacea .cart-griglia > .largo { grid-column: 1 / -1; }
+    @media (max-width: 640px) { #modalCartacea .cart-griglia { grid-template-columns: 1fr; } }
+    #modalCartacea .cart-num { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.5rem; border-radius: 50%; background: rgba(129,140,248,.18); color: #c7d2fe; font-size: .78rem; margin-right: .5rem; }
+    #modalCartacea .cart-dett { margin: .5rem 0 .25rem .75rem; padding-left: .7rem; border-left: 3px solid #818cf8; }
+    #modalCartacea .cart-dett label { font-size: .82rem; } #modalCartacea .cart-dett .dett-di { color: #a1a1aa; }
+    #modalCartacea .cart-dett input { width: 100%; }
+    #modalCartacea .cart-dett .dett-avviso { display: block; color: #a1a1aa; font-size: .72rem; margin-top: .2rem; }
+    body.light-theme #modalCartacea .cart-num { background: #e0e7ff; color: #3730a3; }
+    body.light-theme #modalCartacea .cart-dett .dett-di, body.light-theme #modalCartacea .cart-dett .dett-avviso { color: #52525b; }
+  </style>
   <!-- MODALE: 📝 DOMANDA CARTACEA (Pacchetto I1, campi 5.1 dal Pacchetto I1-ter) -->
   <div class="modal-overlay" id="modalCartacea" role="dialog" aria-modal="true" aria-labelledby="cartTitolo">
     <div class="modal-box">
@@ -88,52 +184,9 @@ export function finestraCartacea({ consensi = [], extra = [], dataOggi = '', set
         <div class="cart-errore" id="cartErroreBox" role="alert" tabindex="-1"><span aria-hidden="true" style="font-size: 1.4rem; line-height: 1;">⛔</span><div><strong>Domanda NON registrata</strong><span id="cartErroreTesto"></span><div id="cartErroreLink"></div></div></div>
         <div class="normativa-box">Copia qui i dati del modulo firmato su carta. La domanda entra tra quelle <strong>in attesa di delibera</strong>, come una domanda online. L'originale firmato resta agli atti dell'associazione; la scansione è un documento riservato. <a href="/admin/modulo-cartaceo-vuoto" target="_blank" rel="noopener">🖨️ Stampa il modulo vuoto</a></div>
 
-        <fieldset style="border: none; padding: 0; margin: 0 0 0.5rem;">
-          <legend class="cart-sez" style="margin-top: 0;">Chi presenta la domanda</legend>
-          <div style="display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: 0.88rem;">
-            <label><input type="radio" name="percorso" value="maggiorenne" checked onchange="cartPercorso()"> Persona maggiorenne</label>
-            <label><input type="radio" name="percorso" value="minorenne" onchange="cartPercorso()"> Minorenne (firma il genitore / tutore)</label>
-          </div>
-        </fieldset>
+        ${sezioni.map(z => sezioneCartacea(z, { dataOggi, settings })).join('')}
 
-        <h4 class="cart-sez">Candidato</h4>
-        <div class="form-row">
-          <div class="form-group"><label for="cart_nome">Nome *</label><input type="text" name="nome" id="cart_nome" required maxlength="80" autocomplete="off"></div>
-          <div class="form-group"><label for="cart_cognome">Cognome *</label><input type="text" name="cognome" id="cart_cognome" required maxlength="80" autocomplete="off"></div>
-          <div class="form-group"><label for="cart_cf">Codice fiscale *</label><input type="text" name="codice_fiscale" id="cart_cf" required minlength="16" maxlength="16" pattern="[A-Za-z0-9]{16}" style="text-transform: uppercase; font-family: monospace;" autocomplete="off"></div>
-        </div>
-        <div class="form-row">
-          <div class="form-group"><label for="cart_nascita">Data di nascita *</label><input type="date" name="data_nascita" id="cart_nascita" required max="${dataOggi}"></div>
-          <div class="form-group"><label for="cart_luogo">Luogo di nascita</label><input type="text" name="luogo_nascita" id="cart_luogo" maxlength="80"></div>
-        </div>
-        <div class="form-row cart-adulto">
-          <div class="form-group"><label for="cart_email">Email</label><input type="email" name="email" id="cart_email" maxlength="120"></div>
-          <div class="form-group"><label for="cart_tel">Telefono</label><input type="tel" name="telefono" id="cart_tel" maxlength="40"></div>
-        </div>
-        <div class="form-group cart-adulto"><label for="cart_ind">Indirizzo di residenza</label><input type="text" name="indirizzo" id="cart_ind" maxlength="200"></div>
-
-        <div class="cart-minore" style="display: none;">
-          <h4 class="cart-sez" style="color: #fbbf24;">Genitore / tutore che firma la domanda</h4>
-          <div class="form-row">
-            <div class="form-group"><label for="cart_nt">Nome *</label><input type="text" name="nome_tutore" id="cart_nt" maxlength="80"></div>
-            <div class="form-group"><label for="cart_ct">Cognome *</label><input type="text" name="cognome_tutore" id="cart_ct" maxlength="80"></div>
-            <div class="form-group"><label for="cart_cft">Codice fiscale *</label><input type="text" name="cf_tutore" id="cart_cft" minlength="16" maxlength="16" pattern="[A-Za-z0-9]{16}" style="text-transform: uppercase; font-family: monospace;"></div>
-          </div>
-          <div class="form-row">
-            <div class="form-group"><label for="cart_et">Email</label><input type="email" name="email_tutore" id="cart_et" maxlength="120"></div>
-            <div class="form-group"><label for="cart_tt">Telefono</label><input type="tel" name="telefono_tutore" id="cart_tt" maxlength="40"></div>
-            <div class="form-group"><label for="cart_gp">Grado di parentela</label><input type="text" name="grado_parentela" id="cart_gp" maxlength="40" placeholder="es. Madre"></div>
-          </div>
-          <div class="form-group"><label for="cart_it">Indirizzo di residenza</label><input type="text" name="indirizzo_tutore" id="cart_it" maxlength="200"></div>
-        </div>
-
-        ${extra.length ? `<h4 class="cart-sez">Altre domande del modulo (aggiunte in 5.1)</h4>
-        ${extra.map(c => campoExtra(c, settings)).join('')}` : ''}
-
-        <h4 class="cart-sez">Consensi firmati sul modulo</h4>
-        ${consensi.map(consensoHtml).join('') || '<p style="font-size: 0.82rem; color: #a1a1aa;">Nessun consenso configurato nel modulo «iscrizione» di 5.1.</p>'}
-
-        <h4 class="cart-sez">Modulo firmato</h4>
+        <h4 class="cart-sez">Per la segreteria · modulo firmato</h4>
         <div class="form-row">
           <div class="form-group"><label for="cart_data">Data scritta sul modulo *</label><input type="date" name="data_domanda" id="cart_data" required value="${dataOggi}" max="${dataOggi}"></div>
           <div class="form-group"><label for="cart_file">Scansione firmata (PDF, JPG o PNG, max 10 MB)</label><input type="file" name="scansione" id="cart_file" accept="application/pdf,image/jpeg,image/png" style="padding: 0.45rem;"></div>
@@ -154,6 +207,7 @@ export function finestraCartacea({ consensi = [], extra = [], dataOggi = '', set
 }
 
 export const SCRIPT_CARTACEA = `
+${SCRIPT_DETTAGLI}
     // Domanda cartacea (Pacchetto I1; campi 5.1 e link ai doppioni dal Pacchetto I1-ter)
     function apriCartaceaModal() {
       document.getElementById('modalCartacea').classList.add('active');
@@ -166,12 +220,13 @@ export const SCRIPT_CARTACEA = `
       var minore = box.querySelector('input[name="percorso"]:checked').value === 'minorenne';
       box.querySelectorAll('.cart-minore').forEach(function (el) { el.style.display = minore ? '' : 'none'; });
       box.querySelectorAll('.cart-adulto').forEach(function (el) { el.style.display = minore ? 'none' : ''; });
-      ['cart_nt', 'cart_ct', 'cart_cft'].forEach(function (id) { document.getElementById(id).required = minore; });
+      ['cart_nt', 'cart_ct', 'cart_cft'].forEach(function (id) { var el = document.getElementById(id); if (el) el.required = minore; });
       box.querySelectorAll('[data-visibile]').forEach(function (el) {
         var v = el.getAttribute('data-visibile');
         el.style.display = (v === 'sempre' || !v || (minore ? v === 'minore' : v === 'adulto')) ? '' : 'none';
       });
       box.querySelectorAll('.cart-et[data-et-minore]').forEach(function (el) { el.textContent = minore ? el.getAttribute('data-et-minore') : el.getAttribute('data-et-adulto'); });
+      if (window.aggiornaDettagli) window.aggiornaDettagli(box);
     }
     function controllaCartacea(form) {
       var err = document.getElementById('cartErrore'); err.textContent = '';
@@ -187,7 +242,7 @@ export const SCRIPT_CARTACEA = `
         if (!fs.querySelector('input:checked')) mancaExtra.push(fs.querySelector('input') || fs);
       });
       if (manca.length) { err.textContent = 'Indica tutti i consensi obbligatori come risultano sul modulo firmato. Se sul modulo mancano, la domanda non è completa.'; manca[0].focus(); return false; }
-      if (mancaExtra.length) { err.textContent = 'Manca la risposta a una domanda obbligatoria del modulo (sezione «Altre domande»). Se sul modulo non c\\'è, la domanda non è completa.'; mancaExtra[0].focus(); return false; }
+      if (mancaExtra.length) { var sz = mancaExtra[0].closest('.cart-sezione'), nz = sz && sz.querySelector('.cart-num'); err.textContent = 'Manca la risposta a una domanda obbligatoria del modulo' + (nz ? ' (sezione ' + nz.textContent + ')' : '') + '. Se sul modulo non c\\'è, la domanda non è completa.'; mancaExtra[0].focus(); return false; }
       var f = document.getElementById('cart_file').files[0];
       if (f && f.size > 10 * 1024 * 1024) { err.textContent = 'La scansione supera i 10 MB: riducila (300 dpi bastano) e riprova.'; return false; }
       if (!window.fetch || !window.FormData) { form.querySelector('button[type="submit"]').disabled = true; return true; }
@@ -215,7 +270,7 @@ export const SCRIPT_CARTACEA = `
         // Pacchetto I1-ter: il link si apre in una nuova scheda (la finestra con i dati resta qui) e porta alla riga giusta
         var a = document.createElement('a');
         var socio = d.pagina === '1-2';
-        a.href = '/admin?view=' + (socio ? '1-2' : '1-1') + '&apri=' + d.scheda;
+        a.href = '/admin?view=' + (socio ? '1-2' : '1-1') + '&apri=' + d.scheda + '&evidenzia=1';
         a.target = '_blank'; a.rel = 'noopener';
         a.textContent = socio ? ('Vai al socio (tessera n. ' + (d.tessera || '—') + ') ↗') : ('Vai alla domanda (scheda n. ' + d.scheda + ') ↗');
         link.appendChild(a);
@@ -230,11 +285,14 @@ export const SCRIPT_CARTACEA = `
 // ---------------------------------------------------------------------------------------------
 // 🖨️ Modulo cartaceo vuoto (GET /admin/modulo-cartaceo-vuoto) — stesso schema 5.1 della domanda online
 // ---------------------------------------------------------------------------------------------
-export function paginaModuloVuoto({ settings = {}, consensi = [], extra = [] } = {}) {
+export function paginaModuloVuoto({ settings = {}, consensi = [], extra = [], sezioni = [] } = {}) {
   const nomeAps = esc(settings.nome_aps || 'Cervelli in Affitto APS');
   const riga = (et, largo = false) => `<div class="mv-campo${largo ? ' largo' : ''}"><span>${esc(et)}</span><i></i></div>`;
   const vis = (v) => v === 'minore' ? ' <em>(solo per minorenni)</em>' : v === 'adulto' ? ' <em>(solo per maggiorenni)</em>' : '';
-  const caselle = (ops) => `<div class="mv-scelte">${ops.map(o => `<span>☐ ${esc(o.etichetta)}</span>`).join('')}</div>`;
+  // Pacchetto I1-quater: un'opzione con descrizione («Altro») ha la riga per scriverla accanto
+  const caselle = (ops) => `<div class="mv-scelte">${ops.map(o => o.dettaglio
+    ? `<span class="mv-sp">☐ ${esc(o.etichetta)} — ${esc(o.dettaglioEtichetta || 'Specifica')}: <i></i></span>`
+    : `<span>☐ ${esc(o.etichetta)}</span>`).join('')}</div>`;
   const domandaExtra = (c) => {
     const et = conAps(c.etichetta, settings) + (c.obbligatorio ? ' *' : '');
     if (c.tipo === 'conferma') return `<p class="mv-conf">☐ ${esc(et)}${vis(c.visibile)}</p>`;
@@ -246,6 +304,25 @@ export function paginaModuloVuoto({ settings = {}, consensi = [], extra = [] } =
     if (c.tipo === 'conferma') return `<div class="mv-cons"><p>☐ ${et}</p></div>`;
     return `<div class="mv-cons"><p>${et}</p>${caselle(c.opzioni || [])}</div>`;
   };
+  // Pacchetto I1-quater: stesse sezioni, stesso ordine e stessi numeri del modulo online e della finestra cartacea
+  const sezioneStampa = (z) => {
+    const tit = esc(conAps(z.titolo, settings)) + (z.titoloMinore && z.titoloMinore !== z.titolo ? ' / ' + esc(conAps(z.titoloMinore, settings)) : '');
+    const sistemi = [];
+    const corpo = [];
+    const chiudiGriglia = () => { if (sistemi.length) { corpo.push(`<div class="mv-griglia">${sistemi.join('')}</div>`); sistemi.length = 0; } };
+    z.voci.forEach(v => {
+      if (v.tipo === 'sistema') { sistemi.push(riga(conAps(v.etichetta, settings) + vis2(v.visibile), v.largo)); return; }
+      chiudiGriglia();
+      if (v.tipo === 'percorso') corpo.push(`<p>${v.opzioni.map(o => `☐ ${esc(o.etichetta)}`).join(' &nbsp;&nbsp;&nbsp; ')}</p>`);
+      else if (v.tipo === 'consenso') corpo.push(consenso(v.c));
+      else corpo.push(domandaExtra(v.c));
+    });
+    chiudiGriglia();
+    return `<h2><span class="mv-num">${z.num}.</span> ${tit}${z.visibile === 'minore' ? ' <em>(solo per candidati minorenni)</em>' : z.visibile === 'adulto' ? ' <em>(solo per candidati maggiorenni)</em>' : ''}</h2>
+    ${z.descrizione ? `<p class="mv-desc">${esc(conAps(z.descrizione, settings))}</p>` : ''}
+    ${corpo.join('')}`;
+  };
+  const vis2 = (v) => v === 'adulto' ? ' (se maggiorenne)' : v === 'minore' ? ' (se minorenne)' : '';
   return `<!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8"><title>Domanda di ammissione a socio · ${nomeAps}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -266,6 +343,10 @@ export function paginaModuloVuoto({ settings = {}, consensi = [], extra = [] } =
   .mv-dom { margin: 2.5mm 0; break-inside: avoid; }
   .mv-dom b { font-weight: 600; } em { font-size: 8.5pt; color: #444; }
   .mv-scelte { display: flex; flex-wrap: wrap; gap: 1.5mm 6mm; margin-top: 1.5mm; }
+  .mv-sp { display: flex; align-items: flex-end; gap: 1.5mm; flex: 1 1 100%; }
+  .mv-sp i { flex: 1; border-bottom: 1px solid #555; height: 5mm; display: block; }
+  .mv-num { display: inline-block; min-width: 6mm; }
+  .mv-desc { font-size: 9pt; color: #333; margin: -1mm 0 2mm; font-style: italic; }
   .mv-conf, .mv-cons p { margin: 2mm 0; }
   .mv-cons { border: 1px solid #999; border-radius: 1.5mm; padding: 2mm 3mm; margin: 2mm 0; break-inside: avoid; }
   .mv-cons small { display: block; font-size: 8.5pt; color: #444; margin-top: .8mm; }
@@ -283,24 +364,7 @@ export function paginaModuloVuoto({ settings = {}, consensi = [], extra = [] } =
     <h1>Domanda di ammissione a socio</h1>
     <p class="sotto"><strong>${nomeAps}</strong> · Associazione di Promozione Sociale (art. 23 D.Lgs. 117/2017)<br>Al Consiglio Direttivo</p>
 
-    <h2>Chi presenta la domanda</h2>
-    <p>☐ Persona maggiorenne &nbsp;&nbsp;&nbsp; ☐ Minorenne (firma il genitore / tutore)</p>
-
-    <h2>Candidato</h2>
-    <div class="mv-griglia">
-      ${riga('Nome')}${riga('Cognome')}${riga('Codice fiscale', true)}${riga('Nato/a il')}${riga('a')}
-      ${riga('Email')}${riga('Telefono')}${riga('Indirizzo di residenza', true)}
-    </div>
-
-    <h2>Genitore / tutore <em>(solo per candidati minorenni)</em></h2>
-    <div class="mv-griglia">
-      ${riga('Nome')}${riga('Cognome')}${riga('Codice fiscale', true)}${riga('Email')}${riga('Telefono')}${riga('Grado di parentela')}${riga('Indirizzo di residenza', true)}
-    </div>
-
-    ${extra.length ? `<h2>Altre domande</h2>${extra.map(domandaExtra).join('')}` : ''}
-
-    <h2>Consensi</h2>
-    ${consensi.map(consenso).join('') || '<p>—</p>'}
+    ${sezioni.map(sezioneStampa).join('')}
 
     <div class="firme">
       <div>Luogo e data</div>

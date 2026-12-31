@@ -18,10 +18,12 @@ import { getAdminUserFromSession } from '../shared/accesso-admin.js';
 import { puo } from '../shared/sicurezza-accessi.js';
 import { inserisciAdattivo, assicuraColonneSoci, etaDa } from '../shared/soci-db.js';
 import { salvaAllegato, eliminaAllegatiSocio, contaAllegati, riconosciFormato, MAX_BYTE } from '../shared/allegati.js';
-import { caricaSchemaModulo } from '../area5-builder/5-1-form-builder.js';
+import { caricaSchemaModulo, SCHEMA_ISCRIZIONE_DEFAULT } from '../area5-builder/5-1-form-builder.js';
 import { conDocumenti, registraConsensi } from '../area6-sistema/6-6-dati-legali.js';
 // Pacchetto I1-ter: domande aggiunte in 5.1 anche sul cartaceo, modulo vuoto da stampare
-import { campiExtraIscrizione, paginaModuloVuoto } from './1-1-cartacea.js';
+import { campiExtraIscrizione, paginaModuloVuoto, sezioniIscrizione } from './1-1-cartacea.js';
+// Pacchetto I1-quater: descrizioni delle opzioni («Altro») anche sul cartaceo
+import { leggiDettagli, chiaveBase } from '../shared/opzioni-dettaglio.js';
 import { leggiRisposte, riassuntoRisposte } from '../public-forms/modulo-pubblico.js';
 
 // Campi di consenso del modulo «iscrizione» (5.1 + documenti in vigore di 6.6): gli stessi della domanda online
@@ -41,7 +43,8 @@ export async function consensiIscrizione(env) {
     });
   }));
   // Pacchetto I1-ter: anche le domande aggiunte in 5.1 (non di sistema), per il cartaceo e il modulo vuoto
-  return { schema, campi, extra: campiExtraIscrizione(schema, campi.map(c => c.chiave)) };
+  // Pacchetto I1-quater: le sezioni nell'ordine del modulo online, per la finestra cartacea e il foglio stampato
+  return { schema, campi, extra: campiExtraIscrizione(schema, campi.map(c => c.chiave)), sezioni: sezioniIscrizione(schema || SCHEMA_ISCRIZIONE_DEFAULT, campi) };
 }
 
 const extraCampi = (schema, campi) => campiExtraIscrizione(schema, campi.map(c => c.chiave));
@@ -81,9 +84,9 @@ export async function loadDomandeView(env, settings, url, user) {
       nonAccolte = rr.results || [];
     } catch (_) {}
   const conteggi = await contaAllegati(env, ['domanda_firmata']);
-  const { campi, extra } = await consensiIscrizione(env);
+  const { campi, extra, sezioni } = await consensiIscrizione(env);
   return renderDomandeView(listaDomande, settings, url.searchParams.get('msg') || '', nonAccolte, {
-    conteggi, consensi: campi, extra, errore: url.searchParams.get('error') || '',
+    conteggi, consensi: campi, extra, sezioni, errore: url.searchParams.get('error') || '',
     puoModificare: puo(user, '1-1', 'm'), puoEliminare: puo(user, '1-1', 'e')
   });
 }
@@ -94,8 +97,8 @@ export async function gestisciAzioniSoci(request, env, ctx, url) {
     // Pacchetto I1-ter: modulo cartaceo vuoto, generato dallo schema 5.1 e dai documenti di 6.6 (permesso: vedere 1.1)
     if (url.pathname === '/admin/modulo-cartaceo-vuoto' && request.method === 'GET') {
       const settings = await caricaImpostazioni(env);
-      const { campi, extra } = await consensiIscrizione(env);
-      return new Response(paginaModuloVuoto({ settings, consensi: campi, extra }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+      const { campi, extra, sezioni } = await consensiIscrizione(env);
+      return new Response(paginaModuloVuoto({ settings, consensi: campi, extra, sezioni }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
     }
 
     // Gestione Delibera e Approvazione Socio POST (Sezione 1.1)
@@ -430,7 +433,9 @@ async function domandaCartacea(request, env, url) {
     const risposteExtra = { dati: {}, errori: [] };
     if (schema && chiaviExtra.size) {
       const r = leggiRisposte(schema, f, percorso, true);
-      Object.keys(r.dati).forEach(k => { if (chiaviExtra.has(k)) risposteExtra.dati[k] = r.dati[k]; });
+      Object.keys(r.dati).forEach(k => { if (chiaviExtra.has(chiaveBase(k))) risposteExtra.dati[k] = r.dati[k]; });
+      // «Altro» e descrizioni obbligatorie delle opzioni scelte (Pacchetto I1-quater)
+      extraCampi(schema, campi).filter(c => visibilePer(c.visibile, percorso)).forEach(c => leggiDettagli(c, f, risposteExtra.dati[c.chiave], {}, errori));
       extraCampi(schema, campi).filter(c => c.obbligatorio && visibilePer(c.visibile, percorso) && risposteExtra.dati[c.chiave] === undefined)
         .forEach(c => errori.push(`manca la risposta a «${String(c.etichetta).replace(/\{nome_aps\}/g, 'APS').slice(0, 60)}»`));
     }
@@ -461,7 +466,7 @@ async function domandaCartacea(request, env, url) {
     // 2. Socio in attesa di delibera, con canale «cartaceo»
     const tipo = minorenne ? 'minore' : 'ordinario';
     const testoExtra = schema ? riassuntoRisposte(schema, risposteExtra.dati) : '';
-    const note = [g('note'), minorenne && indirizzo ? `Residenza indicata dal genitore/tutore: ${indirizzo}` : '', testoExtra ? `Risposte aggiuntive: ${testoExtra}` : ''].filter(Boolean).join(' · ');
+    const note = [g('note'), g('note_candidato') ? `Note del candidato: ${g('note_candidato').slice(0, 1000)}` : '', minorenne && indirizzo ? `Residenza indicata dal genitore/tutore: ${indirizzo}` : '', testoExtra ? `Risposte aggiuntive: ${testoExtra}` : ''].filter(Boolean).join(' · ');
     const r = await inserisciAdattivo(env, 'soci', {
       tipo_socio: tipo, tipologia_socio: tipo, is_minore: minorenne ? 1 : 0, stato_richiesta: 'in_attesa', stato_ammissione: 'in_attesa',
       canale_domanda: 'cartaceo', originale_acquisito: 1, data_domanda: dataDomanda,

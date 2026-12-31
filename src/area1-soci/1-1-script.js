@@ -2,6 +2,7 @@
 // PACCHETTO I1-ter (29/12/2026) — Comportamento della pagina 1.1 nel browser (fascicolo, delibera, modifica,
 // regole di tessere e quote, domanda cartacea). Spostato da 1-1-domande.js senza modifiche (debito D12: file oltre 600 righe).
 import { SCRIPT_CARTACEA } from './1-1-cartacea.js';
+import { SCRIPT_RIGA_TROVATA } from '../shared/legenda-colori.js'; // Pacchetto I1-quater
 
 // JSON da inserire dentro <script> senza che un valore possa chiudere il tag
 const jsonSicuro = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -343,10 +344,12 @@ export function scriptDomande({ mappaDomande = {}, tesseraPrefisso = '', tessera
       var id = new URLSearchParams(location.search).get('apri') || '';
       if (!/^\d{1,10}$/.test(id)) return;
       var riga = document.getElementById('domanda-' + id); if (!riga) return;
-      var det = riga.closest('details'); if (det) det.open = true;
-      riga.classList.add('riga-evidenziata');
-      setTimeout(function () { riga.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 120);
+      // Pacchetto I1-quater: scorrimento sicuro e riga ben visibile (prima l'evidenziazione era troppo leggera)
+      var nascosta = riga.style.display === 'none';
+      if (nascosta) { var q = document.getElementById('domandeSearch'); if (q) { q.value = ''; q.dispatchEvent(new Event('input')); } riga.style.display = ''; }
+      portaARiga(riga, 'Domanda già presente: scheda n. ' + id + '. È evidenziata in giallo.');
     })();
+${SCRIPT_RIGA_TROVATA}
     function mostraNonAccoglimento() {
       var box = document.getElementById('boxNonAccoglimento');
       box.hidden = false;

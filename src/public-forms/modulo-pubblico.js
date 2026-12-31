@@ -6,6 +6,8 @@
 // - PACCHETTO I1 (28/12/2026): limite di invii per connessione (shared/antispam.js), in aggiunta al campo trappola
 import { conDocumenti, linkDocumento, registraConsensi } from '../area6-sistema/6-6-dati-legali.js';
 import { caricaModulo, etichetteCampi, valoreLeggibile } from '../area5-builder/5-1-form-builder.js';
+// Pacchetto I1-quater: opzione «Altro» e descrizione delle risposte
+import { htmlDettagli, leggiDettagli, SCRIPT_DETTAGLI } from '../shared/opzioni-dettaglio.js';
 import { notificaInvio } from '../shared/notifiche-email.js';
 import { applicaTema, testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, scriptCambiaTemaPubblico, imgLogo, linkLogoHome, STILE_LOGO_HOME, INDIRIZZO_HOME } from '../shared/aspetto-temi.js';
 import { iconeSocialHtml, STILE_SOCIAL } from '../shared/social.js';
@@ -159,11 +161,11 @@ function renderCampo(c, settings) {
   } else if (c.tipo === 'conferma') {
     corpo = `<label class="checkbox-item"><input type="checkbox" name="${n}" value="1"${req}><span>${etSpan}${stella}</span></label>${aiuto}`;
   } else if (c.tipo === 'scelta_singola') {
-    corpo = `<fieldset><legend>${etSpan}${stella}</legend><div class="scelta">${(c.opzioni || []).map(o => `<label><input type="radio" name="${n}" value="${esc(o.valore)}"${req}><b>${esc(o.etichetta)}</b>${o.descrizione ? `<small>${esc(o.descrizione)}</small>` : ''}</label>`).join('')}</div></fieldset>${aiuto}`;
+    corpo = `<fieldset><legend>${etSpan}${stella}</legend><div class="scelta">${(c.opzioni || []).map(o => `<label><input type="radio" name="${n}" value="${esc(o.valore)}"${req}><b>${esc(o.etichetta)}</b>${o.descrizione ? `<small>${esc(o.descrizione)}</small>` : ''}</label>`).join('')}</div></fieldset>${htmlDettagli(c)}${aiuto}`;
   } else if (c.tipo === 'scelta_multipla') {
-    corpo = `<fieldset><legend>${etSpan}${stella}</legend><div class="multi"${c.obbligatorio ? ' data-req-multi="1"' : ''}>${(c.opzioni || []).map(o => `<label class="checkbox-item"><input type="checkbox" name="${n}" value="${esc(o.valore)}"><span>${esc(o.etichetta)}</span></label>`).join('')}</div></fieldset>${aiuto}`;
+    corpo = `<fieldset><legend>${etSpan}${stella}</legend><div class="multi"${c.obbligatorio ? ' data-req-multi="1"' : ''}>${(c.opzioni || []).map(o => `<label class="checkbox-item"><input type="checkbox" name="${n}" value="${esc(o.valore)}"><span>${esc(o.etichetta)}</span></label>`).join('')}</div></fieldset>${htmlDettagli(c)}${aiuto}`;
   } else if (c.tipo === 'scelta') {
-    corpo = `<label for="${id}">${etSpan}${stella}</label><select id="${id}" name="${n}"${req}>${c.obbligatorio ? '<option value="">— Seleziona —</option>' : ''}${(c.opzioni || []).map(o => `<option value="${esc(o.valore)}">${esc(o.etichetta)}</option>`).join('')}</select>${aiuto}`;
+    corpo = `<label for="${id}">${etSpan}${stella}</label><select id="${id}" name="${n}"${req}>${c.obbligatorio ? '<option value="">— Seleziona —</option>' : ''}${(c.opzioni || []).map(o => `<option value="${esc(o.valore)}">${esc(o.etichetta)}</option>`).join('')}</select>${htmlDettagli(c)}${aiuto}`;
   } else if (c.tipo === 'testo_lungo') {
     corpo = `<label for="${id}">${etSpan}${stella}</label><textarea id="${id}" name="${n}" rows="3" maxlength="2000"${ph}${req}></textarea>${aiuto}`;
   } else {
@@ -225,6 +227,9 @@ export function renderFormSchema(schema, settings, opz = {}) {
     .checkbox-item span { font-size: .95rem; color: var(--text); line-height: 1.45; }
     .btn-submit { display: none; }
     .ultimo .btn-next { display: none; } .ultimo .btn-submit { display: inline-block; }
+    .dettaglio-opz { margin: .6rem 0 .2rem 1rem; padding-left: .75rem; border-left: 3px solid var(--primary); }
+    .dettaglio-opz label { font-size: .9rem; } .dettaglio-opz .dett-di { color: var(--muted); font-weight: 400; }
+    .dettaglio-opz .dett-avviso { display: block; color: var(--muted); font-size: .78rem; margin-top: .25rem; }
     .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
   </style>
   ${intestazione(settings, opz.sottotitolo || '', opz)}
@@ -259,6 +264,7 @@ export function renderFormSchema(schema, settings, opz = {}) {
         inp.required = !nascosto(inp);
       });
       form.querySelectorAll('[data-t-adulto]').forEach(function (el) { el.textContent = el.getAttribute(minorenne ? 'data-t-minore' : 'data-t-adulto'); });
+      if (window.aggiornaDettagli) window.aggiornaDettagli(form);
       var lista = attivi();
       document.getElementById('dots').innerHTML = lista.map(function (p, i) { return '<div class="step-dot' + (p === panes[corrente] ? ' active' : (i < lista.indexOf(panes[corrente]) ? ' completed' : '')) + '">' + (i + 1) + '</div>'; }).join('');
       lista.forEach(function (p, i) { p.querySelector('.num').textContent = (i + 1) + '. '; p.classList.toggle('ultimo', i === lista.length - 1); });
@@ -365,6 +371,8 @@ export function renderFormSchema(schema, settings, opz = {}) {
     ripristinaBozza();
   })();
   </script>
+  <script>${SCRIPT_DETTAGLI}
+  if (window.aggiornaDettagli) window.aggiornaDettagli(document.getElementById('wizardForm'));</script>
 </body>
 </html>`;
 }
@@ -391,6 +399,7 @@ export function leggiRisposte(schema, f, percorso, soloExtra = false) {
         if (v && (c.tipo === 'scelta' || c.tipo === 'scelta_singola') && !(c.opzioni || []).some(o => o.valore === v)) v = '';
         if (v && c.tipo === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) errori.push(`"${c.etichetta.slice(0, 60)}": indirizzo email non valido`);
       }
+      leggiDettagli(c, f, v, dati, errori); // Pacchetto I1-quater: «Altro» e descrizioni delle opzioni scelte
       if (c.obbligatorio && (v === '' || v === undefined)) errori.push(`manca la risposta a "${c.etichetta.replace(/\{nome_aps\}/g, 'APS').slice(0, 80)}"`);
       if (v !== '' && v !== undefined) dati[c.chiave] = v;
     });
@@ -400,7 +409,7 @@ export function leggiRisposte(schema, f, percorso, soloExtra = false) {
 
 export function riassuntoRisposte(schema, dati) {
   return etichetteCampi(schema).filter(c => dati[c.chiave] !== undefined)
-    .map(c => `${c.etichetta.slice(0, 60)}: ${valoreLeggibile(c, dati[c.chiave])}`).join(' · ');
+    .map(c => `${c.etichetta.slice(0, 60)}: ${valoreLeggibile(c, dati[c.chiave], dati)}`).join(' · ');
 }
 
 // ---------------------------------------------------------------------------
@@ -476,7 +485,7 @@ export async function handleModuloPubblicoPost(request, env, slug, settings = {}
     const salvata = await env.DB.prepare("INSERT INTO moduli_risposte (slug, versione, dati_json, nominativo, email, stato) VALUES (?, ?, ?, ?, ?, 'nuova')")
       .bind(m.slug, m.versione, JSON.stringify(dati), nominativo, campoEmail ? String(dati[campoEmail.chiave]).toLowerCase() : null).run();
     await registraConsensi(env, m.schema, f, { modulo: m.slug, rispostaId: salvata.meta && salvata.meta.last_row_id, nominativo, email: campoEmail ? String(dati[campoEmail.chiave]) : '' });
-    await notificaInvio(env, settings, { titolo: m.titolo, imp, nominativo, emailMittente: campoEmail ? String(dati[campoEmail.chiave]) : '', righe: etichetteCampi(m.schema).map(c => [c.etichetta, valoreLeggibile(c, dati[c.chiave])]), link: new URL(request.url).origin + '/admin?view=5-1&risposte=' + encodeURIComponent(m.slug) });
+    await notificaInvio(env, settings, { titolo: m.titolo, imp, nominativo, emailMittente: campoEmail ? String(dati[campoEmail.chiave]) : '', righe: etichetteCampi(m.schema).map(c => [c.etichetta, valoreLeggibile(c, dati[c.chiave], dati)]), link: new URL(request.url).origin + '/admin?view=5-1&risposte=' + encodeURIComponent(m.slug) });
     return grazie();
   } catch (err) {
     const codice = await registraErrore(env, request, err, 'Modulo pubblico ' + slug).catch(() => '');
