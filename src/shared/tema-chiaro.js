@@ -111,5 +111,5 @@ ${S} .libro-count, ${S} .et-badge, ${S} .brand-card-subtitle, ${S} .form-hint { 
 ${S} .et-badge-ok { color:#047857 !important; }
 ${S} .libro-badge { color:#6d28d9 !important; }
 ${S} .badge-minore { color:#92400e !important; }
-${S} .brand-card-title, ${S} .brand-card-title span { color:#0f172a !important; }
+${S} .brand-card-title, ${S} .brand-card-title span:not(.scheda-icona) { color:#0f172a !important; } /* I1-quinquies: l'icona della scheda tiene il colore scelto in 6.2 */
 `;

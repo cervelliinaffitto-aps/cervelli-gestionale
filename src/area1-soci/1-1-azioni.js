@@ -18,7 +18,7 @@ import { getAdminUserFromSession } from '../shared/accesso-admin.js';
 import { puo } from '../shared/sicurezza-accessi.js';
 import { inserisciAdattivo, assicuraColonneSoci, etaDa } from '../shared/soci-db.js';
 import { salvaAllegato, eliminaAllegatiSocio, contaAllegati, riconosciFormato, MAX_BYTE } from '../shared/allegati.js';
-import { caricaSchemaModulo, SCHEMA_ISCRIZIONE_DEFAULT } from '../area5-builder/5-1-form-builder.js';
+import { caricaSchemaModulo, SCHEMA_ISCRIZIONE_DEFAULT, etichetteCampi, valoreLeggibile } from '../area5-builder/5-1-form-builder.js';
 import { conDocumenti, registraConsensi } from '../area6-sistema/6-6-dati-legali.js';
 // Pacchetto I1-ter: domande aggiunte in 5.1 anche sul cartaceo, modulo vuoto da stampare
 import { campiExtraIscrizione, paginaModuloVuoto, sezioniIscrizione } from './1-1-cartacea.js';
@@ -45,6 +45,35 @@ export async function consensiIscrizione(env) {
   // Pacchetto I1-ter: anche le domande aggiunte in 5.1 (non di sistema), per il cartaceo e il modulo vuoto
   // Pacchetto I1-quater: le sezioni nell'ordine del modulo online, per la finestra cartacea e il foglio stampato
   return { schema, campi, extra: campiExtraIscrizione(schema, campi.map(c => c.chiave)), sezioni: sezioniIscrizione(schema || SCHEMA_ISCRIZIONE_DEFAULT, campi) };
+}
+
+// Pacchetto I1-quinquies: le risposte alle domande aggiunte in 5.1 (con «Altro: …» e descrizioni) entrano nel fascicolo.
+// Si leggono da moduli_risposte (socio_id); per le domande più vecchie, dal riepilogo scritto nelle note interne.
+async function aggiungiRisposteModulo(env, lista, schema, nomeAps) {
+  if (!lista.length) return;
+  const perSocio = new Map();
+  try {
+    const ids = lista.map(s => Number(s.id)).filter(n => Number.isInteger(n) && n > 0);
+    for (let i = 0; i < ids.length; i += 90) { // D1: massimo 100 parametri per query
+      const blocco = ids.slice(i, i + 90);
+      const r = await env.DB.prepare(`SELECT socio_id, dati_json FROM moduli_risposte WHERE slug = 'iscrizione' AND socio_id IN (${blocco.map(() => '?').join(',')}) ORDER BY id ASC`).bind(...blocco).all();
+      (r.results || []).forEach(x => { let d = {}; try { d = JSON.parse(x.dati_json) || {}; } catch (_) {} perSocio.set(String(x.socio_id), d); }); // vale l'ultima risposta
+    }
+  } catch (e) { console.warn('Risposte del modulo non leggibili:', e); }
+  const campiSchema = schema ? etichetteCampi(schema) : [];
+  lista.forEach(s => {
+    const d = perSocio.get(String(s.id));
+    if (d) {
+      s._risposte = campiSchema.filter(c => d[c.chiave] !== undefined && d[c.chiave] !== '')
+        .map(c => [String(c.etichetta || c.chiave).replace(/\{nome_aps\}/g, nomeAps).slice(0, 120), valoreLeggibile(c, d[c.chiave], d)]);
+      // risposte a domande poi tolte da 5.1: si mostrano comunque, con la chiave
+      const note = new Set(campiSchema.map(c => c.chiave));
+      Object.keys(d).forEach(k => { if (!note.has(k) && !note.has(chiaveBase(k)) && k !== 'socio_id') s._risposte.push([k, Array.isArray(d[k]) ? d[k].join(', ') : String(d[k])]); });
+    } else {
+      const m = String(s.note_interne || '').match(/Risposte aggiuntive: (.+)$/);
+      if (m) s._risposte = [['Risposte aggiuntive', m[1]]];
+    }
+  });
 }
 
 const extraCampi = (schema, campi) => campiExtraIscrizione(schema, campi.map(c => c.chiave));
@@ -84,7 +113,8 @@ export async function loadDomandeView(env, settings, url, user) {
       nonAccolte = rr.results || [];
     } catch (_) {}
   const conteggi = await contaAllegati(env, ['domanda_firmata']);
-  const { campi, extra, sezioni } = await consensiIscrizione(env);
+  const { schema, campi, extra, sezioni } = await consensiIscrizione(env);
+  await aggiungiRisposteModulo(env, listaDomande, schema, (settings && settings.nome_aps) || 'APS');
   return renderDomandeView(listaDomande, settings, url.searchParams.get('msg') || '', nonAccolte, {
     conteggi, consensi: campi, extra, sezioni, errore: url.searchParams.get('error') || '',
     puoModificare: puo(user, '1-1', 'm'), puoEliminare: puo(user, '1-1', 'e')
@@ -437,7 +467,7 @@ async function domandaCartacea(request, env, url) {
       // «Altro» e descrizioni obbligatorie delle opzioni scelte (Pacchetto I1-quater)
       extraCampi(schema, campi).filter(c => visibilePer(c.visibile, percorso)).forEach(c => leggiDettagli(c, f, risposteExtra.dati[c.chiave], {}, errori));
       extraCampi(schema, campi).filter(c => c.obbligatorio && visibilePer(c.visibile, percorso) && risposteExtra.dati[c.chiave] === undefined)
-        .forEach(c => errori.push(`manca la risposta a «${String(c.etichetta).replace(/\{nome_aps\}/g, 'APS').slice(0, 60)}»`));
+        .forEach(c => errori.push(`manca la risposta a «${String(c.etichetta).replace(/\{nome_aps\}/g, nomeAps).slice(0, 60)}»`));
     }
     if (conScansione) {
       if (scansione.size > MAX_BYTE) errori.push('la scansione supera i 10 MB');

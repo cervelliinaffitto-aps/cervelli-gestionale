@@ -137,7 +137,7 @@ function sezioneCartacea(z, { dataOggi = '', settings = {} } = {}) {
   const tit = conAps(z.titolo, settings), titMin = conAps(z.titoloMinore, settings);
   const attrTit = titMin ? ` data-et-minore="${esc(titMin)}" data-et-adulto="${esc(tit)}"` : '';
   const voce = (v) => {
-    if (v.tipo === 'percorso') return `<div class="largo" style="display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: 0.88rem;">
+    if (v.tipo === 'percorso') return `<div class="largo cart-percorso" role="radiogroup" aria-label="Chi presenta la domanda">
             <label><input type="radio" name="percorso" value="maggiorenne" checked onchange="cartPercorso()"> ${esc((v.opzioni[0] || {}).etichetta || 'Persona maggiorenne')}</label>
             <label><input type="radio" name="percorso" value="minorenne" onchange="cartPercorso()"> ${esc((v.opzioni[1] || {}).etichetta || 'Minorenne (firma il genitore / tutore)')}</label>
           </div>`;
@@ -162,12 +162,24 @@ function sezioneCartacea(z, { dataOggi = '', settings = {} } = {}) {
 export function finestraCartacea({ consensi = [], extra = [], sezioni = [], dataOggi = '', settings = {} } = {}) {
   return `
   <style>
-    #modalCartacea .cart-griglia { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+    #modalCartacea .cart-griglia { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1rem; align-items: start; margin-bottom: .5rem; }
+    /* Pacchetto I1-quinquies: caratteri e spazi uniformi (etichette leggibili, nessun campo attaccato al precedente) */
+    #modalCartacea .cart-griglia > * { margin: 0 !important; min-width: 0; }
+    #modalCartacea .cart-griglia label, #modalCartacea .cart-griglia legend { display: block; font-size: .875rem; font-weight: 600; color: #e4e4e7; margin-bottom: .4rem; line-height: 1.35; }
+    #modalCartacea .cart-griglia label input[type=radio], #modalCartacea .cart-griglia label input[type=checkbox] { margin-right: .35rem; }
+    #modalCartacea .cart-griglia .cart-percorso label { display: inline-flex; align-items: center; font-weight: 500; margin: 0; }
+    #modalCartacea .cart-griglia .form-group { display: block; }
+    #modalCartacea .cart-griglia input:not([type=radio]):not([type=checkbox]), #modalCartacea .cart-griglia select, #modalCartacea .cart-griglia textarea { width: 100%; font-size: .925rem; box-sizing: border-box; }
+    #modalCartacea .cart-griglia small { font-size: .78rem; font-weight: 400; }
+    #modalCartacea .cart-sez { font-size: 1rem; margin: 1.5rem 0 1rem; }
+    #modalCartacea .cart-sezione:first-of-type .cart-sez { margin-top: .5rem; }
+    #modalCartacea .cart-percorso { display: flex; gap: 1.5rem; flex-wrap: wrap; font-size: .925rem; padding: .25rem 0; }
+    body.light-theme #modalCartacea .cart-griglia label, body.light-theme #modalCartacea .cart-griglia legend { color: #1e293b; }
     #modalCartacea .cart-griglia > .largo { grid-column: 1 / -1; }
     @media (max-width: 640px) { #modalCartacea .cart-griglia { grid-template-columns: 1fr; } }
     #modalCartacea .cart-num { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.5rem; border-radius: 50%; background: rgba(129,140,248,.18); color: #c7d2fe; font-size: .78rem; margin-right: .5rem; }
     #modalCartacea .cart-dett { margin: .5rem 0 .25rem .75rem; padding-left: .7rem; border-left: 3px solid #818cf8; }
-    #modalCartacea .cart-dett label { font-size: .82rem; } #modalCartacea .cart-dett .dett-di { color: #a1a1aa; }
+    #modalCartacea .cart-dett label { font-size: .84rem; font-weight: 500; } #modalCartacea .cart-dett .dett-di { color: #a1a1aa; }
     #modalCartacea .cart-dett input { width: 100%; }
     #modalCartacea .cart-dett .dett-avviso { display: block; color: #a1a1aa; font-size: .72rem; margin-top: .2rem; }
     body.light-theme #modalCartacea .cart-num { background: #e0e7ff; color: #3730a3; }

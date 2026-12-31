@@ -230,6 +230,9 @@ export async function assicuraTabelle(env) {
   for (const [n, def] of nuove) {
     await env.DB.prepare(`ALTER TABLE moduli_form ADD COLUMN ${n} ${def}`).run();
   }
+  // Pacchetto I1-quinquies: nei database creati prima della colonna socio_id le risposte della domanda non si salvavano
+  const infoR = await env.DB.prepare('PRAGMA table_info(moduli_risposte)').all();
+  if (!(infoR.results || []).some(c => c.name === 'socio_id')) await env.DB.prepare('ALTER TABLE moduli_risposte ADD COLUMN socio_id INTEGER').run();
   const istr = CARTELLE_INIZIALI.map(c => env.DB.prepare('INSERT OR IGNORE INTO moduli_cartelle (codice, nome, icona, colore, ordine, sistema) VALUES (?, ?, ?, ?, ?, ?)').bind(c.codice, c.nome, c.icona, c.colore, c.ordine, c.sistema));
   for (const [slug, m] of Object.entries(MODULI_SISTEMA)) {
     istr.push(env.DB.prepare("INSERT OR IGNORE INTO moduli_form (slug, titolo, schema_json, versione, aggiornato_il, creato_il) VALUES (?, ?, ?, 1, datetime('now'), datetime('now'))").bind(slug, m.titolo, JSON.stringify(DEFAULTS_SISTEMA[slug])));
@@ -1191,10 +1194,13 @@ async function vistaEditor(env, settings, url, modulo) {
     .fb-schermo .pv-invio { margin-top:1rem; text-align:right; }
     .fb-schermo .pv-invio span { display:inline-block; background:#22c55e; color:#fff; font-weight:600; font-size:0.8rem; padding:0.5rem 0.9rem; border-radius:6px; }
     .fb-opz { display:flex; gap:0.4rem; margin-bottom:0.4rem; }
+    .fb-opz [data-suopz], .fb-opz [data-giuopz] { min-width:2rem; }
+    .fb-opz [data-suopz]:disabled, .fb-opz [data-giuopz]:disabled { opacity:.35; cursor:default; }
     .fb-opz-blocco { border:1px solid #272a37; border-radius:8px; padding:0.45rem; margin-bottom:0.45rem; }
     .fb-opz-blocco .fb-opz { margin-bottom:0; }
     .fb-opz-dett { display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; font-size:0.78rem; color:#a1a1aa; margin-top:0.4rem; }
     .fb-opz-dett label { display:inline-flex; gap:0.3rem; align-items:center; cursor:pointer; }
+    .fb-opz-dett [hidden] { display:none !important; } /* I1-quinquies: «obbligatoria» si vede solo con la descrizione attiva */
     .fb-opz-dett .fb-input { flex:1; min-width:9rem; padding:0.35rem 0.5rem; font-size:0.8rem; }
     .fb-schermo .pv-dett { font-size:0.72rem; color:#a1a1aa; margin:-0.2rem 0 0.4rem 1rem; }
     body.light-theme .fb-opz-blocco { border-color:#e4e4e7; }
@@ -1499,7 +1505,10 @@ function clientEditor() {
     $('fb-mc-opzioni').innerHTML = op.map(function (o, i) {
       var riga = '<div class="fb-opz"><input class="fb-input" data-opz="' + i + '" value="' + e(o.etichetta) + '" placeholder="Testo opzione" aria-label="Testo dell\'opzione ' + (i + 1) + '">' +
         (conDesc ? '<input class="fb-input" data-opzdesc="' + i + '" value="' + e(o.descrizione || '') + '" placeholder="Descrizione">' : '') +
-        (bloccate ? '' : '<button type="button" class="fb-btn fb-btn-mini fb-btn-danger" data-delopz="' + i + '" aria-label="Togli l\'opzione ' + (i + 1) + '">✕</button>') + '</div>';
+        // Pacchetto I1-quinquies: ↑ ↓ per cambiare l'ordine delle opzioni (vale per tutti i tipi a scelta)
+        (bloccate ? '' : '<button type="button" class="fb-btn fb-btn-mini" data-suopz="' + i + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="Sposta su l\'opzione ' + (i + 1) + '" title="Sposta su">↑</button>' +
+          '<button type="button" class="fb-btn fb-btn-mini" data-giuopz="' + i + '"' + (i === op.length - 1 ? ' disabled' : '') + ' aria-label="Sposta giù l\'opzione ' + (i + 1) + '" title="Sposta giù">↓</button>' +
+          '<button type="button" class="fb-btn fb-btn-mini fb-btn-danger" data-delopz="' + i + '" aria-label="Togli l\'opzione ' + (i + 1) + '">✕</button>') + '</div>';
       if (bloccate) return riga;
       var on = !!o.dettaglio;
       return '<div class="fb-opz-blocco">' + riga + '<div class="fb-opz-dett">' +
@@ -1554,6 +1563,7 @@ function clientEditor() {
     $('fb-mc-obbligatorio').checked = !!c.obbligatorio;
     $('fb-mc-obb-nota').textContent = c.bloccaObbligatorio ? '(sempre obbligatorio: serve per legge o per l\'anagrafica)' : '';
     var conDesc = (c.opzioni || []).some(function (o) { return o.descrizione !== undefined; });
+    edit.conDesc = conDesc;
     righeOpzioni(edit.opzioniTmp, !!c.opzioniBloccate, conDesc);
     $('fb-mc-avviso').value = c.avvisoDettaglio || ''; $('fb-mc-avviso').placeholder = D.avvisoDettaglio;
     aggiornaBoxOpzioni();
@@ -1563,11 +1573,11 @@ function clientEditor() {
   $('fb-mc-tipo').addEventListener('change', aggiornaBoxOpzioni);
   $('fb-mc-add-opz').addEventListener('click', function () {
     edit.opzioniTmp = leggiOpzioni(); edit.opzioniTmp.push({ valore: '', etichetta: '' });
-    righeOpzioni(edit.opzioniTmp, false, false);
+    righeOpzioni(edit.opzioniTmp, false, !!edit.conDesc);
   });
   $('fb-mc-add-altro').addEventListener('click', function () {
     edit.opzioniTmp = leggiOpzioni(); edit.opzioniTmp.push({ valore: 'altro', etichetta: 'Altro', altro: true, dettaglio: true, dettaglioEtichetta: '', dettaglioObbligatorio: true });
-    righeOpzioni(edit.opzioniTmp, false, false);
+    righeOpzioni(edit.opzioniTmp, false, !!edit.conDesc);
   });
   $('fb-mc-opzioni').addEventListener('change', function (ev) {
     var t = ev.target; if (!t.hasAttribute('data-dett')) return;
@@ -1577,9 +1587,20 @@ function clientEditor() {
     $('fb-mc-avviso-box').style.display = box.querySelector('[data-dett]:checked') ? '' : 'none';
   });
   $('fb-mc-opzioni').addEventListener('click', function (ev) {
+    var su = ev.target.closest('[data-suopz]'), giu = ev.target.closest('[data-giuopz]');
+    if (su || giu) {
+      var i = +(su ? su.getAttribute('data-suopz') : giu.getAttribute('data-giuopz')), j = su ? i - 1 : i + 1;
+      edit.opzioniTmp = leggiOpzioni();
+      if (j < 0 || j >= edit.opzioniTmp.length) return;
+      var tmp = edit.opzioniTmp[i]; edit.opzioniTmp[i] = edit.opzioniTmp[j]; edit.opzioniTmp[j] = tmp;
+      righeOpzioni(edit.opzioniTmp, false, !!edit.conDesc);
+      var f = $('fb-mc-opzioni').querySelector(su ? '[data-suopz="' + j + '"]' : '[data-giuopz="' + j + '"]');
+      if (f && !f.disabled) f.focus(); else { f = $('fb-mc-opzioni').querySelector('[data-opz="' + j + '"]'); if (f) f.focus(); }
+      return;
+    }
     var b = ev.target.closest('[data-delopz]'); if (!b) return;
     edit.opzioniTmp = leggiOpzioni(); edit.opzioniTmp.splice(+b.getAttribute('data-delopz'), 1);
-    righeOpzioni(edit.opzioniTmp, false, false);
+    righeOpzioni(edit.opzioniTmp, false, !!edit.conDesc);
   });
   $('fb-mc-ok').addEventListener('click', function () {
     var et = $('fb-mc-etichetta').value.trim();

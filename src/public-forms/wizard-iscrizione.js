@@ -120,7 +120,7 @@ export async function handleIscrizionePost(request, env, settings = {}) {
       try {
         await env.DB.prepare("INSERT INTO moduli_risposte (slug, versione, dati_json, nominativo, email, stato, socio_id) VALUES ('iscrizione', NULL, ?, ?, ?, 'nuova', ?)")
           .bind(JSON.stringify(extra.dati), `${nome} ${cognome}`, email, socioId).run();
-      } catch (err) { console.error('Risposte aggiuntive non salvate:', err); }
+      } catch (err) { await registraErrore(env, request, err, 'Risposte aggiuntive della domanda online non salvate').catch(() => {}); } // I1-quinquies: visibile nel Registro 6.4
     }
 
     const chi = `<strong>${esc(nome)} ${esc(cognome)}</strong>`;

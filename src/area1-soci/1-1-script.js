@@ -214,6 +214,14 @@ export function scriptDomande({ mappaDomande = {}, tesseraPrefisso = '', tessera
       html += '<div class="dossier-item"><div class="dossier-label">Domanda presentata</div><div class="dossier-val">' + (socio.canale_domanda === 'cartaceo' ? '📝 Su carta' + (Number(socio.originale_acquisito) ? ' · originale firmato acquisito agli atti' : '') : '🌐 Online') + '</div></div>';
       html += '</div>';
 
+      // Pacchetto I1-quinquies: risposte alle domande aggiunte in 5.1 (anche «Altro: …» e le descrizioni)
+      if (socio._risposte && socio._risposte.length) {
+        html += '<h4 style="margin: 0 0 0.75rem 0; color: #ffffff; font-size: 0.95rem; border-bottom: 1px solid #272a37; padding-bottom: 0.4rem;">📋 Altre risposte del modulo</h4>';
+        html += '<div class="dossier-grid">';
+        socio._risposte.forEach(function (r) { html += '<div class="dossier-item"><div class="dossier-label">' + e(r[0]) + '</div><div class="dossier-val">' + e(r[1] || '—') + '</div></div>'; });
+        html += '</div>';
+      }
+
       if (isMinore) {
         html += '<h4 style="margin: 0 0 0.75rem 0; color: #fbbf24; font-size: 0.95rem; border-bottom: 1px solid #272a37; padding-bottom: 0.4rem;">Tutore Legale Esercente la Responsabilit&agrave; Genitoriale</h4>';
         html += '<div class="dossier-grid">';
@@ -342,7 +350,7 @@ export function scriptDomande({ mappaDomande = {}, tesseraPrefisso = '', tessera
     // Pacchetto I1-ter: arrivando da «Vai alla domanda (scheda n. …)» la riga si mostra ed è evidenziata
     (function () {
       var id = new URLSearchParams(location.search).get('apri') || '';
-      if (!/^\d{1,10}$/.test(id)) return;
+      if (!/^\\d{1,10}$/.test(id)) return;
       var riga = document.getElementById('domanda-' + id); if (!riga) return;
       // Pacchetto I1-quater: scorrimento sicuro e riga ben visibile (prima l'evidenziazione era troppo leggera)
       var nascosta = riga.style.display === 'none';

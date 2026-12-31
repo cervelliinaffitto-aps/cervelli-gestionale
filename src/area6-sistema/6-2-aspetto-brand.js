@@ -885,7 +885,8 @@ const SCRIPT_SCHEDE = `
         var it = (typeof iconDb !== 'undefined' ? iconDb : []).find(function (x) { return x.id === id; });
         if (!it) return '';
         if (it.isEmoji && it.char) return '<span style="font-size:20px;line-height:1">' + it.char + '</span>';
-        return String(it.svg || '').replace('<svg ', '<svg width="22" height="22" aria-hidden="true" ');
+        // Pacchetto I1-quinquies: l'SVG eredita sempre il colore scelto (lo span lo riceve; il tema chiaro non lo cambia più)
+        return String(it.svg || '').replace('<svg ', '<svg width="22" height="22" aria-hidden="true" style="color:inherit" ');
       }
       window.disegnaIconaScheda = function (k) {
         var c = trova(k); if (!c) return;
