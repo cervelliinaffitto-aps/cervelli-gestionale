@@ -436,7 +436,7 @@ async function gestisci(request, env, ctx, url) {
               antispam: 'Limite dei moduli pubblici salvato.',
               evento: 'Modalità evento attivata: alla scadenza il limite torna da solo al valore normale.',
               fine_evento: 'Modalità evento terminata: è di nuovo in vigore il limite normale.'
-            })[ok] || "Impostazioni grafiche e brand salvate con successo su Cloudflare D1!";
+            })[ok] || "✓ Salvato";
           }
           if (url.searchParams.get('error')) {
             messaggi.errore = url.searchParams.get('error');

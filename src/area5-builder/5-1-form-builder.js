@@ -798,7 +798,9 @@ async function vistaElenco(env, settings, url) {
     cartella_id: idCartelle.has(m.cartella_id) ? m.cartella_id : 0,
     link: linkPubblico({ ...m, tipo: m.tipo || 'libero' }),
     collegato: (MODULI_SISTEMA[m.slug] || {}).collegato || '',
-    risposte: conteggi[m.slug] || { n: 0, nuove: 0 },
+    // I1-sexies: i moduli di sistema (es. iscrizione) si leggono nel fascicolo di 1.1, non qui:
+    // in 5.1 non mostrano alcun numero di risposte, così il bollino della cartella non resta acceso per sempre.
+    risposte: (m.tipo || 'libero') === 'libero' ? (conteggi[m.slug] || { n: 0, nuove: 0 }) : { n: 0, nuove: 0 },
     data: dataIt(m.aggiornato_il)
   }));
   if (moduli.some(m => !m.cartella_id)) cartelle.push({ id: 0, nome: 'Senza cartella', icona: '🗃️', colore: '#71717a', sistema: 1, virtuale: true });

@@ -9,6 +9,7 @@ import { cardSocial } from "../shared/social.js";
 import { bloccoDatiExtra } from "../shared/dati-extra.js";
 import { cardTemiLoghi } from "../shared/aspetto-temi.js";
 import { cardFont } from "../shared/font-media.js";
+import { barraSalva } from "../shared/barra-salva.js";
 
 // Pacchetto I1-ter: «schedaInterna» (Legenda colori) entra nel modulo e si salva con «Salva Impostazioni Brand»;
 // «schedeDopo» (Protezione dei moduli pubblici, che ha moduli propri) sta fuori dal modulo ma è numerata e
@@ -51,7 +52,7 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}, { schedaInt
   // Gestione rigorosa del messaggio di successo (evita di mostrare la scritta booleana "true")
   const testoSuccesso = (typeof messaggi.successo === "string")
     ? messaggi.successo
-    : (messaggi.successo ? "Impostazioni grafiche e brand salvate con successo su Cloudflare D1!" : "");
+    : (messaggi.successo ? "✓ Salvato" : "");
 
   const categorieHtml = CATEGORIE_ICONE.map(c => `
     <button type="button" class="icon-cat-btn ${c.id === "tutte" ? "active" : ""}" onclick="filterByCategory('${c.id}', this)">
@@ -366,7 +367,7 @@ export function renderAspettoBrandView(settings = {}, messaggi = {}, { schedaInt
        <!-- Toast Fluttuante in Sovraimpressione (sempre visibile ovunque ti trovi) -->
     <div id="toastSuccesso" style="display: ${testoSuccesso ? 'flex' : 'none'}; position: fixed; top: 25px; right: 25px; z-index: 99999; background: #064e3b; color: #ecfdf5; border: 1px solid #10b981; padding: 14px 24px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); font-family: 'Outfit', sans-serif; font-size: 0.95rem; font-weight: 600; align-items: center; gap: 12px; backdrop-filter: blur(10px); transition: all 0.3s ease;">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
-      <span id="toastSuccessoTesto">${testoSuccesso || 'Impostazioni grafiche e brand salvate su Cloudflare D1!'}</span>
+      <span id="toastSuccessoTesto">${testoSuccesso || '✓ Salvato'}</span>
     </div>
 
 
@@ -486,18 +487,8 @@ ${bloccoDatiExtra(s)}
       <!-- BLOCCO 5: LEGENDA COLORI (Pacchetto I1-ter, shared/legenda-colori.js) -->
       ${schedaInterna}
 
-            <!-- Barra Salva Flottante Sempre Visibile in Basso -->
-      <div style="position: fixed; bottom: 20px; right: 30px; left: calc(260px + 30px); background: #1a1a1f; border: 1px solid #33333a; border-radius: 12px; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 10px 30px rgba(0,0,0,0.6); z-index: 9999; backdrop-filter: blur(8px);">
-        <div style="display: flex; align-items: center; gap: 10px;">
-          <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #D98295; box-shadow: 0 0 10px #D98295;"></span>
-          <span style="font-size: 0.9rem; color: #f0f0f2; font-weight: 500;">Modifiche pronte per l'applicazione su database D1</span>
-        </div>
-        <button type="submit" style="background: #D98295; color: #121214; font-weight: 700; border: none; padding: 10px 24px; border-radius: 8px; cursor: pointer; font-size: 0.95rem; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 12px rgba(217,130,149,0.35); transition: transform 0.15s ease;">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
-          Salva Impostazioni Brand
-        </button>
-      </div>
-
+      <!-- Barra «Hai modifiche non salvate» (Pacchetto I1-sexies, shared/barra-salva.js) -->
+      ${barraSalva({ formId: "formBrand", colore: s.colore_primario || "#D98295", testoPulsante: "Salva", chiaveScroll: "scroll_pos_brand" })}
 
     </form>
     <div class="schede-62-extra">${schedeDopo}</div>
@@ -655,7 +646,7 @@ ${bloccoDatiExtra(s)}
     }
   // Salvataggio asincrono: mantiene la posizione di scroll e mostra il toast in sovraimpressione
     document.addEventListener('DOMContentLoaded', function() {
-    // Ripristino posizione scroll dopo salvataggio D1
+    // Ripristino posizione scroll dopo il salvataggio
     const savedPos = sessionStorage.getItem('scroll_pos_brand');
     if (savedPos !== null) {
       window.scrollTo(0, parseInt(savedPos, 10));
@@ -665,7 +656,7 @@ ${bloccoDatiExtra(s)}
     if (toast && toast.style.display !== 'none') {
       setTimeout(() => {
         toast.style.display = 'none';
-      }, 4000);
+      }, 3000);
     }
 
     const form = document.querySelector('form[action="/admin/config/aspetto"]') || document.querySelector('form');
@@ -674,10 +665,10 @@ ${bloccoDatiExtra(s)}
     form.addEventListener('submit', async function(e) {
       e.preventDefault(); // Mantiene il controllo dello scroll
 
-      const submitBtn = form.querySelector('button[type="submit"]');
+      const submitBtn = form.querySelector('[data-barra-salva-invia]') || form.querySelector('button[type="submit"]');
       const testoOriginale = submitBtn ? submitBtn.innerHTML : '';
       if (submitBtn) {
-        submitBtn.innerHTML = 'Salvataggio su D1...';
+        submitBtn.innerHTML = 'Salvataggio…';
         submitBtn.disabled = true;
       }
 
@@ -692,10 +683,12 @@ ${bloccoDatiExtra(s)}
           sessionStorage.setItem('scroll_pos_brand', window.scrollY);
           window.location.href = '/admin?view=6-2&success=1';
         } else {
-          alert('Errore durante il salvataggio su Cloudflare D1.');
+          form.dispatchEvent(new Event('barra-salva:errore'));
+          alert('Salvataggio non riuscito: nessuna modifica applicata. Riprova; se si ripete, guarda il Registro 6.4.');
         }
       } catch (err) {
-        alert('Errore di connessione durante il salvataggio.');
+        form.dispatchEvent(new Event('barra-salva:errore'));
+        alert('Connessione assente: le modifiche non sono state salvate. Controlla la rete e riprova.');
       } finally {
         if (submitBtn) {
           submitBtn.innerHTML = testoOriginale;
