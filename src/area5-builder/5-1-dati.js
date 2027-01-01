@@ -1,7 +1,8 @@
 // src/area5-builder/5-1-dati.js
 // Sezione 5.1 - Form Builder · tabelle D1, caricamento e salvataggio dei moduli, esportazione CSV, azioni (POST)
 // Pacchetto R1: parte staccata da 5-1-form-builder.js, codice invariato. Le altre pagine continuano a importare da 5-1-form-builder.js.
-import { etichettaConDettaglio, chiaveBase } from '../shared/opzioni-dettaglio.js';
+import { pulisciDettaglio, etichettaConDettaglio, chiaveBase } from '../shared/opzioni-dettaglio.js';
+import { registraErrore } from '../shared/pagina-errore.js';
 import { EVENTI_DA_MODULO, EVENTI_VITA_ASSOCIATIVA, salvaRegole, assicuraTabelleEmail } from '../shared/notifiche-email.js';
 import { TIPI_CAMPO, VISIBILITA_SISTEMA, STATI_MODULO, MODULI_SISTEMA, CARTELLE_INIZIALI, campoPrivacy, SCHEMA_MODELLO_BASE, SCHEMA_VUOTO, DEFAULTS_SISTEMA, clone, txt, pulisciImpostazioni, pulisciChiave, pulisciValore, dataIt, codiceDaNome } from './5-1-schemi.js';
 
@@ -203,7 +204,8 @@ export async function caricaSchemaModulo(env, slug = 'iscrizione') {
     const m = await caricaModulo(env, slug);
     if (m) return { schema: m.schema, versione: m.versione, aggiornato_il: m.aggiornato_il, aggiornato_da: m.aggiornato_da, personalizzato: true, modulo: m };
   } catch (err) {
-    console.error('Errore lettura schema modulo:', err);
+    // Pacchetto R1-bis: il ripiego sul modulo predefinito non è più silenzioso, finisce nel Registro 6.4
+    await registraErrore(env, { url: 'https://gestionale.interno/modulo', headers: new Headers() }, err, `Modulo «${String(slug).slice(0, 40)}» non leggibile: uso il modulo predefinito`).catch(() => {});
   }
   return { schema: clone(DEFAULTS_SISTEMA[slug] || SCHEMA_MODELLO_BASE), versione: 0, personalizzato: false };
 }

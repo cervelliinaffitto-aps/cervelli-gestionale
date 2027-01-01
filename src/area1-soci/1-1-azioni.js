@@ -68,7 +68,10 @@ async function aggiungiRisposteModulo(env, lista, schema, nomeAps) {
         .map(c => [String(c.etichetta || c.chiave).replace(/\{nome_aps\}/g, nomeAps).slice(0, 120), valoreLeggibile(c, d[c.chiave], d)]);
       // risposte a domande poi tolte da 5.1: si mostrano comunque, con la chiave
       const note = new Set(campiSchema.map(c => c.chiave));
-      Object.keys(d).forEach(k => { if (!note.has(k) && !note.has(chiaveBase(k)) && k !== 'socio_id') s._risposte.push([k, Array.isArray(d[k]) ? d[k].join(', ') : String(d[k])]); });
+      // Pacchetto R1-bis: chiave resa leggibile («extra_come_ci_hai_conosciuto» → «Come ci hai conosciuto»)
+      const leggibile = (k) => { const t = String(k).replace(/^extra_/, '').replace(/_+/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+      const valore = (v) => String(v).replace(/_\d+$/, '').replace(/_+/g, ' ');
+      Object.keys(d).forEach(k => { if (!note.has(k) && !note.has(chiaveBase(k)) && k !== 'socio_id') s._risposte.push([`${leggibile(k)} (domanda non più nel modulo 5.1)`, Array.isArray(d[k]) ? d[k].map(valore).join(', ') : valore(d[k])]); });
     } else {
       const m = String(s.note_interne || '').match(/Risposte aggiuntive: (.+)$/);
       if (m) s._risposte = [['Risposte aggiuntive', m[1]]];
@@ -467,7 +470,7 @@ async function domandaCartacea(request, env, url) {
       // «Altro» e descrizioni obbligatorie delle opzioni scelte (Pacchetto I1-quater)
       extraCampi(schema, campi).filter(c => visibilePer(c.visibile, percorso)).forEach(c => leggiDettagli(c, f, risposteExtra.dati[c.chiave], {}, errori));
       extraCampi(schema, campi).filter(c => c.obbligatorio && visibilePer(c.visibile, percorso) && risposteExtra.dati[c.chiave] === undefined)
-        .forEach(c => errori.push(`manca la risposta a «${String(c.etichetta).replace(/\{nome_aps\}/g, nomeAps).slice(0, 60)}»`));
+        .forEach(c => errori.push(`manca la risposta a «${String(c.etichetta).replace(/\{nome_aps\}/g, 'l’associazione').slice(0, 60)}»`));
     }
     if (conScansione) {
       if (scansione.size > MAX_BYTE) errori.push('la scansione supera i 10 MB');
