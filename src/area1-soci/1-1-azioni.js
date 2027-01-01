@@ -12,6 +12,7 @@
 import { registraQuotaDaDelibera } from './1-5-tessere-quote.js';
 import { ensureConsensiTable } from './1-4-registro-minori.js';
 import { renderDomandeView } from './1-1-domande.js';
+import { avvisoDomandeNuove } from './1-1-avviso-nuove.js'; // Pacchetto I2a-bis
 import { emailEventoSocio } from '../shared/notifiche-email.js';
 import { caricaImpostazioni } from '../shared/impostazioni.js';
 import { getAdminUserFromSession } from '../shared/accesso-admin.js';
@@ -121,7 +122,7 @@ export async function loadDomandeView(env, settings, url, user) {
   return renderDomandeView(listaDomande, settings, url.searchParams.get('msg') || '', nonAccolte, {
     conteggi, consensi: campi, extra, sezioni, errore: url.searchParams.get('error') || '',
     puoModificare: puo(user, '1-1', 'm'), puoEliminare: puo(user, '1-1', 'e')
-  });
+  }) + avvisoDomandeNuove(listaDomande.map(s => s.id), settings); // Pacchetto I2a-bis: avviso delle domande nuove
 }
 
 // Restituisce null se la richiesta non riguarda queste operazioni

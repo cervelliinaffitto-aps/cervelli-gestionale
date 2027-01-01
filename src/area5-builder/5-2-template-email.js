@@ -26,7 +26,7 @@ const MAX_VERSIONI = 20;
 const MAX_BLOCCHI = 40;
 const CATEGORIE = { soci: 'Soci & Tesseramento', corsi: 'Corsi & Laboratori', eventi: 'Eventi & Spettacoli', generale: 'Generale', sistema: 'Sistema' };
 const TONI = { info: 'Informativo (azzurro)', ok: 'Positivo (verde)', attenzione: 'Attenzione (giallo)' };
-const NON_DISATTIVABILI = new Set(['reset-password', 'invito-operatore', 'ruolo-modificato', 'accesso-area-socio', 'scadenza-registro-pubblico']); // I2a: ultimi due
+const NON_DISATTIVABILI = new Set(['reset-password', 'invito-operatore', 'ruolo-modificato', 'accesso-area-socio', 'scadenza-registro-pubblico', 'reset-area-socio']); // I2a: accesso e registro; I2a-bis: nuova password
 const ESITI = { inviata: 'Inviata', errore: 'Errore', saltata: 'Saltata', prova: 'Prova' };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

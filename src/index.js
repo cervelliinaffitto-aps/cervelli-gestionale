@@ -49,6 +49,8 @@ import { schedaLegenda, legendaDaForm, contatore } from './shared/legenda-colori
 // Pacchetto I2a: Area socio e registro degli invii pubblici
 import { gestisciAreaSocio } from './area-socio/as-rotte.js';
 import { controllaScadenzePubblico, controlloGiaFatto, statoScadenzaPubblico } from './shared/registro-pubblico.js';
+// Pacchetto I2a-bis: avviso delle domande nuove in 1.1
+import { ROTTA_DOMANDE_NUOVE, rispostaDomandeNuove } from './area1-soci/1-1-avviso-nuove.js';
 
 
 // Rotte /admin senza permessi di pagina (le altre passano tutte dal controllo centrale qui sotto)
@@ -247,6 +249,8 @@ async function gestisci(request, env, ctx, url) {
 
 
       // Operazioni su domande e soci, compresa la domanda cartacea (area1-soci/1-1-azioni.js)
+      // Pacchetto I2a-bis: domande in attesa per l'avviso di 1.1 (permesso «Visualizzare» di 1.1 già controllato in gestisciAdmin)
+      if (url.pathname === ROTTA_DOMANDE_NUOVE && request.method === 'GET') return rispostaDomandeNuove(env);
       const sociResponse = await gestisciAzioniSoci(request, env, ctx, url);
       if (sociResponse) return sociResponse;
 

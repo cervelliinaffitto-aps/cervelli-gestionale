@@ -29,7 +29,8 @@ export const EVENTI_EMAIL = {
   invito_operatore:    { nome: 'Invito nuovo utente del gestionale', ambito: 'sistema', descrizione: 'Parte da 6.1 quando inviti un utente. Non scollegabile.', bloccato: true },
   ruolo_modificato:    { nome: 'Ruolo o permessi cambiati',         ambito: 'sistema', descrizione: 'Parte da 6.1 quando cambi il ruolo di un utente. Non scollegabile.', bloccato: true },
   // Pacchetto I2a
-  accesso_area_socio:  { nome: 'Link per l\'Area socio',            ambito: 'sistema', descrizione: 'Parte dopo la domanda online e da «Primo accesso o password dimenticata?». Non scollegabile.', bloccato: true },
+  accesso_area_socio:  { nome: 'Link per l\'Area socio',            ambito: 'sistema', descrizione: 'Parte dopo la domanda online e, per chi non ha ancora la password, da «Primo accesso o password dimenticata?». Non scollegabile.', bloccato: true },
+  reset_area_socio:    { nome: 'Nuova password per l\'Area socio',  ambito: 'sistema', descrizione: 'Parte da «Primo accesso o password dimenticata?» quando l\'account ha già una password (I2a-bis). Non scollegabile.', bloccato: true },
   scadenza_registro:   { nome: 'Registro pubblico in scadenza',     ambito: 'sistema', descrizione: 'Avviso all\'Email Ufficiale 30 e 7 giorni prima della cancellazione. Non scollegabile.', bloccato: true }
 };
 
@@ -191,10 +192,18 @@ export const TEMPLATE_SISTEMA = {
       { t: 'titolo', testo: '🎭 La tua Area socio' },
       { t: 'paragrafo', testo: 'Nell\'Area socio di {{nome_aps}} puoi seguire lo stato della domanda di ammissione e, dopo la delibera, la tessera.' },
       { t: 'pulsante', testo: 'Apri l\'Area socio', url: '{{link}}' },
-      { t: 'riquadro', tono: 'info', testo: 'Il tuo nome utente è questo indirizzo email: {{email}}. Al primo accesso il pulsante ti chiede di scegliere una password: il link vale 7 giorni e si usa una volta sola (se serve una nuova password vale 30 minuti). Se hai già la password, ti porta alla pagina di accesso.' },
+      { t: 'riquadro', tono: 'info', testo: 'Il tuo nome utente è questo indirizzo email: {{email}}. Al primo accesso il pulsante ti chiede di scegliere una password: il link vale 7 giorni e si usa una volta sola. Se hai già la password, ti porta alla pagina di accesso.' },
       { t: 'paragrafo', testo: 'Se non hai fatto tu questa richiesta, ignora questa email.' }
     ]
   },
+  // Pacchetto I2a-bis: email propria per il cambio password (prima partiva «La tua Area socio» anche per il reset)
+  'reset-area-socio': { nome: 'Nuova password per l\'Area socio', categoria: 'soci', oggetto: 'Nuova password per l\'Area socio – {{nome_aps}}',
+    blocchi: [
+      { t: 'titolo', testo: '🔑 Nuova password per l\'Area socio' },
+      { t: 'paragrafo', testo: 'Abbiamo ricevuto una richiesta di nuova password per l\'Area socio di {{nome_aps}}, per l\'account {{email}}.' },
+      { t: 'pulsante', testo: 'Scegli una nuova password', url: '{{link}}' },
+      { t: 'riquadro', tono: 'attenzione', testo: 'Il link vale 30 minuti e si può usare una sola volta. Se non l\'hai chiesto tu, ignora questa email: la password attuale resta valida.' }
+    ] },
   'scadenza-registro-pubblico': {
     nome: 'Registro pubblico in scadenza', categoria: 'sistema',
     oggetto: '🧾 Registro pubblico: righe in scadenza – {{nome_aps}}',
@@ -234,7 +243,7 @@ export async function assicuraTabelleEmail(env) {
   try { await env.DB.prepare("UPDATE email_template SET per_chi = 'segreteria' WHERE codice = 'scadenza-registro-pubblico' AND COALESCE(per_chi, '') != 'segreteria'").run(); } catch (_) {}
   // Testi di sistema aggiornati (motivazione del rigetto, promemoria quota): solo se il template non è mai stato modificato in 5.2
   try {
-    await env.DB.batch(['ammissione-respinta', 'promemoria-scadenza'].map(codice => {
+    await env.DB.batch(['ammissione-respinta', 'promemoria-scadenza', 'accesso-area-socio'].map(codice => { // I2a-bis: testo del primo accesso senza la riga sul reset
       const t = TEMPLATE_SISTEMA[codice];
       return env.DB.prepare("UPDATE email_template SET nome = ?, oggetto = ?, blocchi_json = ? WHERE codice = ? AND versione = 1 AND aggiornato_da = 'sistema'")
         .bind(t.nome, t.oggetto, JSON.stringify(t.blocchi), codice);

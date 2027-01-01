@@ -35,18 +35,23 @@ const avvisi = (err, ok) => `${err ? `<div class="avviso err" role="alert">${err
 // Usata dalla domanda online (wizard-iscrizione.js) e dalla pagina «Ricevi il link».
 // Se l'account non ha ancora una password il pulsante porta alla scelta della password (valido 7 giorni),
 // altrimenti alla pagina di accesso. Non lancia mai errori: l'esito finisce nel Registro invii di 5.2.
+// Pacchetto I2a-bis: con forzaReset e una password già scelta parte l'email «Nuova password per l'Area socio»
+// (template reset-area-socio, link di 30 minuti); negli altri casi resta «La tua Area socio».
 export async function mandaLinkAreaSocio(env, settings, origine, email, { nome = '', forzaReset = false } = {}) {
   try {
     await assicuraSchemaSoci(env);
     const a = await assicuraAccount(env, email);
     if (!a || !Number(a.attivo)) return { ok: false, errore: 'Account disattivato' };
     let link = `${origine}/area-socio/accesso`;
+    const reset = haPassword(a) && forzaReset;
     if (!haPassword(a) || forzaReset) {
-      if (await linkRecente(env, a.id)) return { ok: true, saltata: true, account: a };
-      link = `${origine}/area-socio/password?codice=${await nuovoLink(env, a.id, haPassword(a) ? 'reset' : 'primo')}`;
+      if (await linkRecente(env, a.id)) return { ok: true, saltata: true, account: a, reset };
+      link = `${origine}/area-socio/password?codice=${await nuovoLink(env, a.id, reset ? 'reset' : 'primo')}`;
     }
-    const esito = await inviaTemplate(env, settings, 'accesso-area-socio', a.email, { nome, email: a.email, link }, 'accesso_area_socio');
-    return { ...esito, account: a };
+    const esito = reset
+      ? await inviaTemplate(env, settings, 'reset-area-socio', a.email, { nome, email: a.email, link }, 'reset_area_socio')
+      : await inviaTemplate(env, settings, 'accesso-area-socio', a.email, { nome, email: a.email, link }, 'accesso_area_socio');
+    return { ...esito, account: a, reset };
   } catch (err) {
     console.error('Link Area socio non inviato:', err);
     return { ok: false, errore: String(err && err.message || err) };
@@ -126,7 +131,7 @@ export async function gestisciAccessoSocio(request, env, url, settings) {
     const pratiche = await praticheDi(env, email);
     if (pratiche.length) {
       const e = await mandaLinkAreaSocio(env, settings, url.origin, email, { nome: pratiche[0]._comeTutore ? '' : (pratiche[0].nome || ''), forzaReset: true });
-      await registraPubblico(env, request, { operatore: OPERATORE, pagina: '/area-socio/link', azione: e.ok ? (e.saltata ? 'Area socio · link già inviato da meno di 2 minuti' : 'Area socio · link personale inviato') : 'Area socio · link personale NON inviato', dettaglio: e.account ? `account n. ${e.account.id}` : '', esito: e.ok ? 'ok' : 'errore' });
+      await registraPubblico(env, request, { operatore: OPERATORE, pagina: '/area-socio/link', azione: e.ok ? (e.saltata ? 'Area socio · link già inviato da meno di 2 minuti' : (e.reset ? 'Area socio · link per una nuova password inviato' : 'Area socio · link personale inviato')) : (e.reset ? 'Area socio · link per una nuova password NON inviato' : 'Area socio · link personale NON inviato'), dettaglio: e.account ? `account n. ${e.account.id}` : '', esito: e.ok ? 'ok' : 'errore' });
     } else {
       await registraPubblico(env, request, { operatore: OPERATORE, pagina: '/area-socio/link', azione: 'Area socio · link chiesto per un\'email senza pratiche', dettaglio: 'nessun invio' });
     }

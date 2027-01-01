@@ -176,6 +176,7 @@ const ROTTE = {
   '/admin/domanda-cartacea': ['1-1', 'm', 'Domanda cartacea registrata', 'Domanda cartacea NON registrata'],
   '/admin/modulo-cartaceo-vuoto': ['1-1', 'v', 'Modulo cartaceo vuoto aperto per la stampa'],
   '/admin/elimina-domanda': ['1-1', 'e', 'Domanda di ammissione eliminata', 'Domanda di ammissione NON eliminata'],
+  '/admin/api/domande-nuove': ['1-1', 'v', 'Controllo delle domande nuove'], // I2a-bis: sola lettura, non va nel Registro
   '/admin/modifica-socio': ['1-2', 'm', 'Dati del socio modificati', 'Dati del socio NON modificati'],
   '/admin/annulla-delibera-socio': ['1-2', 'm', 'Delibera annullata o domanda riaperta'],
   '/admin/elimina-socio': ['1-2', 'e', 'Socio eliminato definitivamente'],
