@@ -9,6 +9,7 @@ import { STILE_CAMPI_PREDEFINITI, SCRIPT_CAMPI_PREDEFINITI } from './campi-prede
 import { puo, nomeRuolo, avatarHtml, paginaDaVista } from './sicurezza-accessi.js';
 import { testaAccessibile, linkSaltaContenuto, controlliTesto, scriptControlliTesto, COOKIE_TEMA } from './aspetto-temi.js';
 // Pacchetto I1-ter: legenda colori unica (contatori, bollini, icona 🎨) e bollino «Modalità evento»
+// Pacchetto I2a: bollino «🧾 Registro pubblico da scaricare» (30 giorni prima della cancellazione a 12 mesi)
 import { stileLegenda, iconaLegenda, SCRIPT_LEGENDA } from './legenda-colori.js';
 
 // Pacchetto I1-bis: «Scegli file» e tendine native nel colore del tema (chiaro e scuro), in tutto il gestionale
@@ -53,6 +54,11 @@ export function renderAdminShell(contentHtml, currentView, settings, user, onlin
   const fineEvento = Date.parse(settings.antispam_evento_fino || '');
   const eventoHtml = fineEvento && fineEvento > Date.now() && puo(user, '6-2', 'v')
     ? `<a href="/admin?view=6-2#antispam" class="evento-bollino" title="Moduli pubblici con limite alzato per un evento. Clicca per gestirla in 6.2.">🛡️ <span class="evento-testo">Modalità evento fino alle</span> <span data-ora-evento="${new Date(fineEvento).toISOString()}">${new Date(fineEvento).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}</span></a>`
+    : '';
+  // Pacchetto I2a: righe del registro pubblico in scadenza e non ancora scaricate (solo per chi può esportare da 6.4)
+  const sc = settings._registroInScadenza;
+  const registroHtml = sc && puo(user, '6-4', 'x')
+    ? `<a href="/admin?view=6-4&chi=pubblico" class="evento-bollino" title="${sc.righe} righe del registro pubblico da scaricare in CSV prima della cancellazione a 12 mesi (dal ${pulisci(sc.scadenza)}).">🧾 <span class="evento-testo">Registro pubblico da scaricare</span></a>`
     : '';
   const paginaLegenda = currentView === 'dashboard' ? 'dashboard' : paginaDaVista(currentView);
   const legendaHtml = iconaLegenda(paginaLegenda);
@@ -311,6 +317,7 @@ export function renderAdminShell(contentHtml, currentView, settings, user, onlin
           </div>
        <div class="topbar-right">
         ${eventoHtml}
+        ${registroHtml}
         ${onlineHtml}
         ${legendaHtml}
         ${controlliTesto()}

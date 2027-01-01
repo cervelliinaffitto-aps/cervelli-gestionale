@@ -4,11 +4,15 @@
 // data e ora, operatore, ruolo, IP, area, pagina, azione, riferimento ed esito.
 // Le righe non si cancellano mai. Gli IP più vecchi di 24 mesi vengono oscurati (minimizzazione GDPR).
 // Esportazione CSV separata da «;» (regola della Bibbia): GET /admin/registro/csv
+// PACCHETTO I2a (01/01/2027): filtro «Chi» (Operatori / Pubblico). Le righe del pubblico (sito e Area socio) si
+// cancellano dopo 12 mesi (shared/registro-pubblico.js); quelle degli operatori restano per sempre.
+// Il CSV completo del registro pubblico (filtro Pubblico senza altri filtri) segna le righe come scaricate.
 
 import { leggibileSu } from '../shared/aspetto-temi.js';
 import { stile } from './6-6-dati-legali.js';
 import { assicuraSchemaAccessi, MESI_IP } from '../shared/sicurezza-accessi.js';
 import { elencoMacroAree } from '../sidebar.js';
+import { SQL_PUBBLICO, SQL_OPERATORI, MESI_PUBBLICO, statoScadenzaPubblico, segnaCsvPubblico } from '../shared/registro-pubblico.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dataOraIt = (s) => { if (!s) return ''; const d = new Date(String(s).replace(' ', 'T') + 'Z'); return isNaN(d) ? String(s) : d.toLocaleString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
@@ -19,6 +23,8 @@ async function oscuraIpVecchi(env) {
 
 function filtri(q) {
   const w = [], b = [];
+  if (q.get('chi') === 'pubblico') w.push(SQL_PUBBLICO);
+  if (q.get('chi') === 'operatori') w.push(SQL_OPERATORI);
   const op = (q.get('operatore') || '').slice(0, 120);
   if (op) { w.push('operatore = ?'); b.push(op); }
   const area = (q.get('area') || '').slice(0, 20);
@@ -30,7 +36,7 @@ function filtri(q) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(q.get('al') || '')) { w.push("data_ora < date(?, '+1 day')"); b.push(q.get('al')); }
   return { where: w.length ? 'WHERE ' + w.join(' AND ') : '', bind: b };
 }
-const nomeArea = (a, settings) => a === 'accesso' ? 'Accessi' : ((elencoMacroAree(settings).find(x => x.numero === String(a)) || {}).titolo ? `${a} · ${elencoMacroAree(settings).find(x => x.numero === String(a)).titolo}` : a || '—');
+const nomeArea = (a, settings) => a === 'pubblico' ? 'Sito pubblico e Area socio' : a === 'accesso' ? 'Accessi' : ((elencoMacroAree(settings).find(x => x.numero === String(a)) || {}).titolo ? `${a} · ${elencoMacroAree(settings).find(x => x.numero === String(a)).titolo}` : a || '—');
 
 
 const PER_PAGINA = 50;
@@ -97,14 +103,21 @@ export async function loadRegistroAttivitaView(env, settings, url) {
   const operatori = (await env.DB.prepare('SELECT DISTINCT operatore FROM registro_attivita WHERE operatore IS NOT NULL AND operatore != \'\' ORDER BY operatore LIMIT 200').all()).results || [];
   const c = settings.colore_area_6 || '#334155';
   const acc = leggibileSu(c, '#13141b');
-  const qs = new URLSearchParams(); ['operatore', 'area', 'esito', 'cerca', 'dal', 'al'].forEach(k => { if (q.get(k)) qs.set(k, q.get(k)); });
+  const qs = new URLSearchParams(); ['chi', 'operatore', 'area', 'esito', 'cerca', 'dal', 'al'].forEach(k => { if (q.get(k)) qs.set(k, q.get(k)); });
   const sel = (k, v) => q.get(k) === v ? ' selected' : '';
+  // Pacchetto I2a: righe del pubblico in scadenza entro 30 giorni e non ancora scaricate
+  const sc = await statoScadenzaPubblico(env);
+  const avvisoScadenza = sc ? `<div class="dl-card" role="status" style="border-left:4px solid #f59e0b"><h3>⏳ Registro pubblico in scadenza</h3>
+      <p>${sc.righe} righe del pubblico compiono ${MESI_PUBBLICO} mesi dal ${esc(sc.scadenza)} e non sono ancora state scaricate. Scarica il CSV: dopo il download si cancellano alla scadenza; senza download, 30 giorni dopo.</p>
+      <p><a class="dl-btn dl-btn-primary" href="/admin/registro/csv?chi=pubblico">⬇️ Scarica il CSV del registro pubblico</a></p></div>` : '';
   return `${stile(c, acc)}
   <div class="dl-wrap">
     <div class="dl-testa"><h2 class="dl-titolo">🧾 6.4 Log & Tracciamento</h2>
-      <p class="dl-sotto">Chi ha fatto cosa, quando e da dove. Le righe non si cancellano mai; gli indirizzi IP più vecchi di ${MESI_IP} mesi vengono oscurati in automatico.</p></div>
+      <p class="dl-sotto">Chi ha fatto cosa, quando e da dove. Le righe degli operatori non si cancellano mai; gli indirizzi IP più vecchi di ${MESI_IP} mesi vengono oscurati in automatico. Le righe del pubblico (sito e Area socio, senza contenuti né IP) si cancellano dopo ${MESI_PUBBLICO} mesi.</p></div>
+    ${avvisoScadenza}
     <form class="dl-card dl-filtri" method="GET" action="/admin">
       <input type="hidden" name="view" value="6-4">
+      <div class="dl-campo"><label class="dl-lab" for="f_chi">Chi</label><select class="dl-input" id="f_chi" name="chi"><option value="">Tutti</option><option value="operatori"${sel('chi', 'operatori')}>Operatori del gestionale</option><option value="pubblico"${sel('chi', 'pubblico')}>Pubblico (sito e Area socio)</option></select></div>
       <div class="dl-campo"><label class="dl-lab" for="f_op">Operatore</label><select class="dl-input" id="f_op" name="operatore"><option value="">Tutti</option>${operatori.map(o => `<option${sel('operatore', o.operatore)}>${esc(o.operatore)}</option>`).join('')}</select></div>
       <div class="dl-campo"><label class="dl-lab" for="f_area">Area</label><select class="dl-input" id="f_area" name="area"><option value="">Tutte</option><option value="accesso"${sel('area', 'accesso')}>Accessi al gestionale</option>${elencoMacroAree(settings).map(a => `<option value="${a.numero}"${sel('area', a.numero)}>${a.numero} · ${esc(a.titolo)}</option>`).join('')}</select></div>
       <div class="dl-campo"><label class="dl-lab" for="f_esito">Esito</label><select class="dl-input" id="f_esito" name="esito"><option value="">Tutti</option><option value="errore"${sel('esito', 'errore')}>Solo errori e rifiuti</option></select></div>
@@ -127,6 +140,9 @@ export async function handleRegistroGet(request, env, url, settings) {
   const righe = (await env.DB.prepare(`SELECT * FROM registro_attivita ${where} ORDER BY id DESC LIMIT 50000`).bind(...bind).all()).results || [];
   const testa = ['ID', 'Data e ora', 'Operatore', 'Ruolo', 'Area', 'Pagina', 'Azione', 'Riferimento', 'IP', 'Esito'];
   const corpo = righe.map(r => [r.id, dataOraIt(r.data_ora), r.operatore, r.ruolo, nomeArea(r.area, settings), r.pagina, r.azione, r.dettaglio, r.ip, r.esito].map(cella).join(';'));
-  const nome = `registro-attivita-${new Date().toISOString().slice(0, 10)}.csv`;
+  // Pacchetto I2a: il CSV completo del pubblico (nessun altro filtro) rende cancellabili alla scadenza le righe scaricate
+  const soloPubblico = url.searchParams.get('chi') === 'pubblico' && !['operatore', 'area', 'esito', 'cerca', 'dal', 'al'].some(k => url.searchParams.get(k));
+  if (soloPubblico) await segnaCsvPubblico(env, (righe.find(r => r.area === 'pubblico') || {}).data_ora);
+  const nome = `registro-${soloPubblico ? 'pubblico' : 'attivita'}-${new Date().toISOString().slice(0, 10)}.csv`;
   return new Response('\uFEFF' + [testa.join(';'), ...corpo].join('\r\n'), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${nome}"` } });
-}
+}

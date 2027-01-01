@@ -11,6 +11,7 @@
 //   antispam_moduli_max / antispam_moduli_minuti   predefiniti 30 invii ogni 10 minuti (I1-bis: da 10 a 30)
 //   antispam_password_max / antispam_password_minuti predefiniti 3 richieste ogni 15 minuti
 //   antispam_accesso_max / antispam_accesso_minuti   predefiniti 20 tentativi ogni 10 minuti
+//   antispam_socio_accesso_* (20 ogni 10 minuti) e antispam_socio_link_* (3 ogni 15 minuti): Area socio, Pacchetto I2a
 // Il limite dei moduli è volutamente largo: in un open day più famiglie possono iscriversi dalla stessa rete Wi-Fi.
 //
 // PACCHETTO I1-bis (28/12/2026) — debito D6 chiuso: i limiti dei moduli si cambiano dalla pagina 6.2 (riquadro
@@ -19,11 +20,16 @@
 //   antispam_evento_fino  data e ora di fine (ISO, UTC)   antispam_evento_max  limite durante l'evento
 
 import { ipDi } from './sicurezza-accessi.js';
+// Pacchetto I2a: i blocchi finiscono nel Registro 6.4 (filtro «Pubblico»), una riga per rete e per finestra
+import { registraBloccoAntispam } from './registro-pubblico.js';
 
 const PREDEFINITI = {
   moduli: { max: 30, minuti: 10 },
   password: { max: 3, minuti: 15 },
-  accesso: { max: 20, minuti: 10 }
+  accesso: { max: 20, minuti: 10 },
+  // Pacchetto I2a · Area socio: accesso con password e richiesta del link personale
+  socio_accesso: { max: 20, minuti: 10 },
+  socio_link: { max: 3, minuti: 15 }
 };
 
 let schemaPronto = false;
@@ -254,7 +260,7 @@ export async function troppiInvii(env, request, ambito = 'moduli') {
     const { max, minuti } = await limiti(env, ambito);
     const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM invii_limite WHERE ambito = ? AND impronta = ? AND il > datetime('now', ?)")
       .bind(ambito, imp, `-${minuti} minutes`).first();
-    if (Number(r && r.n) >= max) return true;
+    if (Number(r && r.n) >= max) { await registraBloccoAntispam(env, request, ambito, imp, minuti); return true; }
     await env.DB.prepare("INSERT INTO invii_limite (ambito, impronta) VALUES (?, ?)").bind(ambito, imp).run();
     // Pulizia: circa una volta ogni 50 richieste si tolgono le righe più vecchie di 24 ore
     if (Math.random() < 0.02) await env.DB.prepare("DELETE FROM invii_limite WHERE il < datetime('now', '-1 day')").run();

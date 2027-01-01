@@ -237,7 +237,8 @@ export async function riferimentoRichiesta(request) {
 }
 
 /* ============================== REGISTRO ATTIVITÀ ============================== */
-export function ipDi(request) { return (request && (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || '')).split(',')[0].trim().slice(0, 60); }
+// Pacchetto I2a: senza richiesta (righe di sistema e del pubblico) restituisce '' invece di andare in errore
+export function ipDi(request) { return String((request && (request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For'))) || '').split(',')[0].trim().slice(0, 60); }
 
 export async function registraAttivita(env, { utente = null, operatore = '', request = null, area = '', pagina = '', azione = '', dettaglio = '', esito = 'ok' }) {
   try {

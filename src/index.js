@@ -9,6 +9,7 @@
  *   area1-soci/1-1-azioni.js operazioni su domande e soci (delibere, modifica, eliminazione, domanda cartacea)
  *   shared/allegati.js       documenti riservati dei soci su R2
  *   shared/pagina-errore.js  pagina d'errore senza dettagli tecnici (il dettaglio va nel Registro 6.4)
+ * PACCHETTO I2a (01/01/2027): rotte /area-socio (cartella area-socio/) e controllo giornaliero del registro pubblico.
  */
 
 import { renderPlaceholder, renderMacroAreaHub } from './placeholder.js';
@@ -45,6 +46,9 @@ import { rispostaErrore } from './shared/pagina-errore.js';
 import { pannelloAntispam, statoAntispam, salvaAntispam } from './shared/antispam.js';
 // Pacchetto I1-ter: legenda colori unica
 import { schedaLegenda, legendaDaForm, contatore } from './shared/legenda-colori.js';
+// Pacchetto I2a: Area socio e registro degli invii pubblici
+import { gestisciAreaSocio } from './area-socio/as-rotte.js';
+import { controllaScadenzePubblico, controlloGiaFatto, statoScadenzaPubblico } from './shared/registro-pubblico.js';
 
 
 // Rotte /admin senza permessi di pagina (le altre passano tutte dal controllo centrale qui sotto)
@@ -56,6 +60,8 @@ export default {
     try {
       if (!url.pathname.startsWith('/admin')) return await gestisci(request, env, ctx, url);
       ctx.waitUntil(ricordaIndirizzoGestionale(env, url));
+      // Pacchetto I2a: scadenza a 12 mesi del registro pubblico, controllata una volta al giorno (nessun timer Cloudflare)
+      if (!controlloGiaFatto()) ctx.waitUntil((async () => controllaScadenzePubblico(env, await caricaImpostazioni(env), url.origin))());
       // Pacchetto F: le pagine riservate non restano nella memoria del browser, così dopo «Esci»
       // il tasto Indietro non può più mostrarle (le chiede di nuovo al server, che manda al login)
       return senzaCache(await gestisciAdmin(request, env, ctx, url));
@@ -310,6 +316,7 @@ async function gestisci(request, env, ctx, url) {
 
         const settings = await caricaImpostazioni(env, request);
         const view = url.searchParams.get('view') || 'dashboard';
+        if (puo(user, '6-4', 'x')) settings._registroInScadenza = await statoScadenzaPubblico(env); // Pacchetto I2a: bollino in alto
 
         let contentHtml = '';
         // Permessi di pagina (6.1): la pagina richiesta deve essere visibile per il ruolo dell'utente
@@ -465,6 +472,10 @@ async function gestisci(request, env, ctx, url) {
         });
       }
 
+      // Pacchetto I2a: Area socio (accesso con password, stato della domanda)
+      if (url.pathname === '/area-socio' || url.pathname.startsWith('/area-socio/')) {
+        return gestisciAreaSocio(request, env, url, await caricaImpostazioni(env, request));
+      }
       // Modulo Pubblico di Iscrizione
       if (url.pathname === '/iscrizione' && request.method === 'POST') {
         return handleIscrizionePost(request, env, await caricaImpostazioni(env));

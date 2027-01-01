@@ -27,7 +27,10 @@ export const EVENTI_EMAIL = {
   tessera_in_scadenza: { nome: 'Promemoria scadenza tessera',       ambito: 'sistema', descrizione: 'Parte da 1.5 per ricordare il rinnovo.' },
   reset_password:      { nome: 'Reimpostazione password',           ambito: 'sistema', descrizione: 'Parte dalla pagina di accesso. Non scollegabile.', bloccato: true },
   invito_operatore:    { nome: 'Invito nuovo utente del gestionale', ambito: 'sistema', descrizione: 'Parte da 6.1 quando inviti un utente. Non scollegabile.', bloccato: true },
-  ruolo_modificato:    { nome: 'Ruolo o permessi cambiati',         ambito: 'sistema', descrizione: 'Parte da 6.1 quando cambi il ruolo di un utente. Non scollegabile.', bloccato: true }
+  ruolo_modificato:    { nome: 'Ruolo o permessi cambiati',         ambito: 'sistema', descrizione: 'Parte da 6.1 quando cambi il ruolo di un utente. Non scollegabile.', bloccato: true },
+  // Pacchetto I2a
+  accesso_area_socio:  { nome: 'Link per l\'Area socio',            ambito: 'sistema', descrizione: 'Parte dopo la domanda online e da «Primo accesso o password dimenticata?». Non scollegabile.', bloccato: true },
+  scadenza_registro:   { nome: 'Registro pubblico in scadenza',     ambito: 'sistema', descrizione: 'Avviso all\'Email Ufficiale 30 e 7 giorni prima della cancellazione. Non scollegabile.', bloccato: true }
 };
 
 export const DESTINATARI_EMAIL = {
@@ -47,6 +50,7 @@ export const VARIABILI_EMAIL = [
   ['motivazione', 'Motivazione della delibera di non accoglimento'], ['anno_sociale', 'Anno sociale della quota'],
   ['ruolo', 'Ruolo dell\'utente (solo email di 6.1)'], ['mansioni', 'Descrizione delle mansioni del ruolo (solo email di 6.1)'],
   ['permessi', 'Elenco delle sezioni e azioni permesse (solo email di 6.1)'],
+  ['quante', 'Numero di righe (solo avviso del registro pubblico)'], ['giorni', 'Giorni alla scadenza (solo avviso del registro pubblico)'],
   ['campo:CHIAVE', 'Qualsiasi campo del modulo (sostituisci CHIAVE)']
 ];
 
@@ -178,6 +182,28 @@ export const TEMPLATE_SISTEMA = {
       { t: 'pulsante', testo: 'Scegli una nuova password', url: '{{link}}' },
       { t: 'riquadro', tono: 'attenzione', testo: 'Il link vale 30 minuti e si può usare una sola volta. Se non sei stato tu, ignora questa email: la password resta invariata.' }
     ]
+  },
+  // Pacchetto I2a: Area socio e registro pubblico
+  'accesso-area-socio': {
+    nome: 'Link per l\'Area socio', categoria: 'soci',
+    oggetto: 'La tua Area socio – {{nome_aps}}',
+    blocchi: [
+      { t: 'titolo', testo: '🎭 La tua Area socio' },
+      { t: 'paragrafo', testo: 'Nell\'Area socio di {{nome_aps}} puoi seguire lo stato della domanda di ammissione e, dopo la delibera, la tessera.' },
+      { t: 'pulsante', testo: 'Apri l\'Area socio', url: '{{link}}' },
+      { t: 'riquadro', tono: 'info', testo: 'Il tuo nome utente è questo indirizzo email: {{email}}. Al primo accesso il pulsante ti chiede di scegliere una password: il link vale 7 giorni e si usa una volta sola (se serve una nuova password vale 30 minuti). Se hai già la password, ti porta alla pagina di accesso.' },
+      { t: 'paragrafo', testo: 'Se non hai fatto tu questa richiesta, ignora questa email.' }
+    ]
+  },
+  'scadenza-registro-pubblico': {
+    nome: 'Registro pubblico in scadenza', categoria: 'sistema',
+    oggetto: '🧾 Registro pubblico: righe in scadenza – {{nome_aps}}',
+    blocchi: [
+      { t: 'titolo', testo: '🧾 Registro pubblico in scadenza' },
+      { t: 'paragrafo', testo: 'Nel Registro 6.4 ci sono {{quante}} righe del sito pubblico e dell\'Area socio che compiono 12 mesi entro {{giorni}} giorni e non sono ancora state scaricate.' },
+      { t: 'paragrafo', testo: 'Scarica il CSV del registro pubblico: dopo il download, alla scadenza, le righe si cancellano. Senza download si cancellano comunque 30 giorni dopo la scadenza.' },
+      { t: 'pulsante', testo: 'Apri il Registro 6.4', url: '{{link}}' }
+    ]
   }
 };
 
@@ -204,6 +230,8 @@ export async function assicuraTabelleEmail(env) {
     await env.DB.prepare("ALTER TABLE email_template ADD COLUMN per_chi TEXT DEFAULT 'pubblico'").run();
     await env.DB.prepare("UPDATE email_template SET per_chi = 'segreteria' WHERE codice = 'avviso-segreteria-generico'").run();
   } catch (_) { /* colonna già presente */ }
+  // Pacchetto I2a: l'avviso del registro pubblico è per la segreteria
+  try { await env.DB.prepare("UPDATE email_template SET per_chi = 'segreteria' WHERE codice = 'scadenza-registro-pubblico' AND COALESCE(per_chi, '') != 'segreteria'").run(); } catch (_) {}
   // Testi di sistema aggiornati (motivazione del rigetto, promemoria quota): solo se il template non è mai stato modificato in 5.2
   try {
     await env.DB.batch(['ammissione-respinta', 'promemoria-scadenza'].map(codice => {

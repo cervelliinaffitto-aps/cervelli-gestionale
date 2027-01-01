@@ -13,6 +13,7 @@ import { applicaTema, testaAccessibile, linkSaltaContenuto, controlliTesto, scri
 import { iconeSocialHtml, STILE_SOCIAL } from '../shared/social.js';
 import { rigaDati } from '../shared/dati-extra.js';
 import { troppiInvii, MESSAGGIO_TROPPI_INVII } from '../shared/antispam.js';
+import { registraPubblico } from '../shared/registro-pubblico.js'; // Pacchetto I2a: invii nel Registro 6.4 (solo l'evento)
 import { registraErrore } from '../shared/pagina-errore.js';
 
 export function esc(v) {
@@ -478,6 +479,7 @@ export async function handleModuloPubblicoPost(request, env, slug, settings = {}
     m.schema = await conDocumenti(env, m.schema, m.slug); // documenti legali in vigore (6.6)
     const { dati, errori } = leggiRisposte(m.schema, f, null);
     if (errori.length) {
+      await registraPubblico(env, request, { pagina: '/modulo/' + m.slug, azione: 'Modulo non inviato: risposte da completare', dettaglio: `modulo «${m.slug}» · ${errori.length} punti da correggere`, esito: 'errore' });
       return paginaMessaggio(settings, 'Richiesta non inviata', '⚠️', '#f59e0b', `Controlla questi punti e riprova:<br><strong>${errori.map(esc).join('<br>')}</strong>`, 400, { ...opzErr, sottotitolo: op.sottotitolo, senzaLogo: op.senzaLogo });
     }
     const nominativo = [dati.nome, dati.cognome].filter(Boolean).join(' ').slice(0, 120) || null;
@@ -486,6 +488,7 @@ export async function handleModuloPubblicoPost(request, env, slug, settings = {}
       .bind(m.slug, m.versione, JSON.stringify(dati), nominativo, campoEmail ? String(dati[campoEmail.chiave]).toLowerCase() : null).run();
     await registraConsensi(env, m.schema, f, { modulo: m.slug, rispostaId: salvata.meta && salvata.meta.last_row_id, nominativo, email: campoEmail ? String(dati[campoEmail.chiave]) : '' });
     await notificaInvio(env, settings, { titolo: m.titolo, imp, nominativo, emailMittente: campoEmail ? String(dati[campoEmail.chiave]) : '', righe: etichetteCampi(m.schema).map(c => [c.etichetta, valoreLeggibile(c, dati[c.chiave], dati)]), link: new URL(request.url).origin + '/admin?view=5-1&risposte=' + encodeURIComponent(m.slug) });
+    await registraPubblico(env, request, { pagina: '/modulo/' + m.slug, azione: 'Modulo ricevuto', dettaglio: `modulo «${m.slug}» · risposta n. ${(salvata.meta && salvata.meta.last_row_id) || '—'}` });
     return grazie();
   } catch (err) {
     const codice = await registraErrore(env, request, err, 'Modulo pubblico ' + slug).catch(() => '');
